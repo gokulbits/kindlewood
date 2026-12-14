@@ -79,6 +79,10 @@ Invalid values inside a genuine save still never crash the game. Each bad value 
 | `grove.seedsEarned` | number string | ≥ 0. Every heartseed ever earned. Each one gives +25% to everything (its own multiplier, stacked on the ember bonus), embers 10% stronger and 10% more embers. A replant grants `floor(sqrt(prestige.embersEarned / 10000))`. *(v5)* |
 | `grove.replants` | integer | ≥ 0. *(v5)* |
 | `grove.perks.<perkId>` | integer | 0 to the perk's `maxLevel` (see `src/data/grove.json`). Unknown perks are dropped. *(v5)* |
+| `orders.open[]` | list | Up to 3 visitor orders: `{ id, who, why, item, qty, left }`. `item` must be a known item, `qty` ≥ 1, `left` is seconds until the visitor gives up (0–2700). An order for an unknown item is dropped; other bad values are clamped. Added without a version bump: a save without it just starts with no orders. |
+| `orders.nextId` | integer | Id for the next order. |
+| `orders.refill` | number | Seconds of play until the next visitor turns up. |
+| `orders.done` | integer | ≥ 0. Orders delivered, all time. |
 | `grove.autoRekindle` | number | 0–100. With the Tireless Keeper perk, the camp rekindles itself once the embers waiting reach this share of `prestige.embersEarned` (0.5 = half). 0 = off. *(v5)* |
 
 ### Level vs XP

@@ -8,6 +8,7 @@ Tap a station on the map to work it, and drag empty ground to look around. Locke
 npm install
 npm run dev        # http://localhost:5230  (?debug shows fps, ?stress keeps 300+ particles alive)
 npm test           # engine + save tests
+npm run test:e2e   # browser tests (Playwright, uses the installed Edge; builds to dist-e2e and serves on :5232)
 npm run build      # static site in dist/, works from any subpath
 npm run preview    # serve the build on :5231 (the service worker only runs here, not in dev)
 ```
@@ -48,4 +49,13 @@ The simulation runs on a fixed 10 Hz tick anchored to timestamps. Rendering uses
   - **Art pass:** hand-painted look. Trees have lumpy leafy crowns and layered pine boughs, rocks are faceted, shadows are soft, and the ground has patchy grass, tufts, wildflowers and worn dirt paths. The campfire has a stone ring, charred logs, flickering flames, smoke and sparks.
   - **Map zoom:** mouse wheel, pinch, the +/− buttons on the map, or the + / − / 0 keys. The zoom is kept per browser, not in the save.
   - **Steadier auto picks:** "Best" mode holds its choice for 20 s of game time (`autoHoldSeconds` in config.json) instead of flipping every tick.
+- **After phase 5:**
+  - **Terrain:** each zone has a hazard (thorns, chill, heat, cold, starsick, gloom, tangle) that weakens the fighter until you make its counter gear. The gear shows on the fighter in the arena.
+  - **Zone bosses:** from Mossy Barrows on, the 20th fight in a zone is its boss. Tap the arena during the red wind-up to dodge and counter. A boss win pays extra and drops two of the zone's rare.
+  - **Orders:** visitors wait by the fire and ask for a batch of something you craft, paying 3× market price plus XP. Auto-sell holds back what they need. See the Orders tab.
+  - **Camp events:** while you play, a fallen tree, a big fish, a night-time ore seam or a trader's cart turns up every few minutes. Tap it before its ring runs out. Not saved; they only happen while someone's watching.
+  - **Time of day:** dawn helps fishing, daylight crafting, dusk woodcutting and night mining, by the player's own clock, during active play only.
+  - **Porters** carry logs to the workbench, ore to the forge and fish to the fighter once a skill has helpers.
+  - **Slow devices:** if frames average over 28 ms for 5 s, particles, smoke and cloud shadows turn off once, with a toast.
+
   - **Balance:** research costs ×5 per depth, auto gathering keeps crafters supplied, and relics drop less often. A simulated 10 days (`BALANCE=1 DAYS=10`) replants for the first time within 5 days, then every 2–3 days (seeds 1 → 2 → 4). A freshly replanted camp catches back up within about a day.

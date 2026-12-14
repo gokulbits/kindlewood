@@ -7,11 +7,12 @@ Rules for changing the game without breaking it for people already playing. Read
 ```
 npm run typecheck
 npm test
+npm run test:e2e
 npm run build
 npm run preview    # check the build on :5231
 ```
 
-- **Do** run all four. Tests don't cover rendering, so look at visual changes in the browser too.
+- **Do** run all five. `test:e2e` builds a QA copy into `dist-e2e/` and serves it on :5232 in a fresh browser profile each test, so it never touches either real save. Tests don't cover rendering, so look at visual changes in the browser too.
 - **Do** run the balance sim after any change to numbers or content: `BALANCE=1 npx vitest run tests/balance.test.ts --silent=false` (add `DAYS=10` for a shorter replant run). Compare it with the targets under Balance below.
 - **Do** check phones as well as desktop. The panel turns into a bottom sheet under 820 px, and the map, zoom buttons and tabs all have to fit around it.
 
@@ -85,6 +86,8 @@ The save is JSON, sealed (scrambled and signed) in localStorage. [SAVE_FORMAT.md
 - **Do** test on the preview build (:5231). It has its own save, separate from the dev server's (:5230). Build it with `npm run build:qa` when you need `window.kindlewood` there, then run `npm run build` again before deploying.
 - **Don't** change, reset or overwrite the save on :5230. That one is real play.
 - **Do** remember the service worker only runs on the build. After a rebuild, accept the "Update" toast to get the new version.
+- **Don't** save transient things. Camp events and `clockHour` (the player's local hour, for the time-of-day bonus) live only in memory; offline catch-up sets `clockHour` to null so time of day never pays out while away.
+- **Do** use git. Commit each finished change with a short message.
 
 ## Code style
 
