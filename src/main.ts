@@ -303,9 +303,35 @@ fitScene();
 
 let lastFrame = performance.now();
 let lastUi = 0;
+
+// If frames run slow for a while, turn the effects down once and say so.
+const slow = { since: performance.now() + 8000, ms: 0, n: 0, done: false };
+function watchFrames(t: number, rawMs: number): void {
+  if (slow.done || document.hidden || t < slow.since) return;
+  // tab switches and stalls aren't the scene's fault
+  if (rawMs > 250) {
+    slow.ms = slow.n = 0;
+    slow.since = t + 2000;
+    return;
+  }
+  slow.ms += rawMs;
+  slow.n++;
+  if (slow.ms < 5000) return;
+  const avg = slow.ms / slow.n;
+  slow.ms = slow.n = 0;
+  if (avg < 28) return;
+  slow.done = true;
+  scene.lowFx = true;
+  const hadParticles = game.state.settings.particles;
+  game.state.settings.particles = false;
+  toast(hadParticles ? "Things were running slowly, so particles and smoke are turned down. Turn particles back on in Settings." : "Things were running slowly, so smoke and cloud shadows are turned off.", "info", undefined, 7000);
+}
+
 function frame(t: number): void {
-  const dt = Math.min(0.1, (t - lastFrame) / 1000);
+  const rawMs = t - lastFrame;
+  const dt = Math.min(0.1, rawMs / 1000);
   lastFrame = t;
+  watchFrames(t, rawMs);
   game.step();
   if (!document.hidden) {
     scene.render(game.state, dt);

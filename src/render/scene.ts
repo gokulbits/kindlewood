@@ -289,6 +289,8 @@ export class Scene {
   private shadows: { x: number; y: number; s: number; v: number }[] = [];
   private shake: Record<string, number> = {};
   time = 0;
+  /** set when the device struggles: drops cloud shadows and chimney smoke */
+  lowFx = false;
   private lastSwing: Record<string, number[]> = {};
   private fpsFrames = 0;
   private fpsTime = 0;
@@ -1130,7 +1132,7 @@ export class Scene {
 
     this.drawSmoke(ctx, dt);
 
-    for (const c of this.shadows) {
+    for (const c of this.lowFx ? [] : this.shadows) {
       c.x += c.v * dt;
       if (c.x > BOUNDS.x1 + 300) c.x = BOUNDS.x0 - 300;
       if (visible(c.x, c.y, 250)) this.atlas.draw(ctx, "cloudshadow", c.x, c.y, c.s * 1.6);
@@ -1242,6 +1244,7 @@ export class Scene {
   private smokeAt = 0;
 
   private drawSmoke(ctx: CanvasRenderingContext2D, dt: number): void {
+    if (this.lowFx) return;
     for (const p of this.smoke) {
       p.life += dt;
       p.x -= 9 * dt;
