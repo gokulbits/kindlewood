@@ -67,6 +67,7 @@ const SECTIONS: Section[] = [
       "Your fighter battles on their own. You don't tap to attack: choose a zone in the Combat panel and they start fighting there.",
       "Each win pays gold and Combat XP, and can drop rare items. Fish from the pond are eaten between fights to heal.",
       `Win ${combatConfig.unlockKills} fights in a zone to open the next one. Each zone is marked easy, fair, hard or too strong for you right now.`,
+      `From Mossy Barrows on, the last of those ${combatConfig.unlockKills} fights is against the zone's boss: tougher, but it pays well and always drops rare items. When the boss winds up a big swing, a red ring closes on your fighter. Tap the arena then to dodge and land a heavy counter.`,
       "If a zone is too strong, you make no progress there. Level Combat, or forge a better weapon and armour; the best you own is always used.",
       "Every zone's ground works against your fighter: thorns, grave chill, heat, cold, star-sickness, gloom or tangling roots. Each cuts one of their stats while they fight there.",
       "Each hazard has its own counter gear, made at the Forge or the Workbench, mostly from the previous zone's rare drops. Own one and that zone's hazard does nothing. The Combat panel shows the hazard and whether you're covered.",

@@ -82,6 +82,26 @@ export function fightOdds(st: CombatStats, zone: ZoneDef): FightOdds {
   return { killTime, damage, net: Math.max(0, damage - st.regen * cycle), cycle, canWin: damage < st.maxHp };
 }
 
+/** The last fight before a zone is cleared for the first time is against its boss. */
+export function bossUp(s: GameState, zone: ZoneDef): boolean {
+  const k = s.combat.zoneKills[zone.id] ?? 0;
+  return !!zone.boss && k >= combatConfig.unlockKills - 1 && k < combatConfig.unlockKills;
+}
+
+/** What the fighter is actually up against in a zone: its boss, when one's up, is a tougher zone. */
+export function foeOf(s: GameState, zone: ZoneDef): ZoneDef {
+  if (!bossUp(s, zone)) return zone;
+  const b = combatConfig.boss;
+  return { ...zone, hp: zone.hp * b.hpMult, attack: zone.attack * b.attackMult, gold: zone.gold * b.goldMult, xp: zone.xp * b.xpMult, drops: [] };
+}
+
+/** Name to show and which creature to draw for the current fight. */
+export function currentFoe(s: GameState, zone: ZoneDef): { name: string; look: string; boss: boolean } {
+  if (bossUp(s, zone) && zone.boss) return { name: zone.boss.name, look: zone.boss.enemy, boss: true };
+  const name = currentEnemyName(s, zone);
+  return { name, look: name, boss: false };
+}
+
 export function zoneUnlocked(s: GameState, zone: ZoneDef): boolean {
   if (zone.index === 0) return true;
   const prev = zoneAt(zone.index - 1);
@@ -132,7 +152,7 @@ export function combatStatus(s: GameState, m: Mods = computeMods(s)): CombatStat
   const zone = s.combat.zone ? zoneById(s.combat.zone) : undefined;
   if (!zone) return "idle";
   const st = combatStats(s, m, zone);
-  const odds = fightOdds(st, zone);
+  const odds = fightOdds(st, foeOf(s, zone));
   if (!odds.canWin) return "outmatched";
   if (odds.net > 0 && foodHealAvailable(s, m, st.food) <= 0) return "resting";
   return "fighting";
@@ -145,7 +165,20 @@ function award(s: GameState, zone: ZoneDef, kills: number, m: Mods): void {
   c.progress += kills;
   const whole = Math.floor(c.progress);
   c.progress -= whole;
-  c.zoneKills[zone.id] = (c.zoneKills[zone.id] ?? 0) + kills;
+  const before = c.zoneKills[zone.id] ?? 0;
+  c.zoneKills[zone.id] = before + kills;
+  const U = combatConfig.unlockKills;
+  // fractions can land a hair short; a boss fight that's all but won is won
+  if (zone.boss && before >= U - 1 && before < U && c.zoneKills[zone.id] > U - 1e-6) {
+    c.zoneKills[zone.id] = U;
+    c.progress = Math.round(c.progress);
+    const rare = zoneById(zone.id)?.drops[0]?.item;
+    if (rare) {
+      s.inventory[rare] = (s.inventory[rare] ?? D(0)).add(combatConfig.boss.drops);
+      events.push({ type: "drop", item: rare, qty: combatConfig.boss.drops });
+    }
+    events.push({ type: "boss", zone: zone.id, name: zone.boss.name });
+  }
   c.totalKills += kills;
   s.stats.kills += kills;
   // clearing a zone opens the next; the furthest one ever opened is remembered across camps
@@ -176,7 +209,9 @@ export function advanceCombat(s: GameState, dt: number, m: Mods): void {
     return;
   }
   const st = combatStats(s, m, zone);
-  const odds = fightOdds(st, zone);
+  const boss = bossUp(s, zone);
+  const foe = foeOf(s, zone);
+  const odds = fightOdds(st, foe);
   if (!odds.canWin) return;
   const perFight = odds.net;
   const fightsNoRest = dt / odds.cycle;
@@ -192,20 +227,26 @@ export function advanceCombat(s: GameState, dt: number, m: Mods): void {
     const left = dt - fedFights * odds.cycle;
     kills = fedFights + Math.max(0, left) / (odds.cycle + perFight / st.regen);
   }
-  award(s, zone, kills, m);
+  // a boss fight stops at the boss; the next stretch carries on against the zone's usual enemies
+  if (boss) kills = Math.min(kills, combatConfig.unlockKills - (s.combat.zoneKills[zone.id] ?? 0));
+  award(s, foe, kills, m);
 }
 
 /** Clicking the arena lands an extra blow. */
-export function clickAttack(s: GameState): { damage: number; zone: ZoneDef } | null {
+export function clickAttack(s: GameState, counter = false): { damage: number; zone: ZoneDef } | null {
   if (!s.combat.zone || !skillUnlocked(s, COMBAT)) return null;
   const zone = zoneById(s.combat.zone);
   if (!zone) return null;
   const m = computeMods(s);
   const st = combatStats(s, m, zone);
-  if (!fightOdds(st, zone).canWin) return null;
+  const foe = foeOf(s, zone);
+  if (!fightOdds(st, foe).canWin) return null;
   if (m.flags.has("noClicks")) return null;
-  const damage = st.attack * clickPower(m, COMBAT);
-  award(s, zone, damage / zone.hp, m);
+  // dodging a boss's big swing leaves it open for a heavy counter
+  const damage = st.attack * clickPower(m, COMBAT) * (counter && foe !== zone ? combatConfig.boss.dodgeMult : 1);
+  let kills = damage / foe.hp;
+  if (foe !== zone) kills = Math.min(kills, combatConfig.unlockKills - (s.combat.zoneKills[zone.id] ?? 0));
+  award(s, foe, kills, m);
   s.stats.clicks++;
   return { damage, zone };
 }

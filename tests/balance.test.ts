@@ -6,7 +6,7 @@ import { newGame } from "../src/engine/state";
 import type { GameState } from "../src/engine/state";
 import { buildings, itemById, skills, upgrades } from "../src/engine/content";
 import { buildPlan, advance, advanceBulk, build, buildingCost, buyUpgrade, canBuild, clickCraft, clickGather, itemsInUse, sellItem, skillUnlocked, upgradeCost, upgradeLocked } from "../src/engine/sim";
-import { combatStats, fightOdds, visibleZones } from "../src/engine/combat";
+import { combatStats, fightOdds, foeOf, visibleZones } from "../src/engine/combat";
 import { computeMods } from "../src/engine/modifiers";
 import { D, fmt, fmtTime } from "../src/engine/num";
 import { buyResearch, openResearch, pendingEmbers, rekindle, replant, researchCost } from "../src/engine/prestige";
@@ -50,7 +50,7 @@ export function manage(s: GameState): void {
   if (skillUnlocked(s, "combat")) {
     const ok = visibleZones(s).filter((z) => {
       const st = combatStats(s, m, z.zone);
-      const o = fightOdds(st, z.zone);
+      const o = fightOdds(st, foeOf(s, z.zone));
       return z.open && o.canWin && o.damage < st.maxHp * 0.6;
     });
     s.combat.zone = ok.length ? ok[ok.length - 1].zone.id : null;

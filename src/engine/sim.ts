@@ -47,6 +47,7 @@ export type GameEvent =
   | { type: "unlock"; skill: string; text: string }
   | { type: "sold"; item: string; qty: Decimal; gold: Decimal; auto: boolean }
   | { type: "kill"; zone: string; count: number }
+  | { type: "boss"; zone: string; name: string }
   | { type: "drop"; item: string; qty: number }
   | { type: "built"; building: string; level: number }
   | { type: "rekindled"; embers: Decimal; auto: boolean }

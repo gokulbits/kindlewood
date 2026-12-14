@@ -1,5 +1,5 @@
 import { Decimal, D, fmt, fmtTime } from "./engine/num";
-import { achievementById, buildingById, checkContent, config, itemById, rarities, skillById, trialById } from "./engine/content";
+import { achievementById, buildingById, checkContent, config, itemById, rarities, skillById, trialById, zoneAt, zoneById } from "./engine/content";
 import type { GameState } from "./engine/state";
 import { newGame } from "./engine/state";
 import {
@@ -149,6 +149,11 @@ export class Game {
       else if (e.type === "unlock") toast(`${skillById.get(e.skill)?.name}: ${e.text}`, "good");
       else if (e.type === "sold") this.scene?.sold(this.state, e.gold);
       else if (e.type === "kill") killed = true;
+      else if (e.type === "boss") {
+        this.scene?.bossDown(this.state, e.name);
+        const next = zoneAt((zoneById(e.zone)?.index ?? 0) + 1);
+        toast(`${e.name} is beaten!${next ? ` ${next.name} is open.` : ""}`, "good", undefined, 7000);
+      }
       else if (e.type === "drop") {
         const name = itemById.get(e.item)?.name ?? e.item;
         this.scene?.drop(this.state, `+${e.qty} ${name}!`);
@@ -275,8 +280,9 @@ export class Game {
       if ("error" in r) this.scene.craftFail(skill, r.error);
       else this.scene.craft(this.state, skill, `+${r.crafts * r.recipe.output.qty} ${itemById.get(r.recipe.output.item)?.name}`, r.xp);
     } else {
-      const r = clickAttack(this.state);
-      if (r) this.scene.strike(this.state, r.damage);
+      const counter = this.scene.tryDodge();
+      const r = clickAttack(this.state, counter);
+      if (r) this.scene.strike(this.state, r.damage, counter);
     }
     this.drainEvents();
   }

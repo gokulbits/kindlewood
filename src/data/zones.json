@@ -1,6 +1,14 @@
 {
   "unlockKills": 20,
   "respawnSeconds": 1.5,
+  "boss": {
+    "hpMult": 2.5,
+    "attackMult": 1.1,
+    "goldMult": 8,
+    "xpMult": 3,
+    "drops": 2,
+    "dodgeMult": 5
+  },
   "hazards": {
     "thorns": {
       "name": "Thorns",
@@ -89,7 +97,11 @@
           "chance": 0.12
         }
       ],
-      "hazard": "chill"
+      "hazard": "chill",
+      "boss": {
+        "name": "Barrow Warden",
+        "enemy": "Moss Ghoul"
+      }
     },
     {
       "id": "cinder_flats",
@@ -111,7 +123,11 @@
           "chance": 0.08
         }
       ],
-      "hazard": "heat"
+      "hazard": "heat",
+      "boss": {
+        "name": "Cinderheart",
+        "enemy": "Coal Golem"
+      }
     },
     {
       "id": "frostfang_pass",
@@ -133,7 +149,11 @@
           "chance": 0.06
         }
       ],
-      "hazard": "cold"
+      "hazard": "cold",
+      "boss": {
+        "name": "Old Rimefang",
+        "enemy": "Icefang Bear"
+      }
     },
     {
       "id": "starfall_crater",
@@ -155,7 +175,11 @@
           "chance": 0.05
         }
       ],
-      "hazard": "starsick"
+      "hazard": "starsick",
+      "boss": {
+        "name": "The Fallen Wyrm",
+        "enemy": "Meteor Wyrm"
+      }
     },
     {
       "id": "hollow_spire",
@@ -177,7 +201,11 @@
           "chance": 0.04
         }
       ],
-      "hazard": "gloom"
+      "hazard": "gloom",
+      "boss": {
+        "name": "Hollow Sovereign",
+        "enemy": "Hollow Knight"
+      }
     }
   ],
   "procedural": {

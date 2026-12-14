@@ -166,6 +166,8 @@ export interface ZoneDef {
   drops: { item: string; chance: number }[];
   /** terrain hazard id, see hazards */
   hazard?: string;
+  /** guards the way on: the last fight before the next zone opens */
+  boss?: { name: string; enemy: string };
   /** 0-based position in the zone ladder */
   index: number;
 }
@@ -242,7 +244,7 @@ export const researchById = new Map(research.map((r) => [r.id, r]));
 export const hazards = new Map<string, HazardDef>(
   Object.entries(zonesJson.hazards as Record<string, Omit<HazardDef, "id">>).map(([id, h]) => [id, { id, ...h }]),
 );
-export const combatConfig = { unlockKills: zonesJson.unlockKills, respawnSeconds: zonesJson.respawnSeconds };
+export const combatConfig = { unlockKills: zonesJson.unlockKills, respawnSeconds: zonesJson.respawnSeconds, boss: zonesJson.boss };
 const handmadeZones: ZoneDef[] = (zonesJson.zones as unknown as Omit<ZoneDef, "index">[]).map((z, index) => ({ ...z, index }));
 const proc = zonesJson.procedural as unknown as ProceduralZones;
 
@@ -313,6 +315,7 @@ export function zoneAt(index: number): ZoneDef | undefined {
     enemies: proc.enemies,
     drops: proc.drops,
     hazard: proc.hazard,
+    boss: { name: `Elder ${proc.enemies[d % proc.enemies.length]}`, enemy: proc.enemies[d % proc.enemies.length] },
     index,
   };
 }

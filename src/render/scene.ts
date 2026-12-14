@@ -11,7 +11,7 @@ import { buildingById, skillById, skills, upgrades, zoneById } from "../engine/c
 import type { SkillDef, StationKind } from "../engine/content";
 import type { GameState } from "../engine/state";
 import { currentNode, currentRecipe, skillUnlocked } from "../engine/sim";
-import { combatStats, combatStatus, currentEnemyName, fightOdds } from "../engine/combat";
+import { combatStats, combatStatus, currentFoe, fightOdds, foeOf } from "../engine/combat";
 import { computeMods } from "../engine/modifiers";
 import type { Mods } from "../engine/modifiers";
 
@@ -743,8 +743,13 @@ export class Scene {
     return { px: a.x - 55, py: a.y + 10, ex: a.x + 50, ey: a.y + 10 };
   }
 
-  strike(s: GameState, damage: number): void {
+  strike(s: GameState, damage: number, counter = false): void {
     this.lunge.player = 1;
+    if (counter) {
+      const { ex: cx, ey: cy } = this.arenaSpots();
+      this.rings.push({ x: cx, y: cy, life: 0, max: 0.6, color: "#9be3ff", radius: 70 });
+      this.float("Counter!", cx, cy - 60, "#9be3ff", 18, 1.2);
+    }
     // a tap is its own blow, so the bar can catch up straight away
     this.hp.sync = true;
     const { ex, ey } = this.arenaSpots();
@@ -1694,8 +1699,9 @@ export class Scene {
     const round = Math.floor(this.time / T);
     let fighting = false;
     let pose: Pose = { dx: 0, dz: 0, rot: 0, sword: 0.2, trail: null };
-    if (zone) {
-      const odds = fightOdds(st, zone);
+    const foe = zone ? currentFoe(s, zone) : null;
+    if (zone && foe) {
+      const odds = fightOdds(st, foeOf(s, zone));
       const status = combatStatus(s, mods);
       const p = s.combat.progress;
       playerFrac = clamp(1 - (odds.damage * p) / st.maxHp, 0.05, 1);
@@ -1709,10 +1715,16 @@ export class Scene {
         hp.player = playerFrac;
         hp.sync = false;
       }
-      if (!hp.pendingKill) hp.name = currentEnemyName(s, zone);
-      const name = hp.name ?? currentEnemyName(s, zone);
-      const look = enemyLook(name);
-      const size = look.size * 1.1;
+      if (!hp.pendingKill) {
+        hp.name = foe.name;
+        hp.look = foe.look;
+        hp.boss = foe.boss;
+      }
+      const name = hp.name ?? foe.name;
+      const lookName = hp.look ?? foe.look;
+      const look = enemyLook(lookName);
+      const boss = hp.boss;
+      const size = look.size * 1.1 * (boss ? 1.5 : 1);
       const gap = ex - px;
       // fighter's swing
       if (fighting && phase < 0.42) pose = fighterPose(FIGHTER_MOVES[(round * 7 + 3) % FIGHTER_MOVES.length], phase / 0.42);
@@ -1744,7 +1756,8 @@ export class Scene {
       // shadow stays on the ground while it leaps or hovers
       this.atlas.draw(ctx, "softshadow", elx + 6, ely + 8, size * 0.62 * pop * (1 - Math.min(0.4, e.dz * 0.012)));
       ctx.globalAlpha = look.plan === "spirit" ? 0.92 : 1;
-      this.drawEnemySprite(ctx, enemyFrame(name), elx, ely - e.dz, size * pop * breathe * (1 + e.dz * 0.006), e);
+      if (boss) this.bossAura(ctx, elx, ely, size);
+      this.drawEnemySprite(ctx, enemyFrame(lookName), elx, ely - e.dz, size * pop * breathe * (1 + e.dz * 0.006), e);
       ctx.globalAlpha = 1;
       if (this.impact.enemy > 0.6) {
         // a pale flash where the blow landed
@@ -1757,8 +1770,10 @@ export class Scene {
       // spells and breath travel between them
       if (fighting && v >= 0) this.drawEnemyEffect(ctx, look, v, elx - 22 * size, ely - e.dz, px + 4, py);
       const top = ey - 30 * size - 6;
-      this.bar(ex, top, 56, hp.enemy, "#e0505a");
-      this.outlined(name, ex, top - 12, "#ffffff", 11);
+      this.bar(ex, top, boss ? 84 : 56, hp.enemy, boss ? "#d8402a" : "#e0505a");
+      this.outlined(boss ? `Boss: ${name}` : name, ex, top - 12, boss ? "#ffd24a" : "#ffffff", boss ? 13 : 11);
+      if (boss && fighting) this.bossSwing(s, px, py, elx, ely, size);
+      else this.bossWarn = false;
       const msg = status === "outmatched" ? "Too strong! Level up or forge better gear" : status === "resting" ? "Out of food: resting between fights" : "";
       if (msg) this.outlined(msg, x, y - ARENA_R + 18, "#ffcf8a", 13);
     } else {
@@ -1766,7 +1781,9 @@ export class Scene {
     }
     // the fighter
     const fx = px + pose.dx + this.lunge.player * 16 - this.impact.player * 8;
-    const fy = py;
+    // a dodge is a quick hop out of the way and back
+    const fy = py - Math.sin(Math.min(1, this.dodgeT) * Math.PI) * 22;
+    this.dodgeT = Math.min(2, this.dodgeT + dt * 2.5);
     this.atlas.draw(ctx, "softshadow", fx + 4, fy + 6, 0.4 * (1 - Math.min(0.4, pose.dz * 0.015)));
     if (pose.trail) this.drawTrail(ctx, fx, fy - pose.dz, pose.rot, pose.trail);
     const k = 1 + pose.dz * 0.008;
@@ -1814,8 +1831,8 @@ export class Scene {
   private arenaAt = 0;
   private arenaPhase = 0;
   /** what the HP bars show, which only catches up with the fight when a blow lands */
-  private hp: { zone: string | null; enemy: number; player: number; name: string | null; pendingKill: boolean; sync: boolean } = {
-    zone: null, enemy: 1, player: 1, name: null, pendingKill: false, sync: false,
+  private hp: { zone: string | null; enemy: number; player: number; name: string | null; look: string | null; boss: boolean; pendingKill: boolean; sync: boolean } = {
+    zone: null, enemy: 1, player: 1, name: null, look: null, boss: false, pendingKill: false, sync: false,
   };
   private floors = new Map<ArenaTheme, ArenaFloor>();
   private floorCur: ArenaTheme | null = null;
@@ -1856,11 +1873,87 @@ export class Scene {
   private finishKill(s: GameState): void {
     this.hp.pendingKill = false;
     this.hp.name = null;
+    this.hp.look = null;
     const { ex, ey } = this.arenaSpots();
     this.enemyPop = 0;
     if (s.settings.particles) this.burst(ex, ey, "poof", 8, 60, 60, 0.7, 1, 0);
   }
   private impact = { player: 0, enemy: 0 };
+
+  /** Boss big-swing timing: winds up for a while, then lands. Tap during the wind-up to dodge. */
+  private static readonly BOSS_T = 6;
+  private static readonly BOSS_WARN = [3.7, 5] as const;
+  private bossWarn = false;
+  private bossRound = -1;
+  private dodgedRound = -2;
+  private dodgeT = 2;
+
+  /** Called on an arena tap: true if it dodged a boss's big swing (and earns a counter). */
+  tryDodge(): boolean {
+    if (!this.bossWarn || this.dodgedRound === this.bossRound) return false;
+    this.dodgedRound = this.bossRound;
+    this.dodgeT = 0;
+    const { px, py } = this.arenaSpots();
+    this.float("Dodged!", px, py - 50, "#9be3ff", 18, 1.2);
+    return true;
+  }
+
+  private bossAura(ctx: CanvasRenderingContext2D, x: number, y: number, size: number): void {
+    const pulse = 0.6 + Math.sin(this.time * 3) * 0.2;
+    const r = 34 * size;
+    const g = ctx.createRadialGradient(x, y + 4, r * 0.3, x, y + 4, r);
+    g.addColorStop(0, `rgba(200,40,30,${0.35 * pulse})`);
+    g.addColorStop(1, "rgba(200,40,30,0)");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.ellipse(x, y + 4, r, r * 0.7, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  /** The boss's telegraphed big swing: a closing ring on the fighter, then the blow. */
+  private bossSwing(s: GameState, px: number, py: number, bx: number, by: number, size: number): void {
+    const ctx = this.ctx;
+    const T = Scene.BOSS_T;
+    const round = Math.floor(this.time / T);
+    const t = this.time % T;
+    const [w0, w1] = Scene.BOSS_WARN;
+    this.bossRound = round;
+    this.bossWarn = t >= w0 && t < w1;
+    const dodged = this.dodgedRound === round;
+    if (this.bossWarn && !dodged) {
+      const k = (t - w0) / (w1 - w0);
+      ctx.strokeStyle = `rgba(255,70,50,${0.5 + k * 0.5})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(px, py, lerp(46, 14, k), 0, Math.PI * 2);
+      ctx.stroke();
+      // the boss rears back
+      ctx.strokeStyle = `rgba(255,200,80,${0.4 * k})`;
+      ctx.beginPath();
+      ctx.arc(bx, by, 30 * size * (1 + k * 0.15), 0, Math.PI * 2);
+      ctx.stroke();
+      if (Math.floor(this.time * 4) % 2 === 0 || k > 0.6) this.outlined("Tap to dodge!", px, py - 48, "#ff8a6a", 14);
+    }
+    // the blow lands at the end of the wind-up
+    if (this.lastBossT < w1 && t >= w1) {
+      if (dodged) this.rings.push({ x: px, y: py + 24, life: 0, max: 0.5, color: "rgba(160,220,255,0.7)", radius: 30 });
+      else {
+        this.impact.player = 1;
+        this.rings.push({ x: px, y: py, life: 0, max: 0.6, color: "rgba(255,90,60,0.9)", radius: 60 });
+        if (s.settings.particles) this.burst(px, py, "poof", 10, 90, 60, 0.7, 1, 0);
+      }
+    }
+    this.lastBossT = t;
+  }
+  private lastBossT = 0;
+
+  bossDown(s: GameState, name: string): void {
+    const { ex, ey } = this.arenaSpots();
+    this.rings.push({ x: ex, y: ey, life: 0, max: 1, color: "#ffd24a", radius: 120 });
+    this.rings.push({ x: ex, y: ey, life: -0.2, max: 1, color: "#fff", radius: 80 });
+    if (s.settings.particles) this.burst(ex, ey, "spark", 40, 220, 260, 1.2, 1.4);
+    this.float(`${name} falls!`, ex, ey - 60, "#ffd24a", 22, 2.4);
+  }
 
   private drawEnemySprite(ctx: CanvasRenderingContext2D, frame: string, x: number, y: number, scale: number, e: EnemyPose): void {
     // squash and stretch need a non-uniform scale, which the atlas draw doesn't do
