@@ -1,6 +1,8 @@
 import { Decimal, D } from "./num";
 import type { Notation } from "./num";
 import { config, items, skills } from "./content";
+import { newOrders } from "./orders";
+import type { OrdersState } from "./orders";
 
 export interface SkillState {
   level: number;
@@ -142,6 +144,8 @@ export interface GameState {
   /** seed for relic rolls; stored so offline catch-up rolls the same relics */
   rng: number;
   grove: GroveState;
+  /** visitors waiting on goods */
+  orders: OrdersState;
   /** skillId -> what auto is sticking with and for how many more seconds; not saved */
   autoHold: Record<string, { id: string; left: number }>;
 }
@@ -194,6 +198,7 @@ export function newGame(now: number = Date.now()): GameState {
     trials: { active: null, completed: {} },
     rng: (now ^ 0x9e3779b9) >>> 0,
     grove: newGrove(),
+    orders: newOrders(),
     autoHold: {},
   };
   for (const sk of skills) {

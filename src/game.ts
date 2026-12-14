@@ -134,7 +134,7 @@ export class Game {
     this.rateSampleAt = now;
   }
 
-  private drainEvents(): void {
+  drainEvents(): void {
     if (!events.length) return;
     const batch = events.splice(0);
     const lastLevel = new Map<string, number>();
@@ -149,7 +149,12 @@ export class Game {
       else if (e.type === "unlock") toast(`${skillById.get(e.skill)?.name}: ${e.text}`, "good");
       else if (e.type === "sold") this.scene?.sold(this.state, e.gold);
       else if (e.type === "kill") killed = true;
-      else if (e.type === "boss") {
+      else if (e.type === "delivered") {
+        this.scene?.sold(this.state, e.gold);
+        toast(`${e.who} is delighted: +${fmt(e.gold, this.state.settings.notation)} gold.`, "good", undefined, 4000);
+      } else if (e.type === "order" && this.state.orders.open.length === 1) {
+        toast("A visitor has an order for you.", "good", { label: "Orders", run: () => this.openTab("orders") }, 6000);
+      } else if (e.type === "boss") {
         this.scene?.bossDown(this.state, e.name);
         const next = zoneAt((zoneById(e.zone)?.index ?? 0) + 1);
         toast(`${e.name} is beaten!${next ? ` ${next.name} is open.` : ""}`, "good", undefined, 7000);

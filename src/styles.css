@@ -225,6 +225,7 @@ code { font: 12px var(--mono); color: var(--amber-hot); background: rgba(255, 25
 .fight { color: var(--good); }
 .fight.warn { color: var(--amber-hot); }
 .combat-start[hidden] { display: none; }
+.card.order p { margin: 4px 0; }
 .terrain { color: var(--good); }
 .terrain.warn { color: var(--amber-hot); }
 .recipe.zone.danger .recipe-in { color: var(--bad); }

@@ -26,6 +26,7 @@ import type { BuildingDef, NodeDef, RecipeDef, SkillDef, UpgradeDef } from "./co
 import { advanceCombat } from "./combat";
 import type { GameState, Relic } from "./state";
 import { defaultAutoSell } from "./state";
+import { orderNeeds, tickOrders } from "./orders";
 import { tickTrial } from "./trials";
 import {
   autoRate,
@@ -48,6 +49,9 @@ export type GameEvent =
   | { type: "sold"; item: string; qty: Decimal; gold: Decimal; auto: boolean }
   | { type: "kill"; zone: string; count: number }
   | { type: "boss"; zone: string; name: string }
+  | { type: "order"; id: number }
+  | { type: "orderLeft"; count: number }
+  | { type: "delivered"; who: string; gold: Decimal }
   | { type: "drop"; item: string; qty: number }
   | { type: "built"; building: string; level: number }
   | { type: "rekindled"; embers: Decimal; auto: boolean }
@@ -120,6 +124,8 @@ export function buildPlan(s: GameState): Map<string, PlanEntry> {
     if (!it || !r || have(it.id) >= 1 || (s.skills[r.skill]?.level ?? 1) < r.level) continue;
     want(it.id, 1, it.name, 0);
   }
+  // then whatever visitors are waiting on
+  for (const o of s.orders.open) want(o.item, o.qty, `${o.who}'s order`, 0);
   return plan;
 }
 
@@ -538,16 +544,18 @@ export function advance(s: GameState, dt: number): void {
 
   advanceCombat(s, dt, m);
   tickTrial(s, dt);
+  tickOrders(s, dt);
 
   if (m.flags.has("noAutoSell")) return;
   // auto-sell never sells the tool or gear you're actually using
   const keep = itemsInUse(s);
+  const needs = orderNeeds(s);
   for (const [id, on] of Object.entries(s.autoSell)) {
     if (!on) continue;
     const have = s.inventory[id];
     if (!have) continue;
-    // ...or what a pending building needs
-    const reserve = Math.max(keep.has(id) ? 1 : 0, plan.get(id)?.qty ?? 0);
+    // ...or what a pending building or a visitor's order needs
+    const reserve = Math.max(keep.has(id) ? 1 : 0, plan.get(id)?.qty ?? 0, needs.get(id) ?? 0);
     if (have.gt(reserve)) sellItem(s, id, true, m, reserve > 0 ? have.sub(reserve) : undefined);
   }
 }

@@ -6,6 +6,8 @@ import { BuildPanel, SkillsPanel, StockPanel, UpgradesPanel } from "./ui/panels"
 import type { Panel } from "./ui/panels";
 import { SettingsPanel } from "./ui/settings";
 import { EmbersPanel } from "./ui/embers";
+import { OrdersPanel } from "./ui/orders";
+import { deliverable } from "./engine/orders";
 import { RelicsPanel } from "./ui/relics";
 import { GoalsPanel } from "./ui/goals";
 import { GrovePanel } from "./ui/grove";
@@ -37,6 +39,7 @@ const panels: Record<string, { label: string; panel: Panel }> = {
   upgrades: { label: "Shop", panel: new UpgradesPanel(game) },
   build: { label: "Build", panel: new BuildPanel(game) },
   stock: { label: "Stock", panel: new StockPanel(game) },
+  orders: { label: "Orders", panel: new OrdersPanel(game) },
   relics: { label: "Relics", panel: new RelicsPanel(game) },
   goals: { label: "Goals", panel: new GoalsPanel(game) },
   embers: { label: "Embers", panel: new EmbersPanel(game) },
@@ -103,6 +106,19 @@ function checkReveal(): void {
   toast("Your camp has earned its first ember. Open the Embers tab to see what rekindling does.", "good", { label: "Show me", run: () => showTab("embers") }, 12000);
 }
 embersTab.addEventListener("click", () => embersTab.classList.remove("new"));
+
+// the Orders tab shows how many orders are ready to hand over
+const ordersTab = tabBar.querySelector('[data-tab="orders"]') as HTMLElement;
+let ordersReady = -1;
+function syncOrdersTab(): void {
+  const n = deliverable(game.state);
+  if (n === ordersReady) return;
+  ordersReady = n;
+  ordersTab.textContent = n > 0 ? `Orders (${n})` : "Orders";
+  ordersTab.classList.toggle("new", n > 0);
+}
+syncOrdersTab();
+setInterval(syncOrdersTab, 1000);
 
 // the Relics tab appears with the first relic
 const relicsTab = tabBar.querySelector('[data-tab="relics"]') as HTMLElement;

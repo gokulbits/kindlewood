@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ORDERS } from "../engine/orders";
 import { Decimal, D, decToString, parseDec } from "../engine/num";
 import {
   buildingById,
@@ -140,7 +141,7 @@ export function sanitizeSave(raw: unknown, now: number, prev?: GameState): { sta
   const known = new Set([
     "saveVersion", "game", "lastWrittenAt", "createdAt", "lastTickAt", "gold", "skills", "inventory",
     "upgrades", "selection", "autoSell", "settings", "stats", "achievements", "buildings", "combat", "focus",
-    "prestige", "research", "relics", "trials", "rng", "grove",
+    "prestige", "research", "relics", "trials", "rng", "grove", "orders",
   ]);
   for (const k of Object.keys(root)) if (!known.has(k)) f.note(k, "unknown field, dropped");
 
@@ -407,6 +408,32 @@ export function sanitizeSave(raw: unknown, now: number, prev?: GameState): { sta
 
   s.rng = f.num("rng", root.rng, prev?.rng ?? s.rng, 0, 4294967295, true);
 
+  // orders
+  const od = f.obj("orders", root.orders);
+  if (root.orders !== undefined) {
+    s.orders.nextId = f.num("orders.nextId", od.nextId, 1, 1, Number.MAX_SAFE_INTEGER, true);
+    s.orders.refill = f.num("orders.refill", od.refill, ORDERS.every, 0, ORDERS.every);
+    s.orders.done = f.num("orders.done", od.done, 0, 0, 1e9, true);
+    const list = Array.isArray(od.open) ? od.open : [];
+    if (od.open !== undefined && !Array.isArray(od.open)) f.note("orders.open", "expected a list; cleared");
+    list.slice(0, ORDERS.maxOpen).forEach((raw, i) => {
+      const o = f.obj(`orders.open.${i}`, raw);
+      const item = f.field(`orders.open.${i}.item`, o.item, z.string(), "");
+      if (!itemById.has(item)) {
+        f.note(`orders.open.${i}.item`, `${show(o.item)} is not an item; order dropped`);
+        return;
+      }
+      s.orders.open.push({
+        id: f.num(`orders.open.${i}.id`, o.id, i + 1, 1, Number.MAX_SAFE_INTEGER, true),
+        who: f.field(`orders.open.${i}.who`, o.who, z.string().max(40), "A visitor"),
+        why: f.field(`orders.open.${i}.why`, o.why, z.string().max(80), ""),
+        item,
+        qty: f.num(`orders.open.${i}.qty`, o.qty, 1, 1, 1e6, true),
+        left: f.num(`orders.open.${i}.left`, o.left, ORDERS.lasts, 0, ORDERS.lasts),
+      });
+    });
+  }
+
   return { state: s, issues: f.issues };
 }
 
@@ -567,6 +594,12 @@ export function serialize(s: GameState, now: number): Record<string, unknown> {
       replants: s.grove.replants,
       perks: { ...s.grove.perks },
       autoRekindle: s.grove.autoRekindle,
+    },
+    orders: {
+      open: s.orders.open.map((o) => ({ ...o, left: Math.round(o.left) })),
+      nextId: s.orders.nextId,
+      refill: Math.round(s.orders.refill),
+      done: s.orders.done,
     },
   };
 }
