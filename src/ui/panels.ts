@@ -1,0 +1,638 @@
+import { h, setDisabled, setText, toggleClass } from "./dom";
+import type { Game } from "../game";
+import { D, fmt, fmtInt } from "../engine/num";
+import type { Decimal } from "../engine/num";
+import { buildingById, buildings, combatConfig, deep, deepLevel, deepNode, foods, handmadeZoneCount, itemById, items, parseDeep, recipesBySkill, skillById, skills, toolsBySkill, upgrades } from "../engine/content";
+import type { ItemCategory, SkillDef } from "../engine/content";
+import { autoRate, bestOwned, computeMods, globalMult, quality, yieldMult } from "../engine/modifiers";
+import {
+  autoGoal,
+  deepTiersOpen,
+  buildingCost,
+  buildingMaxed,
+  canBuild,
+  currentNode,
+  currentRecipe,
+  describeInputs,
+  itemPrice,
+  itemsInUse,
+  maxAffordable,
+  maxCraftable,
+  skillUnlocked,
+  unlockedNodes,
+  unlockedRecipes,
+  upgradeCost,
+  upgradeLocked,
+} from "../engine/sim";
+import { openGuide } from "./guide";
+import { combatStats, combatStatus, counterItem, currentEnemyName, fightOdds, foodHealAvailable, visibleZones, zoneHazard, zoneUnlocked } from "../engine/combat";
+import { MAX_LEVEL, levelProgress, xpForLevel } from "../engine/xp";
+
+export interface Panel {
+  el: HTMLElement;
+  update(): void;
+}
+
+/** Panels rebuild their DOM only when their structure key changes; otherwise they patch text. */
+export abstract class KeyedPanel implements Panel {
+  el = h("div", { class: "panel-body" });
+  private key = "";
+  constructor(protected game: Game) {}
+  protected abstract structureKey(): string;
+  protected abstract build(): void;
+  protected abstract refresh(): void;
+  update(): void {
+    const k = this.structureKey();
+    if (k !== this.key) {
+      this.key = k;
+      this.el.replaceChildren();
+      this.build();
+    }
+    this.refresh();
+  }
+}
+
+function nextUnlock(def: SkillDef, level: number): string | null {
+  const opts: { level: number; text: string }[] = [...def.unlocks];
+  for (const n of def.nodes ?? []) opts.push({ level: n.level, text: n.name });
+  for (const r of recipesBySkill.get(def.id) ?? []) opts.push({ level: r.level, text: itemById.get(r.output.item)?.name ?? r.id });
+  const next = opts.filter((o) => o.level > level).sort((a, b) => a.level - b.level)[0];
+  return next ? `Lv ${next.level}: ${next.text}` : null;
+}
+
+const itemName = (id: string) => itemById.get(id)?.name ?? id;
+
+// ---------------- Skills ----------------
+
+interface SkillRefs {
+  bar?: HTMLElement;
+  xp?: HTMLElement;
+  helpers?: HTMLElement;
+  tool?: HTMLElement;
+  rows: { el: HTMLElement; recipe: string; count: HTMLElement }[];
+  stripLv: Map<string, HTMLElement>;
+  combat?: { stats: HTMLElement; gear: HTMLElement; food: HTMLElement; terrain: HTMLElement; fight: HTMLElement; zones: { id: string; el: HTMLElement; info: HTMLElement }[]; start: HTMLElement };
+}
+
+export class SkillsPanel extends KeyedPanel {
+  private refs: SkillRefs = { rows: [], stripLv: new Map() };
+
+  constructor(game: Game, private openTab: (id: string) => void) {
+    super(game);
+  }
+
+  protected structureKey(): string {
+    const s = this.game.state;
+    const f = s.focus;
+    const zones = f === "combat" ? `${visibleZones(s).length}:${s.combat.zone}` : "";
+    return `${f}|${s.skills[f]?.level}|${s.selection[f]}|${skills.map((k) => (skillUnlocked(s, k.id) ? 1 : 0)).join("")}|${zones}|${s.stats.bestZone}`;
+  }
+
+  protected build(): void {
+    const s = this.game.state;
+    this.refs = { rows: [], stripLv: new Map() };
+    const strip = h("div", { class: "skill-strip" });
+    for (const def of skills) {
+      const open = skillUnlocked(s, def.id);
+      const lv = h("span", { class: "strip-lv" });
+      this.refs.stripLv.set(def.id, lv);
+      strip.append(
+        h(
+          "button",
+          { class: `strip-btn ${s.focus === def.id ? "on" : ""} ${open ? "" : "locked"}`, onclick: () => { this.game.focusOn(def.id); this.update(); }, style: `--c:${def.color}` },
+          h("span", { class: "strip-name" }, def.name),
+          lv,
+        ),
+      );
+    }
+    this.el.append(strip);
+
+    const def = skillById.get(s.focus) ?? skills[0];
+    if (!skillUnlocked(s, def.id)) {
+      const b = buildingById.get(def.requires?.building ?? "");
+      this.el.append(
+        h(
+          "section",
+          { class: "card" },
+          h("h3", { class: "inked", style: `--c:${def.color}` }, def.name),
+          h("p", {}, `Build the ${b?.name} to unlock ${def.name}.`),
+          h("p", { class: "small muted" }, b?.desc ?? ""),
+          h("button", { class: "btn btn-primary", onclick: () => this.openTab("build") }, "Go to Build"),
+        ),
+      );
+      return;
+    }
+    const lvl = s.skills[def.id].level;
+    const bar = h("div", { class: "xpbar-fill", style: `background:${def.color}` });
+    const xp = h("span", { class: "xp-text" });
+    const helpers = h("div", { class: "helpers muted" });
+    const tool = h("div", { class: "helpers muted" });
+    const next = nextUnlock(def, lvl);
+    const card = h(
+      "section",
+      { class: "card skill-card" },
+      h("div", { class: "card-head" }, h("h3", { class: "inked", style: `--c:${def.color}` }, def.name), h("span", { class: "badge" }, `Lv ${lvl}`)),
+      h("div", { class: "xpbar" }, bar),
+      h("div", { class: "row-between small" }, xp, h("span", { class: "next" }, next ? `Next → ${next}` : "Mastered")),
+      def.hint ? h("p", { class: "small skill-hint" }, def.hint) : "",
+      helpers,
+      tool,
+    );
+    Object.assign(this.refs, { bar, xp, helpers, tool });
+    if (def.kind === "gathering") card.append(this.nodePicker(def));
+    if (def.kind === "production") card.append(this.recipeList(def));
+    if (def.kind === "combat") card.append(this.combatView());
+    card.append(this.milestones(def, lvl));
+    this.el.append(card);
+  }
+
+  private nodePicker(def: SkillDef): HTMLElement {
+    const s = this.game.state;
+    const lvl = s.skills[def.id].level;
+    const sel = s.selection[def.id];
+    const pick = (id: string) => {
+      s.selection[def.id] = id;
+      this.update();
+    };
+    const wrap = h(
+      "div",
+      { class: "chips" },
+      h("button", { class: "btn btn-primary btn-small", onclick: () => this.game.act(def.id) }, `${def.verb} now`),
+      h("button", { class: `chip ${sel === "auto" ? "on" : ""}`, onclick: () => pick("auto"), title: "Always work the best one you can" }, "Best"),
+    );
+    for (const n of def.nodes ?? []) {
+      const open = n.level <= lvl;
+      const item = itemById.get(n.item);
+      wrap.append(
+        h(
+          "button",
+          { class: `chip ${sel === n.id ? "on" : ""}`, disabled: !open, onclick: () => pick(n.id), title: open ? `${item?.name}: ${item?.value}g, ${n.xp} XP${item?.heal ? `, heals ${item.heal}` : ""}` : `Unlocks at ${def.name} ${n.level}` },
+          h("i", { class: "dot", style: `background:${n.color}` }),
+          open ? n.name : `${n.name} · Lv ${n.level}`,
+        ),
+      );
+    }
+    // Deepwild tiers past the hand-made ones, plus a teaser for the next
+    if (def.id in deep.gather) {
+      const open = deepTiersOpen(s, def.id);
+      for (let t = 1; t <= open; t++) {
+        const n = deepNode(def.id, t)!;
+        wrap.append(h("button", { class: `chip deep ${sel === n.id ? "on" : ""}`, onclick: () => pick(n.id), title: `Deepwild tier ${t}` }, h("i", { class: "dot", style: `background:${n.color}` }), n.name));
+      }
+      // only tease the next one once the hand-made tiers are all open; earlier it's just noise
+      const lastHandmade = Math.max(0, ...(def.nodes ?? []).map((x) => x.level));
+      if (open > 0 || lvl >= lastHandmade) {
+        const t = open + 1;
+        const zoneNeed = handmadeZoneCount + t - 1;
+        const why = s.stats.bestZone < zoneNeed ? `reach Deepwild ${t} in combat` : `${def.name} ${deepLevel(t)}`;
+        wrap.append(h("button", { class: "chip deep", disabled: true, title: `Deepwild tier ${t}: ${why}` }, h("i", { class: "dot", style: `background:${def.color}` }), `Deep ${t}: ${why}`));
+      }
+    }
+    return wrap;
+  }
+
+  private recipeList(def: SkillDef): HTMLElement {
+    const s = this.game.state;
+    const lvl = s.skills[def.id].level;
+    const sel = s.selection[def.id];
+    const pick = (id: string) => {
+      s.selection[def.id] = id;
+      this.update();
+    };
+    const list = h(
+      "div",
+      { class: "recipes" },
+      h(
+        "div",
+        { class: "recipe-tools" },
+        h("button", { class: `chip ${sel === "auto" ? "on" : ""}`, onclick: () => pick("auto"), title: "Craft the best recipe you have materials for" }, "Auto: best available"),
+        h("button", { class: "btn btn-primary btn-small", onclick: () => this.game.act(def.id) }, `${def.verb} now`),
+      ),
+    );
+    let shownLocked = 0;
+    const deepOpen = unlockedRecipes(s, def.id).filter((r) => parseDeep(r.id));
+    for (const r of [...(recipesBySkill.get(def.id) ?? []), ...deepOpen]) {
+      const open = r.level <= lvl;
+      if (!open && shownLocked++ >= 2) continue; // tease the next couple only
+      const out = itemById.get(r.output.item);
+      const count = h("span", { class: "muted" });
+      const row = h(
+        "button",
+        { class: `recipe ${sel === r.id ? "on" : ""}`, disabled: !open, onclick: () => pick(r.id) },
+        h("i", { class: "dot", style: `background:${out?.color}` }),
+        h("span", { class: "recipe-name" }, open ? out?.name : `Lv ${r.level}: ${out?.name}`),
+        h("span", { class: "recipe-in muted" }, describeInputs(r)),
+        count,
+      );
+      list.append(row);
+      if (open) this.refs.rows.push({ el: row, recipe: r.id, count });
+    }
+    return list;
+  }
+
+  private combatView(): HTMLElement {
+    const s = this.game.state;
+    const stats = h("div", { class: "small" });
+    const gear = h("div", { class: "small muted" });
+    const food = h("div", { class: "small muted" });
+    const terrain = h("div", { class: "small terrain" });
+    const fight = h("div", { class: "fight small" });
+    const zones: { id: string; el: HTMLElement; info: HTMLElement }[] = [];
+    // one obvious first move: send the fighter to the toughest zone they can still win easily
+    const startBtn = h("button", { class: "btn btn-primary", onclick: () => { const z = this.suggestZone(); if (z) { this.game.setZone(z); this.update(); } } }, "Start fighting") as HTMLButtonElement;
+    const start = h("div", { class: "combat-start" }, startBtn, h("span", { class: "small muted" }, "or pick a zone yourself."));
+    const list = h("div", { class: "recipes" });
+    for (const { zone, open } of visibleZones(s)) {
+      const info = h("span", { class: "muted" });
+      const drop = zone.drops.map((d) => itemName(d.item)).join(", ");
+      const hz = zoneHazard(zone);
+      const el = h(
+        "button",
+        { class: `recipe zone ${s.combat.zone === zone.id ? "on" : ""}`, disabled: !open, onclick: () => { this.game.setZone(zone.id); this.update(); } },
+        h("i", { class: "dot", style: `background:${zone.color}` }),
+        h("span", { class: "recipe-name" }, open ? zone.name : `${zone.name} (locked)`),
+        h("span", { class: "recipe-in muted" }, `Lv ${zone.level} · ${hz ? `${hz.name} · ` : ""}drops ${drop}`),
+        info,
+      );
+      list.append(el);
+      zones.push({ id: zone.id, el, info });
+    }
+    this.refs.combat = { stats, gear, food, terrain, fight, zones, start };
+    return h(
+      "div",
+      {},
+      h(
+        "p",
+        { class: "small combat-intro" },
+        "Your fighter battles on their own: choose a zone below and they fight there until you call them back. Wins pay gold, Combat XP and rare drops, and fish heal them between fights. ",
+        h("a", { href: "#", onclick: (e: Event) => { e.preventDefault(); openGuide(this.game.state, "combat"); } }, "How combat works"),
+      ),
+      start,
+      h("div", { class: "combat-box" }, stats, gear, food, terrain, fight),
+      h(
+        "div",
+        { class: "recipe-tools" },
+        h("span", { class: "small muted" }, `Win ${combatConfig.unlockKills} fights in a zone to open the next.`),
+        h("button", { class: "btn btn-small", onclick: () => { this.game.setZone(null); this.update(); } }, "Rest at camp"),
+      ),
+      list,
+    );
+  }
+
+  private milestones(def: SkillDef, lvl: number): HTMLElement {
+    return h(
+      "details",
+      { class: "milestones" },
+      h("summary", {}, "Milestones"),
+      h("ul", {}, ...def.unlocks.map((u) => h("li", { class: u.level <= lvl ? "done" : "" }, h("b", {}, `Lv ${u.level}`), " ", u.text))),
+    );
+  }
+
+  protected refresh(): void {
+    const s = this.game.state;
+    const m = computeMods(s);
+    const n = s.settings.notation;
+    for (const [id, el] of this.refs.stripLv) setText(el, skillUnlocked(s, id) ? `${s.skills[id].level}` : "—");
+    const def = skillById.get(s.focus);
+    if (!def || !this.refs.bar || !skillUnlocked(s, def.id)) return;
+    const sk = s.skills[def.id];
+    this.refs.bar.style.width = `${(levelProgress(sk.xp) * 100).toFixed(1)}%`;
+    setText(this.refs.xp!, sk.level >= MAX_LEVEL ? `${fmtInt(sk.xp, n)} XP` : `${fmtInt(sk.xp, n)} / ${fmtInt(xpForLevel(sk.level + 1), n)} XP`);
+    const rate = autoRate(m, def.id);
+    let helperText = "";
+    let toolText = "";
+    if (def.kind === "gathering") {
+      const node = currentNode(s, def.id);
+      helperText = rate > 0 ? `${def.workerName}s: ${fmt(rate * yieldMult(m, def.id), n)} ${itemName(node?.item ?? "")}/s` : `No ${def.workerName.toLowerCase()}s yet, so it's all you.`;
+      const goal = s.selection[def.id] === "auto" ? autoGoal(s, node?.item) : null;
+      if (goal) helperText += ` · Auto: ${itemName(node!.item)} for the ${goal}`;
+      const tool = bestOwned(s, toolsBySkill.get(def.id) ?? []);
+      toolText = tool ? `Tool: ${tool.name} (${tool.toolEffects?.map((e) => `+${Math.round(e.add * 100)}% ${e.type === "yieldMult" ? "yield" : "speed"}`).join(", ")})` : "No tool. Forge one at the Forge for a big boost.";
+    } else if (def.kind === "production") {
+      const r = currentRecipe(s, def.id);
+      helperText = `${rate > 0 ? `${def.workerName}s: ${fmt(rate * globalMult(m), n)}/s on ${r ? itemName(r.output.item) : "nothing (no materials)"}` : `No ${def.workerName.toLowerCase()}s yet.`} · Quality ×${quality(s, m, def.id).toFixed(2)}`;
+      const goal = s.selection[def.id] === "auto" ? autoGoal(s, r?.output.item) : null;
+      if (goal) helperText += ` · Auto: making ${itemName(r!.output.item)} for the ${goal}`;
+    }
+    setText(this.refs.helpers!, helperText);
+    setText(this.refs.tool!, toolText);
+    for (const row of this.refs.rows) {
+      const r = unlockedRecipes(s, def.id).find((x) => x.id === row.recipe);
+      if (!r) continue;
+      const c = maxCraftable(s, r).floor();
+      setText(row.count, c.gt(0) ? `×${fmtInt(c, n)}` : "");
+      toggleClass(row.el, "dim", c.lte(0));
+    }
+    if (def.kind === "combat" && this.refs.combat) this.refreshCombat(m);
+  }
+
+  /** The deepest open zone that's easy or fair right now, else the first open one. */
+  private suggestZone(): string | null {
+    const s = this.game.state;
+    const m = computeMods(s);
+    const open = visibleZones(s).filter((v) => v.open && zoneUnlocked(s, v.zone));
+    const ok = open.filter((v) => {
+      const st = combatStats(s, m, v.zone);
+      const o = fightOdds(st, v.zone);
+      return o.canWin && o.damage / st.maxHp < 0.5;
+    });
+    return (ok.at(-1) ?? open[0])?.zone.id ?? null;
+  }
+
+  private refreshCombat(m: ReturnType<typeof computeMods>): void {
+    const s = this.game.state;
+    const c = this.refs.combat!;
+    const n = s.settings.notation;
+    const zone = s.combat.zone ? visibleZones(s).find((z) => z.zone.id === s.combat.zone)?.zone : undefined;
+    const st = combatStats(s, m, zone);
+    setText(c.stats, `HP ${fmt(st.maxHp, n)} · Attack ${fmt(st.attack, n)} · Defense ${fmt(st.defense, n)}`);
+    setText(c.gear, `Weapon: ${st.weapon?.name ?? "fists"} · Armor: ${st.armor?.name ?? "none"} (the best you own is used)`);
+    const fishCount = foods.reduce((a, f) => a + (s.inventory[f.id]?.toNumber() ?? 0), 0);
+    setText(c.food, `Food: ${fmtInt(fishCount, n)} fish, ${fmt(foodHealAvailable(s, m, st.food), n)} HP of healing. Weakest fish are eaten first.`);
+    const hz = st.hazard;
+    if (hz) {
+      const counter = counterItem(hz);
+      const where = counter ? recipeStation(counter.id) : "";
+      setText(c.terrain, st.warded ? `Terrain: ${hz.name}, kept off by your ${counter?.name}.` : `Terrain: ${hz.desc} ${counter ? `Make ${counter.name}${where} to cancel it.` : ""}`);
+      toggleClass(c.terrain, "warn", !st.warded);
+    } else setText(c.terrain, "");
+    c.terrain.hidden = !hz;
+    if (zone) {
+      const odds = fightOdds(st, zone);
+      const status = combatStatus(s, m);
+      const verdict =
+        status === "outmatched" ? "Too strong for you: no progress. Level up or get better gear." :
+        status === "resting" ? "Out of food: resting between fights (slow)." :
+        `Fighting ${currentEnemyName(s, zone)}: ${odds.killTime.toFixed(1)}s per fight, ${odds.net > 0 ? `${fmt(odds.net, n)} HP of food per fight` : "no food needed"}.`;
+      setText(c.fight, verdict);
+      toggleClass(c.fight, "warn", status !== "fighting");
+    } else setText(c.fight, "Resting at camp. Press Start fighting, or tap a zone below.");
+    c.start.hidden = !!zone;
+    for (const z of c.zones) {
+      const zone = visibleZones(s).find((v) => v.zone.id === z.id)?.zone;
+      if (!zone) continue;
+      const kills = Math.floor(s.combat.zoneKills[z.id] ?? 0);
+      const zst = combatStats(s, m, zone);
+      const odds = fightOdds(zst, zone);
+      const ratio = odds.damage / zst.maxHp;
+      const risk = !odds.canWin ? "too strong" : ratio < 0.2 ? "easy" : ratio < 0.5 ? "fair" : "hard";
+      setText(z.info, zoneUnlocked(s, zone) ? `${kills < combatConfig.unlockKills ? `${kills}/${combatConfig.unlockKills}` : fmtInt(kills, n)} · ${risk}` : "");
+      toggleClass(z.el, "danger", !odds.canWin);
+    }
+  }
+}
+
+/** " at the Forge" / " at the Workbench", from whichever skill makes the item. */
+function recipeStation(item: string): string {
+  for (const [skill, list] of recipesBySkill) {
+    if (!list.some((r) => r.output.item === item)) continue;
+    const st = buildings.find((b) => b.unlocksSkill === skill)?.name ?? (skill === "joinery" ? "Workbench" : skillById.get(skill)?.name);
+    return st ? ` at the ${st}` : "";
+  }
+  return "";
+}
+
+// ---------------- Upgrades ----------------
+
+export class UpgradesPanel extends KeyedPanel {
+  private mode: 1 | 10 | "max" = 1;
+  private refs: { id: string; owned: HTMLElement; cost: HTMLElement; btn: HTMLButtonElement; lock: HTMLElement }[] = [];
+
+  protected structureKey(): string {
+    return upgrades.map((u) => (upgradeLocked(this.game.state, u) ? "L" : "o")).join("") + this.mode;
+  }
+
+  protected build(): void {
+    this.el.append(
+      h(
+        "div",
+        { class: "chips buy-mode" },
+        h("span", { class: "muted small" }, "Buy"),
+        ...([1, 10, "max"] as const).map((m) =>
+          h("button", { class: `chip ${this.mode === m ? "on" : ""}`, onclick: () => { this.mode = m; this.update(); } }, m === "max" ? "Max" : `×${m}`),
+        ),
+      ),
+    );
+    this.refs = [];
+    // open upgrades first, ones waiting on a building after
+    const s = this.game.state;
+    const sorted = [...upgrades].sort((a, b) => Number(!!upgradeLocked(s, a)?.startsWith("Needs")) - Number(!!upgradeLocked(s, b)?.startsWith("Needs")));
+    for (const u of sorted) {
+      const owned = h("span", { class: "badge" });
+      const cost = h("span", { class: "cost" });
+      const lock = h("span", { class: "muted small" });
+      const btn = h("button", { class: "btn btn-primary", onclick: () => this.buy(u.id) }, "Buy") as HTMLButtonElement;
+      this.el.append(
+        h(
+          "section",
+          { class: "card upgrade" },
+          h("div", { class: "card-head" }, h("h3", {}, u.name), owned),
+          h("p", { class: "small" }, u.desc),
+          h("div", { class: "row-between" }, h("span", {}, cost, " ", lock), btn),
+        ),
+      );
+      this.refs.push({ id: u.id, owned, cost, btn, lock });
+    }
+  }
+
+  private count(id: string): number {
+    const def = upgrades.find((u) => u.id === id)!;
+    if (this.mode === "max") return Math.max(1, maxAffordable(this.game.state, def));
+    return this.mode;
+  }
+
+  private buy(id: string): void {
+    if (this.game.buy(id, this.count(id))) this.update();
+  }
+
+  protected refresh(): void {
+    const s = this.game.state;
+    const n = s.settings.notation;
+    for (const r of this.refs) {
+      const def = upgrades.find((u) => u.id === r.id)!;
+      const owned = s.upgrades[r.id] ?? 0;
+      const k = this.count(r.id);
+      const cost = upgradeCost(def, owned, k);
+      const locked = upgradeLocked(s, def);
+      setText(r.owned, `Owned ${owned}`);
+      setText(r.cost, `${fmt(cost, n)} gold`);
+      setText(r.lock, locked ?? "");
+      setText(r.btn, k > 1 ? `Buy ×${k}` : "Buy");
+      setDisabled(r.btn, !!locked || s.gold.lt(cost));
+      toggleClass(r.cost, "cant", s.gold.lt(cost));
+    }
+  }
+}
+
+// ---------------- Build ----------------
+
+export class BuildPanel extends KeyedPanel {
+  private refs: { id: string; level: HTMLElement; cost: HTMLElement; btn: HTMLButtonElement }[] = [];
+
+  protected structureKey(): string {
+    return buildings.map((b) => this.game.state.buildings[b.id] ?? 0).join(",");
+  }
+
+  protected build(): void {
+    this.refs = [];
+    this.el.append(h("p", { class: "small muted" }, "Buildings open new skills and make your helpers better. They cost gold and materials, so keep what you need instead of auto-selling it."));
+    for (const b of buildings) {
+      const level = h("span", { class: "badge" });
+      const cost = h("div", { class: "cost-list small" });
+      const btn = h("button", { class: "btn btn-primary", onclick: () => { if (this.game.build(b.id)) this.update(); } }, "Build") as HTMLButtonElement;
+      const unlock = b.unlocksSkill ? h("p", { class: "small next" }, `Unlocks ${skillById.get(b.unlocksSkill)?.name}`) : null;
+      this.el.append(
+        h(
+          "section",
+          { class: "card upgrade" },
+          h("div", { class: "card-head" }, h("h3", {}, b.name), level),
+          h("p", { class: "small" }, b.desc),
+          unlock,
+          h("div", { class: "row-between" }, cost, btn),
+        ),
+      );
+      this.refs.push({ id: b.id, level, cost, btn });
+    }
+  }
+
+  protected refresh(): void {
+    const s = this.game.state;
+    const n = s.settings.notation;
+    for (const r of this.refs) {
+      const def = buildingById.get(r.id)!;
+      const lv = s.buildings[r.id] ?? 0;
+      setText(r.level, def.maxLevel === 1 ? (lv ? "Built" : "Not built") : `Lv ${lv}/${def.maxLevel}`);
+      if (buildingMaxed(s, def)) {
+        setText(r.cost, def.maxLevel === 1 ? "" : "Fully upgraded");
+        r.btn.style.display = "none";
+        continue;
+      }
+      r.btn.style.display = "";
+      setText(r.btn, lv === 0 ? "Build" : "Upgrade");
+      setDisabled(r.btn, !canBuild(s, def));
+      const cost = buildingCost(def, lv);
+      // rebuild the small cost list only when numbers change
+      const parts: [string, boolean, string | null][] = [[`${fmt(cost.gold, n)} gold`, s.gold.gte(cost.gold), null]];
+      for (const [id, q] of Object.entries(cost.items)) {
+        const have = s.inventory[id] ?? D(0);
+        parts.push([`${fmtInt(have.gte(q) ? q : have, n)}/${fmt(q, n)} ${itemName(id)}`, have.gte(q), s.autoSell[id] ? id : null]);
+      }
+      const key = parts.map((p) => p.join("|")).join(";");
+      if (r.cost.dataset.key === key) continue;
+      r.cost.dataset.key = key;
+      r.cost.replaceChildren(
+        ...parts.map(([text, ok, selling]) =>
+          h(
+            "div",
+            { class: ok ? "ok" : "cant" },
+            text,
+            selling
+              ? h("button", { class: "link", onclick: () => { s.autoSell[selling] = false; r.cost.dataset.key = ""; }, title: "This item is being auto-sold" }, "stop auto-selling")
+              : null,
+          ),
+        ),
+      );
+    }
+  }
+}
+
+// ---------------- Stock ----------------
+
+const CATEGORY_LABEL: Record<ItemCategory, string> = {
+  logs: "Logs",
+  ore: "Ore",
+  fish: "Fish (food)",
+  planks: "Planks",
+  bars: "Bars",
+  tools: "Tools",
+  gear: "Weapons & armor",
+  goods: "Goods",
+  rare: "Rare drops",
+};
+
+export class StockPanel extends KeyedPanel {
+  private refs: { id: string; qty: HTMLElement; price: HTMLElement; total: HTMLElement; sell: HTMLButtonElement; use: HTMLElement }[] = [];
+  private totalEl = h("span", { class: "gold" });
+  private sellAllBtn = h("button", { class: "btn btn-primary", onclick: () => this.game.sellEverything() }, "Sell everything") as HTMLButtonElement;
+
+  private visibleItems(): string[] {
+    const s = this.game.state;
+    const ids = new Set<string>();
+    for (const def of skills) {
+      if (!skillUnlocked(s, def.id)) continue;
+      for (const n of unlockedNodes(s, def)) ids.add(n.item);
+      for (const r of unlockedRecipes(s, def.id)) {
+        ids.add(r.output.item);
+        for (const k of Object.keys(r.inputs)) ids.add(k);
+      }
+    }
+    for (const [id, v] of Object.entries(s.inventory)) if (v.gte(1)) ids.add(id);
+    // keep data-file order so categories group naturally; Deepwild goods go last, by tier
+    const deepIds = [...ids].filter((id) => parseDeep(id)).sort((a, b) => parseDeep(a)!.tier - parseDeep(b)!.tier || a.localeCompare(b));
+    return [...items.filter((i) => ids.has(i.id)).map((i) => i.id), ...deepIds];
+  }
+
+  protected structureKey(): string {
+    return this.visibleItems().join(",");
+  }
+
+  protected build(): void {
+    const s = this.game.state;
+    this.el.append(h("div", { class: "row-between stock-head" }, h("span", {}, "Stock value: ", this.totalEl), this.sellAllBtn));
+    this.el.append(h("p", { class: "muted small" }, "Auto-sell sells an item as soon as it's made. Sell everything keeps one of each tool and gear piece you're using."));
+    this.refs = [];
+    const byCat = new Map<ItemCategory, string[]>();
+    for (const id of this.visibleItems()) {
+      const c = itemById.get(id)!.category;
+      byCat.set(c, [...(byCat.get(c) ?? []), id]);
+    }
+    for (const [cat, ids] of byCat) {
+      const table = h("div", { class: "stock" }, h("h4", { class: "stock-cat" }, CATEGORY_LABEL[cat]));
+      for (const id of ids) {
+        const it = itemById.get(id)!;
+        const qty = h("span", { class: "qty" });
+        const price = h("span", { class: "muted small" });
+        const total = h("span", { class: "small" });
+        const use = h("span", { class: "in-use small" });
+        const sell = h("button", { class: "btn btn-small", onclick: () => this.game.sell(id) }, "Sell") as HTMLButtonElement;
+        const auto = h("input", { type: "checkbox", checked: !!s.autoSell[id], onchange: (e: Event) => { this.game.state.autoSell[id] = (e.target as HTMLInputElement).checked; } });
+        table.append(
+          h(
+            "div",
+            { class: "stock-row" },
+            h("i", { class: "dot", style: `background:${it.color}` }),
+            h("span", { class: "stock-name" }, it.name, " ", use, h("br"), price),
+            qty,
+            total,
+            sell,
+            h("label", { class: "auto small", title: "Auto-sell" }, auto, "Auto"),
+          ),
+        );
+        this.refs.push({ id, qty, price, total, sell, use });
+      }
+      this.el.append(table);
+    }
+  }
+
+  protected refresh(): void {
+    const s = this.game.state;
+    const n = s.settings.notation;
+    const m = computeMods(s);
+    const inUse = itemsInUse(s);
+    let sum: Decimal = D(0);
+    for (const r of this.refs) {
+      const q = s.inventory[r.id] ?? D(0);
+      const p = itemPrice(s, m, r.id);
+      const t = p.mul(q);
+      sum = sum.add(t);
+      setText(r.qty, fmtInt(q, n));
+      const heal = itemById.get(r.id)?.heal;
+      setText(r.price, `${fmt(p, n)}g each${heal ? ` · heals ${heal}` : ""}`);
+      setText(r.total, q.gte(1) ? `${fmt(t, n)}g` : "");
+      setText(r.use, inUse.has(r.id) ? "in use" : "");
+      setDisabled(r.sell, q.lte(0));
+    }
+    setText(this.totalEl, `${fmt(sum, n)} gold`);
+    setDisabled(this.sellAllBtn, sum.lte(0));
+  }
+}

@@ -1,0 +1,212 @@
+{
+  "unlockKills": 20,
+  "respawnSeconds": 1.5,
+  "hazards": {
+    "thorns": {
+      "name": "Thorns",
+      "desc": "Brambles tear at the fighter: +20% damage taken.",
+      "hurt": 0.2,
+      "counter": "thornproof_boots"
+    },
+    "chill": {
+      "name": "Grave chill",
+      "desc": "The barrow cold stops wounds closing: −50% HP regeneration.",
+      "regen": -0.5,
+      "counter": "barrow_lantern"
+    },
+    "heat": {
+      "name": "Searing heat",
+      "desc": "Armour turns scalding and gets loosened: −30% defence.",
+      "defense": -0.3,
+      "counter": "ember_cloak"
+    },
+    "cold": {
+      "name": "Biting cold",
+      "desc": "Numb hands swing slow: −25% attack.",
+      "attack": -0.25,
+      "counter": "fur_gloves"
+    },
+    "starsick": {
+      "name": "Star-sickness",
+      "desc": "The fallen star's glow saps the body: −25% max HP.",
+      "maxHp": -0.25,
+      "counter": "star_glass_charm"
+    },
+    "gloom": {
+      "name": "Gloom",
+      "desc": "Food turns to ash in the mouth: −50% healing from fish.",
+      "food": -0.5,
+      "counter": "warding_talisman"
+    },
+    "tangle": {
+      "name": "Tangling roots",
+      "desc": "Roots catch every step: −15% attack and +15% damage taken.",
+      "attack": -0.15,
+      "hurt": 0.15,
+      "counter": "wildwalker_boots"
+    }
+  },
+  "zones": [
+    {
+      "id": "briar_thicket",
+      "name": "Briar Thicket",
+      "level": 1,
+      "color": "#7a9a4a",
+      "hp": 17,
+      "attack": 2.7,
+      "xp": 4,
+      "gold": 2,
+      "enemies": [
+        "Thornback Hare",
+        "Bramble Boar",
+        "Briar Wolf"
+      ],
+      "drops": [
+        {
+          "item": "briar_pelt",
+          "chance": 0.2
+        }
+      ],
+      "hazard": "thorns"
+    },
+    {
+      "id": "mossy_barrows",
+      "name": "Mossy Barrows",
+      "level": 10,
+      "color": "#6a8a7a",
+      "hp": 84,
+      "attack": 11.2,
+      "xp": 12,
+      "gold": 10,
+      "enemies": [
+        "Barrow Rat",
+        "Moss Ghoul",
+        "Grave Hound"
+      ],
+      "drops": [
+        {
+          "item": "barrow_bone",
+          "chance": 0.12
+        }
+      ],
+      "hazard": "chill"
+    },
+    {
+      "id": "cinder_flats",
+      "name": "Cinder Flats",
+      "level": 22,
+      "color": "#c8582a",
+      "hp": 178,
+      "attack": 22.9,
+      "xp": 30,
+      "gold": 40,
+      "enemies": [
+        "Ash Lizard",
+        "Cinder Imp",
+        "Coal Golem"
+      ],
+      "drops": [
+        {
+          "item": "ember_core",
+          "chance": 0.08
+        }
+      ],
+      "hazard": "heat"
+    },
+    {
+      "id": "frostfang_pass",
+      "name": "Frostfang Pass",
+      "level": 35,
+      "color": "#8ac8e8",
+      "hp": 312,
+      "attack": 38.0,
+      "xp": 65,
+      "gold": 160,
+      "enemies": [
+        "Snow Lynx",
+        "Frost Wight",
+        "Icefang Bear"
+      ],
+      "drops": [
+        {
+          "item": "frost_shard",
+          "chance": 0.06
+        }
+      ],
+      "hazard": "cold"
+    },
+    {
+      "id": "starfall_crater",
+      "name": "Starfall Crater",
+      "level": 50,
+      "color": "#9a7aff",
+      "hp": 522,
+      "attack": 59.3,
+      "xp": 130,
+      "gold": 600,
+      "enemies": [
+        "Crater Crawler",
+        "Star-eaten Stag",
+        "Meteor Wyrm"
+      ],
+      "drops": [
+        {
+          "item": "star_dust",
+          "chance": 0.05
+        }
+      ],
+      "hazard": "starsick"
+    },
+    {
+      "id": "hollow_spire",
+      "name": "Hollow Spire",
+      "level": 68,
+      "color": "#7a3aa8",
+      "hp": 878,
+      "attack": 89.8,
+      "xp": 230,
+      "gold": 2200,
+      "enemies": [
+        "Hollow Knight",
+        "Spire Wraith",
+        "Echo Drake"
+      ],
+      "drops": [
+        {
+          "item": "hollow_heart",
+          "chance": 0.04
+        }
+      ],
+      "hazard": "gloom"
+    }
+  ],
+  "procedural": {
+    "idPrefix": "deepwild",
+    "name": "Deepwild",
+    "level": 80,
+    "levelStep": 8,
+    "color": "#2a8a6a",
+    "hp": 1416,
+    "attack": 126.0,
+    "xp": 380,
+    "gold": 8000,
+    "hpGrowth": 1.7,
+    "attackGrowth": 1.35,
+    "xpGrowth": 1.5,
+    "goldGrowth": 1.8,
+    "enemies": [
+      "Wildborn Stalker",
+      "Rootbound Titan",
+      "Feral Thornlord",
+      "Mossback Behemoth",
+      "Gloomhorn"
+    ],
+    "drops": [
+      {
+        "item": "wild_essence",
+        "chance": 0.03
+      }
+    ],
+    "hazard": "tangle"
+  }
+}

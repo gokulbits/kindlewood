@@ -1,0 +1,95 @@
+{
+  "unlockRekindles": 1,
+  "trials": [
+    {
+      "id": "bare_hands",
+      "name": "Bare Hands",
+      "desc": "Your helpers take the day off. Every log and ore is yours to fetch.",
+      "rule": "noHelpers",
+      "goal": "gold",
+      "base": 20000,
+      "growth": 12,
+      "minutes": 30,
+      "trophy": {
+        "type": "clickPower",
+        "add": 1,
+        "label": "+1 per tap, every gathering skill"
+      }
+    },
+    {
+      "id": "still_hands",
+      "name": "Still Hands",
+      "desc": "No tapping at all. The camp has to run on its own.",
+      "rule": "noClicks",
+      "goal": "gold",
+      "base": 300000,
+      "growth": 12,
+      "minutes": 60,
+      "trophy": {
+        "type": "autoRateMult",
+        "add": 0.03,
+        "label": "+3% helper speed"
+      }
+    },
+    {
+      "id": "lean_season",
+      "name": "Lean Season",
+      "desc": "Every haul comes up half empty.",
+      "rule": "halfYield",
+      "goal": "levels",
+      "base": 12,
+      "growth": 1.35,
+      "minutes": 60,
+      "trophy": {
+        "type": "xpMult",
+        "add": 0.03,
+        "label": "+3% XP"
+      }
+    },
+    {
+      "id": "full_larder",
+      "name": "Full Larder",
+      "desc": "The traders stay home, so nothing sells itself.",
+      "rule": "noAutoSell",
+      "goal": "crafts",
+      "base": 400,
+      "growth": 5,
+      "minutes": 30,
+      "trophy": {
+        "type": "qualityMult",
+        "add": 0.03,
+        "label": "+3% crafting quality"
+      }
+    },
+    {
+      "id": "iron_stomach",
+      "name": "Iron Stomach",
+      "desc": "No food in the field. Fight on your own regen.",
+      "rule": "noFood",
+      "goal": "kills",
+      "base": 150,
+      "growth": 2.2,
+      "minutes": 60,
+      "trophy": {
+        "type": "attackMult",
+        "add": 0.04,
+        "label": "+4% attack"
+      }
+    },
+    {
+      "id": "tight_purse",
+      "name": "Tight Purse",
+      "desc": "No upgrades and no building until it's over.",
+      "rule": "noShop",
+      "goal": "gold",
+      "base": 2000000,
+      "growth": 15,
+      "minutes": 120,
+      "trophy": {
+        "type": "sellMult",
+        "add": 0.03,
+        "label": "+3% sell prices"
+      }
+    }
+  ]
+}

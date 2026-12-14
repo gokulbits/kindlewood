@@ -1,0 +1,564 @@
+import { Decimal, D } from "./num";
+import {
+  FUEL,
+  deep,
+  deepNode,
+  deepRecipe,
+  handmadeZoneCount,
+  buildings,
+  buildingById,
+  recipeFor,
+  config,
+  fuels,
+  itemById,
+  producerSkill,
+  recipesBySkill,
+  skillById,
+  skills,
+  toolsBySkill,
+  upgradeById,
+  weapons,
+  armors,
+  wards,
+  zoneAt,
+} from "./content";
+import type { BuildingDef, NodeDef, RecipeDef, SkillDef, UpgradeDef } from "./content";
+import { advanceCombat } from "./combat";
+import type { GameState, Relic } from "./state";
+import { defaultAutoSell } from "./state";
+import { tickTrial } from "./trials";
+import {
+  autoRate,
+  bestOwned,
+  clickPower,
+  globalMult,
+  helperSlots,
+  computeMods,
+  quality,
+  sellMult,
+  xpMult,
+  yieldMult,
+} from "./modifiers";
+import type { Mods } from "./modifiers";
+import { MAX_LEVEL, levelForXp } from "./xp";
+
+export type GameEvent =
+  | { type: "levelUp"; skill: string; level: number }
+  | { type: "unlock"; skill: string; text: string }
+  | { type: "sold"; item: string; qty: Decimal; gold: Decimal; auto: boolean }
+  | { type: "kill"; zone: string; count: number }
+  | { type: "drop"; item: string; qty: number }
+  | { type: "built"; building: string; level: number }
+  | { type: "rekindled"; embers: Decimal; auto: boolean }
+  | { type: "replanted"; seeds: Decimal }
+  | { type: "relic"; relic: Relic; source: string; salvaged: number }
+  | { type: "trial"; id: string; won: boolean; reason: string }
+  | { type: "achievement"; id: string };
+
+/** Events since the UI last drained them. Bulk catch-up can push many; consumers should coalesce. */
+export const events: GameEvent[] = [];
+
+// ---------- lookups ----------
+
+/** Skills behind a building stay locked until it's built. */
+export function skillUnlocked(s: GameState, skillId: string): boolean {
+  const def = skillById.get(skillId);
+  if (!def) return false;
+  return !def.requires || (s.buildings[def.requires.building] ?? 0) >= 1;
+}
+
+/** Deepwild tiers a skill can work: each needs its level and that Deepwild zone reached once. */
+export function deepTiersOpen(s: GameState, skillId: string): number {
+  const lvl = s.skills[skillId]?.level ?? 1;
+  const reached = s.stats.bestZone - handmadeZoneCount + 1;
+  let t = 0;
+  while (t < Math.min(reached, deep.maxTier) && deepNodeLevel(t + 1) <= lvl) t++;
+  return t;
+}
+const deepNodeLevel = (t: number) => Math.min(99, deep.levelStart + deep.levelStep * (t - 1));
+
+export function unlockedNodes(s: GameState, skill: SkillDef): NodeDef[] {
+  const lvl = s.skills[skill.id]?.level ?? 1;
+  const out = (skill.nodes ?? []).filter((n) => n.level <= lvl);
+  if (skill.id in deep.gather) {
+    const n = deepTiersOpen(s, skill.id);
+    for (let t = 1; t <= n; t++) out.push(deepNode(skill.id, t)!);
+  }
+  return out;
+}
+
+/** An item the camp is working toward, and for which building. */
+export interface PlanEntry {
+  qty: number;
+  building: string;
+}
+
+/**
+ * What the next unbuilt skill building still needs, including the chain behind it
+ * (a sword needs bars, bars need ore). Auto modes make these first and auto-sell keeps them.
+ */
+export function buildPlan(s: GameState): Map<string, PlanEntry> {
+  const plan = new Map<string, PlanEntry>();
+  const have = (id: string) => s.inventory[id]?.toNumber() ?? 0;
+  const want = (item: string, qty: number, building: string, depth: number) => {
+    const cur = plan.get(item);
+    plan.set(item, { qty: (cur?.qty ?? 0) + qty, building: cur?.building ?? building });
+    const short = qty - have(item);
+    const r = recipeFor.get(item);
+    if (short <= 0 || !r || depth > 3) return;
+    const crafts = short / r.output.qty;
+    for (const [inp, q] of Object.entries(r.inputs)) if (inp !== FUEL) want(inp, crafts * q, building, depth + 1);
+  };
+  // one building at a time, in order, so auto modes don't pull in four directions
+  const next = buildings.find((b) => b.maxLevel === 1 && !((s.buildings[b.id] ?? 0) > 0));
+  if (next) for (const [id, q] of Object.entries(next.items)) want(id, q, next.name, 0);
+  // counter gear for the zones the fighter has reached, once its recipe is open
+  for (let i = 0; i <= Math.min(s.stats.bestZone + 1, handmadeZoneCount); i++) {
+    const it = wards.find((w) => w.ward === zoneAt(i)?.hazard);
+    const r = it && recipeFor.get(it.id);
+    if (!it || !r || have(it.id) >= 1 || (s.skills[r.skill]?.level ?? 1) < r.level) continue;
+    want(it.id, 1, it.name, 0);
+  }
+  return plan;
+}
+
+function planWants(s: GameState, plan: Map<string, PlanEntry>, item: string): boolean {
+  const p = plan.get(item);
+  return !!p && (s.inventory[item]?.toNumber() ?? 0) < p.qty;
+}
+
+/** Selected node, or for "auto" the pick being held (see holdAuto), else the fresh pick. */
+export function currentNode(s: GameState, skillId: string, plan?: Map<string, PlanEntry>): NodeDef | undefined {
+  const def = skillById.get(skillId);
+  if (!def?.nodes?.length) return undefined;
+  const open = unlockedNodes(s, def);
+  const sel = s.selection[skillId];
+  if (sel && sel !== "auto") return open.find((n) => n.id === sel) ?? open[open.length - 1];
+  const held = s.autoHold[skillId];
+  if (held?.left > 0) {
+    const n = open.find((x) => x.id === held.id);
+    if (n) return n;
+  }
+  return autoNode(s, open, plan);
+}
+
+/** What auto would pick right now: whatever a pending building needs, else the best one unlocked. */
+function autoNode(s: GameState, open: NodeDef[], plan?: Map<string, PlanEntry>): NodeDef | undefined {
+  if (!open.length) return undefined;
+  const p = plan ?? buildPlan(s);
+  for (let i = open.length - 1; i >= 0; i--) if (planWants(s, p, open[i].item)) return open[i];
+  // don't starve the crafters: silver ore is no good to a smith who can't smelt it yet,
+  // so top up the best ore they can use before going back to the best node
+  const best = open[open.length - 1];
+  const used = craftInputs(s);
+  if (used.has(best.item)) return best;
+  for (let i = open.length - 2; i >= 0; i--) {
+    if (!used.has(open[i].item)) continue;
+    return (s.inventory[open[i].item]?.toNumber() ?? 0) < STARVED ? open[i] : best;
+  }
+  return best;
+}
+
+const STARVED = 20;
+
+/** Items some unlocked production recipe takes as input. */
+function craftInputs(s: GameState): Set<string> {
+  const out = new Set<string>();
+  for (const sk of skills) {
+    if (sk.kind !== "production" || !skillUnlocked(s, sk.id)) continue;
+    for (const r of unlockedRecipes(s, sk.id)) for (const k of Object.keys(r.inputs)) out.add(k);
+  }
+  return out;
+}
+
+export function unlockedRecipes(s: GameState, skillId: string): RecipeDef[] {
+  const lvl = s.skills[skillId]?.level ?? 1;
+  const out = (recipesBySkill.get(skillId) ?? []).filter((r) => r.level <= lvl);
+  const c = deep.craft[skillId];
+  if (c) {
+    // a Deepwild recipe opens with the matching gathering tier
+    const n = Math.min(deepTiersOpen(s, c.from), 1000);
+    for (let t = 1; t <= n; t++) {
+      const r = deepRecipe(skillId, t)!;
+      if (r.level <= lvl) out.push(r);
+    }
+  }
+  return out;
+}
+
+/** Total fuel units on hand across all fuel items. */
+export function fuelOnHand(s: GameState): Decimal {
+  let t = D(0);
+  for (const f of fuels) t = t.add((s.inventory[f.id] ?? D(0)).mul(f.fuel!));
+  return t;
+}
+
+function burnFuel(s: GameState, units: Decimal): void {
+  let need = units;
+  for (const f of fuels) {
+    if (need.lte(1e-9)) break;
+    const have = s.inventory[f.id] ?? D(0);
+    if (have.lte(0)) continue;
+    const take = Decimal.min(have, need.div(f.fuel!));
+    const left = have.sub(take);
+    s.inventory[f.id] = left.lt(1e-9) ? D(0) : left;
+    need = need.sub(take.mul(f.fuel!));
+  }
+}
+
+export function maxCraftable(s: GameState, r: RecipeDef): Decimal {
+  let max: Decimal | null = null;
+  for (const [item, qty] of Object.entries(r.inputs)) {
+    const n = (item === FUEL ? fuelOnHand(s) : s.inventory[item] ?? D(0)).div(qty);
+    if (max === null || n.lt(max)) max = n;
+  }
+  return max ?? D(0);
+}
+
+/** Selected recipe, or for "auto" the pick being held (while it still has inputs), else the fresh pick. */
+export function currentRecipe(s: GameState, skillId: string, plan?: Map<string, PlanEntry>): RecipeDef | undefined {
+  const open = unlockedRecipes(s, skillId);
+  const sel = s.selection[skillId];
+  if (sel && sel !== "auto") return open.find((r) => r.id === sel);
+  const held = s.autoHold[skillId];
+  if (held?.left > 0) {
+    const r = open.find((x) => x.id === held.id);
+    if (r && maxCraftable(s, r).gte(1)) return r;
+  }
+  return autoRecipe(s, open, plan);
+}
+
+function autoRecipe(s: GameState, open: RecipeDef[], plan?: Map<string, PlanEntry>): RecipeDef | undefined {
+  // terrain gear the fighter is missing comes first; after one's made, never burn rares on another
+  const isWard = (r: RecipeDef) => !!itemById.get(r.output.item)?.ward;
+  const owned = (r: RecipeDef) => s.inventory[r.output.item]?.toNumber() ?? 0;
+  for (const r of open) if (isWard(r) && owned(r) < 1 && maxCraftable(s, r).gte(Math.min(1, 1 - owned(r)) - 1e-9)) return r;
+  open = open.filter((r) => !isWard(r));
+  const p = plan ?? buildPlan(s);
+  for (let i = open.length - 1; i >= 0; i--) if (planWants(s, p, open[i].output.item) && maxCraftable(s, open[i]).gte(1)) return open[i];
+  // filler crafting leaves alone rare drops that a missing counter is waiting on
+  const spares = (r: RecipeDef) =>
+    Object.entries(r.inputs).every(([k, q]) => itemById.get(k)?.category !== "rare" || !p.has(k) || (s.inventory[k]?.toNumber() ?? 0) - q >= p.get(k)!.qty);
+  for (let i = open.length - 1; i >= 0; i--) if (spares(open[i]) && maxCraftable(s, open[i]).gte(1)) return open[i];
+  return undefined;
+}
+
+/** Which building the auto pick is working toward, if any. */
+export function autoGoal(s: GameState, item: string | undefined): string | null {
+  if (!item) return null;
+  const p = buildPlan(s);
+  return planWants(s, p, item) ? p.get(item)!.building : null;
+}
+
+export function itemPrice(s: GameState, m: Mods, itemId: string): Decimal {
+  const def = itemById.get(itemId);
+  if (!def) return D(0);
+  let p = def.value * sellMult(m);
+  const maker = producerSkill.get(itemId);
+  if (maker) p *= quality(s, m, maker);
+  return D(p);
+}
+
+// ---------- mutations ----------
+
+function addItem(s: GameState, item: string, qty: Decimal | number): void {
+  if (s.inventory[item] === undefined && s.autoSell[item] === undefined) s.autoSell[item] = defaultAutoSell(item);
+  s.inventory[item] = (s.inventory[item] ?? D(0)).add(qty);
+}
+
+export function addGold(s: GameState, amount: Decimal): void {
+  s.gold = s.gold.add(amount);
+  s.stats.lifetimeGold = s.stats.lifetimeGold.add(amount);
+  s.prestige.cycleGold = s.prestige.cycleGold.add(amount);
+}
+
+export function addXp(s: GameState, skillId: string, amount: number): void {
+  const sk = s.skills[skillId];
+  if (!sk || !(amount > 0)) return;
+  const before = sk.level;
+  sk.xp = Math.min(config.maxXp, sk.xp + amount);
+  const after = Math.min(MAX_LEVEL, levelForXp(sk.xp));
+  if (after <= before) return;
+  sk.level = after;
+  events.push({ type: "levelUp", skill: skillId, level: after });
+  const def = skillById.get(skillId);
+  for (const u of def?.unlocks ?? []) if (u.level > before && u.level <= after) events.push({ type: "unlock", skill: skillId, text: u.text });
+  for (const n of def?.nodes ?? []) if (n.level > before && n.level <= after) events.push({ type: "unlock", skill: skillId, text: `New tree: ${n.name}` });
+  for (const r of recipesBySkill.get(skillId) ?? [])
+    if (r.level > before && r.level <= after) events.push({ type: "unlock", skill: skillId, text: `New recipe: ${itemById.get(r.output.item)?.name ?? r.id}` });
+}
+
+export interface GatherResult {
+  item: string;
+  qty: Decimal;
+  xp: number;
+}
+
+export function clickGather(s: GameState, skillId: string): GatherResult | null {
+  if (!skillUnlocked(s, skillId)) return null;
+  const node = currentNode(s, skillId);
+  if (!node) return null;
+  const m = computeMods(s);
+  if (m.flags.has("noClicks")) return null;
+  const qty = D(clickPower(m, skillId) * yieldMult(m, skillId));
+  const xp = node.xp * xpMult(m, skillId);
+  addItem(s, node.item, qty);
+  if (node.byproduct) addItem(s, node.byproduct.item, qty.mul(node.byproduct.qty));
+  addXp(s, skillId, xp);
+  s.stats.clicks++;
+  return { item: node.item, qty, xp };
+}
+
+export interface CraftResult {
+  recipe: RecipeDef;
+  crafts: number;
+  xp: number;
+}
+
+export function clickCraft(s: GameState, skillId: string): CraftResult | { error: string } {
+  if (!skillUnlocked(s, skillId)) return { error: "Not built yet" };
+  const recipe = currentRecipe(s, skillId);
+  if (!recipe) return { error: "Nothing to craft: gather more materials." };
+  const m = computeMods(s);
+  if (m.flags.has("noClicks")) return { error: "Trial: no tapping" };
+  const can = maxCraftable(s, recipe).floor();
+  const n = Math.min(Math.floor(clickPower(m, skillId) * globalMult(m)), can.toNumber());
+  if (n < 1) return { error: `Need ${describeInputs(recipe)}` };
+  const xp = craft(s, recipe, n, xpMult(m, skillId));
+  s.stats.clicks++;
+  return { recipe, crafts: n, xp };
+}
+
+function craft(s: GameState, r: RecipeDef, n: number | Decimal, xpM: number, xpFactor = 1): number {
+  for (const [item, qty] of Object.entries(r.inputs)) {
+    if (item === FUEL) {
+      burnFuel(s, D(n).mul(qty));
+      continue;
+    }
+    const left = (s.inventory[item] ?? D(0)).sub(D(n).mul(qty));
+    s.inventory[item] = left.lt(1e-9) ? D(0) : left;
+  }
+  addItem(s, r.output.item, D(n).mul(r.output.qty));
+  const count = D(n).toNumber();
+  s.stats.crafts += count;
+  const xp = count * r.xp * xpM * xpFactor;
+  addXp(s, r.skill, xp);
+  return xp;
+}
+
+export function describeInputs(r: RecipeDef): string {
+  return Object.entries(r.inputs)
+    .map(([item, qty]) => (item === FUEL ? `${qty} fuel` : `${qty} ${itemById.get(item)?.name ?? item}`))
+    .join(" + ");
+}
+
+export function sellItem(s: GameState, itemId: string, auto = false, mods?: Mods, amount?: Decimal): Decimal {
+  const have = s.inventory[itemId];
+  if (!have || have.lte(0)) return D(0);
+  const qty = amount ? Decimal.min(amount, have) : have;
+  const m = mods ?? computeMods(s);
+  const gold = itemPrice(s, m, itemId).mul(qty);
+  s.inventory[itemId] = have.sub(qty);
+  addGold(s, gold);
+  if (!auto) events.push({ type: "sold", item: itemId, qty, gold, auto });
+  return gold;
+}
+
+/** Tools and gear currently in use (one of each is kept when selling everything). */
+export function itemsInUse(s: GameState): Set<string> {
+  const used = new Set<string>();
+  for (const list of [...toolsBySkill.values(), weapons, armors]) {
+    const b = bestOwned(s, list);
+    if (b) used.add(b.id);
+  }
+  // terrain gear only needs one of each
+  for (const it of wards) if (s.inventory[it.id]?.gt(0)) used.add(it.id);
+  return used;
+}
+
+export function sellAll(s: GameState): Decimal {
+  const m = computeMods(s);
+  const keep = itemsInUse(s);
+  let total = D(0);
+  for (const id of Object.keys(s.inventory)) {
+    const have = s.inventory[id];
+    const qty = keep.has(id) ? have.sub(1) : have;
+    if (qty.gt(0)) total = total.add(sellItem(s, id, false, m, qty));
+  }
+  return total;
+}
+
+// ---------- upgrades ----------
+
+export function upgradeCost(def: UpgradeDef, owned: number, count = 1): Decimal {
+  return Decimal.sumGeometricSeries(count, def.baseCost, def.costGrowth, owned);
+}
+
+/** Most of this upgrade the player may own right now (helper slots, max level). */
+export function upgradeCap(s: GameState, def: UpgradeDef): number {
+  let cap = def.maxLevel ?? Infinity;
+  if (def.slotSkill) cap = Math.min(cap, helperSlots(computeMods(s), def.slotSkill));
+  return cap;
+}
+
+function nextSlotLevel(s: GameState, skillId: string): number | null {
+  const lvl = s.skills[skillId]?.level ?? 1;
+  const def = skillById.get(skillId);
+  const u = def?.unlocks.find((x) => x.level > lvl && x.effects.some((e) => e.type === "helperSlots"));
+  return u ? u.level : null;
+}
+
+export function maxAffordable(s: GameState, def: UpgradeDef): number {
+  const owned = s.upgrades[def.id] ?? 0;
+  const n = Decimal.affordGeometricSeries(s.gold, def.baseCost, def.costGrowth, owned).toNumber();
+  return Math.max(0, Math.floor(Math.min(n, upgradeCap(s, def) - owned)));
+}
+
+/** Why the upgrade can't be bought regardless of gold, or null. */
+export function upgradeLocked(s: GameState, def: UpgradeDef): string | null {
+  if (computeMods(s).flags.has("noShop")) return "Trial: no shopping";
+  for (const sk of [def.requires?.skill, def.slotSkill]) {
+    if (sk && !skillUnlocked(s, sk)) {
+      const b = skillById.get(sk)?.requires?.building;
+      return `Needs ${buildingById.get(b ?? "")?.name ?? "a building"}`;
+    }
+  }
+  if (def.requires && (s.skills[def.requires.skill]?.level ?? 1) < def.requires.level)
+    return `Needs ${skillById.get(def.requires.skill)?.name ?? def.requires.skill} ${def.requires.level}`;
+  const owned = s.upgrades[def.id] ?? 0;
+  if (def.slotSkill && owned >= upgradeCap(s, def)) {
+    const next = nextSlotLevel(s, def.slotSkill);
+    const name = skillById.get(def.slotSkill)?.name ?? def.slotSkill;
+    return next ? `All slots filled. Next slot at ${name} ${next}` : "All slots filled";
+  }
+  if (def.maxLevel !== undefined && owned >= def.maxLevel) return "Maxed";
+  return null;
+}
+
+export function buyUpgrade(s: GameState, id: string, count: number): boolean {
+  const def = upgradeById.get(id);
+  if (!def || count < 1 || upgradeLocked(s, def)) return false;
+  const owned = s.upgrades[id] ?? 0;
+  if (owned + count > upgradeCap(s, def)) return false;
+  const cost = upgradeCost(def, owned, count);
+  if (s.gold.lt(cost)) return false;
+  s.gold = s.gold.sub(cost);
+  s.upgrades[id] = owned + count;
+  return true;
+}
+
+// ---------- buildings ----------
+
+export function buildingCost(def: BuildingDef, level: number): { gold: Decimal; items: Record<string, number> } {
+  const items: Record<string, number> = {};
+  for (const [id, qty] of Object.entries(def.items)) items[id] = Math.ceil(qty * Math.pow(def.itemGrowth, level));
+  return { gold: D(def.gold).mul(Decimal.pow(def.goldGrowth, level)), items };
+}
+
+export function buildingMaxed(s: GameState, def: BuildingDef): boolean {
+  return (s.buildings[def.id] ?? 0) >= def.maxLevel;
+}
+
+export function canBuild(s: GameState, def: BuildingDef): boolean {
+  if (buildingMaxed(s, def) || computeMods(s).flags.has("noShop")) return false;
+  const cost = buildingCost(def, s.buildings[def.id] ?? 0);
+  if (s.gold.lt(cost.gold)) return false;
+  return Object.entries(cost.items).every(([id, q]) => (s.inventory[id] ?? D(0)).gte(q));
+}
+
+export function build(s: GameState, id: string): boolean {
+  const def = buildingById.get(id);
+  if (!def || !canBuild(s, def)) return false;
+  const level = s.buildings[id] ?? 0;
+  const cost = buildingCost(def, level);
+  s.gold = s.gold.sub(cost.gold);
+  for (const [item, q] of Object.entries(cost.items)) s.inventory[item] = s.inventory[item].sub(q);
+  s.buildings[id] = level + 1;
+  events.push({ type: "built", building: id, level: level + 1 });
+  return true;
+}
+
+// ---------- time ----------
+
+/**
+ * Auto picks are re-checked every tick, and a few rules (building plans, topping up a crafter)
+ * flip back and forth around a threshold. Hold each pick for a while so the camp doesn't flicker.
+ */
+function holdAuto(s: GameState, dt: number, plan: Map<string, PlanEntry>): void {
+  for (const sk of skills) {
+    if (s.selection[sk.id] !== "auto") {
+      delete s.autoHold[sk.id];
+      continue;
+    }
+    const cur = sk.kind === "gathering" ? currentNode(s, sk.id, plan)?.id : sk.kind === "production" ? currentRecipe(s, sk.id, plan)?.id : undefined;
+    const h = s.autoHold[sk.id];
+    if (!cur) delete s.autoHold[sk.id];
+    else if (!h || h.id !== cur) s.autoHold[sk.id] = { id: cur, left: config.autoHoldSeconds };
+    else h.left = Math.max(0, h.left - dt);
+  }
+}
+
+/**
+ * Advance the world by `dt` seconds. Pure function of state + dt (no randomness, no clock),
+ * so live ticks and offline catch-up give the same result.
+ */
+export function advance(s: GameState, dt: number): void {
+  if (!(dt > 0)) return;
+  let m = computeMods(s);
+  const factor = config.autoActionXpFactor;
+  const plan = buildPlan(s);
+  holdAuto(s, dt, plan);
+
+  for (const sk of skills) {
+    if (sk.kind !== "gathering" || !skillUnlocked(s, sk.id)) continue;
+    const rate = autoRate(m, sk.id);
+    if (rate <= 0) continue;
+    const node = currentNode(s, sk.id, plan);
+    if (!node) continue;
+    const actions = rate * dt;
+    const got = D(actions * yieldMult(m, sk.id));
+    addItem(s, node.item, got);
+    if (node.byproduct) addItem(s, node.byproduct.item, got.mul(node.byproduct.qty));
+    addXp(s, sk.id, actions * node.xp * xpMult(m, sk.id) * factor);
+  }
+  m = computeMods(s);
+
+  for (const sk of skills) {
+    if (sk.kind !== "production" || !skillUnlocked(s, sk.id)) continue;
+    const rate = autoRate(m, sk.id) * globalMult(m);
+    if (rate <= 0) continue;
+    const r = currentRecipe(s, sk.id, plan);
+    if (!r) continue;
+    const n = Decimal.min(D(rate * dt), maxCraftable(s, r));
+    if (n.lte(0)) continue;
+    craft(s, r, n, xpMult(m, sk.id), factor);
+  }
+  m = computeMods(s);
+
+  advanceCombat(s, dt, m);
+  tickTrial(s, dt);
+
+  if (m.flags.has("noAutoSell")) return;
+  // auto-sell never sells the tool or gear you're actually using
+  const keep = itemsInUse(s);
+  for (const [id, on] of Object.entries(s.autoSell)) {
+    if (!on) continue;
+    const have = s.inventory[id];
+    if (!have) continue;
+    // ...or what a pending building needs
+    const reserve = Math.max(keep.has(id) ? 1 : 0, plan.get(id)?.qty ?? 0);
+    if (have.gt(reserve)) sellItem(s, id, true, m, reserve > 0 ? have.sub(reserve) : undefined);
+  }
+}
+
+/** Run a long stretch in chunks so level-ups and unlocks kick in along the way. */
+export function advanceBulk(s: GameState, seconds: number): void {
+  if (!(seconds > 0)) return;
+  const chunk = Math.min(20, Math.max(0.1, seconds / 1500));
+  let left = seconds;
+  while (left > 1e-9) {
+    const dt = Math.min(chunk, left);
+    advance(s, dt);
+    left -= dt;
+  }
+}

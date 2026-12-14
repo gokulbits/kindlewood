@@ -1,0 +1,19 @@
+{
+  "saveVersion": 1,
+  "game": "kindlewood",
+  "lastWrittenAt": "2026-12-14T09:30:00.000Z",
+  "createdAt": "2026-12-14T09:00:00.000Z",
+  "lastTickAt": "2026-12-14T09:30:00.000Z",
+  "gold": "1520.5",
+  "skills": {
+    "forestry": { "level": 12, "xp": 6500 },
+    "joinery": { "level": 7, "xp": 2700 }
+  },
+  "inventory": { "pine_log": "40", "birch_log": "12.5" },
+  "upgrades": { "honed_axe": 5, "woodcutter": 2 },
+  "selection": { "forestry": "auto", "joinery": "pine_plank" },
+  "autoSell": { "pine_log": false, "pine_plank": true },
+  "settings": { "notation": "letters", "floatingText": true, "particles": true },
+  "stats": { "lifetimeGold": "4200", "clicks": 830, "crafts": 120, "playSeconds": 1800, "offlineSeconds": 0 },
+  "achievements": {}
+}

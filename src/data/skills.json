@@ -1,0 +1,1460 @@
+[
+  {
+    "id": "forestry",
+    "name": "Forestry",
+    "hint": "Chop trees for logs. Higher levels open better trees, each worth more.",
+    "kind": "gathering",
+    "verb": "Chop",
+    "color": "#5fae5a",
+    "workerName": "Woodcutter",
+    "nodes": [
+      {
+        "id": "pine",
+        "name": "Pine",
+        "level": 1,
+        "item": "pine_log",
+        "xp": 5,
+        "color": "#3f7d4a"
+      },
+      {
+        "id": "birch",
+        "name": "Birch",
+        "level": 5,
+        "item": "birch_log",
+        "xp": 7,
+        "color": "#8fc46a"
+      },
+      {
+        "id": "oak",
+        "name": "Oak",
+        "level": 12,
+        "item": "oak_log",
+        "xp": 10,
+        "color": "#4f8a32"
+      },
+      {
+        "id": "maple",
+        "name": "Maple",
+        "level": 20,
+        "item": "maple_log",
+        "xp": 13,
+        "color": "#d8622e"
+      },
+      {
+        "id": "ironbark",
+        "name": "Ironbark",
+        "level": 30,
+        "item": "ironbark_log",
+        "xp": 17,
+        "color": "#5c6b62"
+      },
+      {
+        "id": "emberwood",
+        "name": "Emberwood",
+        "level": 42,
+        "item": "emberwood_log",
+        "xp": 21,
+        "color": "#e2452a"
+      },
+      {
+        "id": "frostpine",
+        "name": "Frostpine",
+        "level": 55,
+        "item": "frostpine_log",
+        "xp": 26,
+        "color": "#8fcfe0"
+      },
+      {
+        "id": "starwood",
+        "name": "Starwood",
+        "level": 70,
+        "item": "starwood_log",
+        "xp": 32,
+        "color": "#9c84f2"
+      },
+      {
+        "id": "heartwood",
+        "name": "Heartwood",
+        "level": 85,
+        "item": "heartwood_log",
+        "xp": 40,
+        "color": "#c9304d"
+      }
+    ],
+    "unlocks": [
+      {
+        "level": 1,
+        "text": "Camp clearing: room for 1 woodcutter",
+        "effects": [
+          {
+            "type": "helperSlots",
+            "skill": "forestry",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 3,
+        "text": "Steady Swing: +10% logs from Forestry",
+        "effects": [
+          {
+            "type": "yieldMult",
+            "skill": "forestry",
+            "add": 0.1
+          }
+        ]
+      },
+      {
+        "level": 8,
+        "text": "Bigger camp: room for 1 more woodcutter",
+        "effects": [
+          {
+            "type": "helperSlots",
+            "skill": "forestry",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 12,
+        "text": "Wide Stance: +1 log per click",
+        "effects": [
+          {
+            "type": "clickPower",
+            "skill": "forestry",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 15,
+        "text": "Trail Knowledge: woodcutters work 15% faster",
+        "effects": [
+          {
+            "type": "autoRateMult",
+            "skill": "forestry",
+            "add": 0.15
+          }
+        ]
+      },
+      {
+        "level": 18,
+        "text": "Bigger camp: room for 1 more woodcutter",
+        "effects": [
+          {
+            "type": "helperSlots",
+            "skill": "forestry",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 25,
+        "text": "Timber Sense: +25% logs from Forestry",
+        "effects": [
+          {
+            "type": "yieldMult",
+            "skill": "forestry",
+            "add": 0.25
+          }
+        ]
+      },
+      {
+        "level": 30,
+        "text": "Bigger camp: room for 1 more woodcutter",
+        "effects": [
+          {
+            "type": "helperSlots",
+            "skill": "forestry",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 35,
+        "text": "Foreman's Whistle: woodcutters work 25% faster",
+        "effects": [
+          {
+            "type": "autoRateMult",
+            "skill": "forestry",
+            "add": 0.25
+          }
+        ]
+      },
+      {
+        "level": 45,
+        "text": "Bigger camp: room for 1 more woodcutter",
+        "effects": [
+          {
+            "type": "helperSlots",
+            "skill": "forestry",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 48,
+        "text": "Heavy Swing: +3 logs per click",
+        "effects": [
+          {
+            "type": "clickPower",
+            "skill": "forestry",
+            "add": 3
+          }
+        ]
+      },
+      {
+        "level": 60,
+        "text": "Bigger camp: room for 1 more woodcutter",
+        "effects": [
+          {
+            "type": "helperSlots",
+            "skill": "forestry",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 63,
+        "text": "Old Growth: +50% logs from Forestry",
+        "effects": [
+          {
+            "type": "yieldMult",
+            "skill": "forestry",
+            "add": 0.5
+          }
+        ]
+      },
+      {
+        "level": 75,
+        "text": "Bigger camp: room for 1 more woodcutter",
+        "effects": [
+          {
+            "type": "helperSlots",
+            "skill": "forestry",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 78,
+        "text": "Forest Lore: +10% XP in every skill",
+        "effects": [
+          {
+            "type": "xpMult",
+            "add": 0.1
+          }
+        ]
+      },
+      {
+        "level": 90,
+        "text": "Bigger camp: room for 1 more woodcutter",
+        "effects": [
+          {
+            "type": "helperSlots",
+            "skill": "forestry",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 92,
+        "text": "Grove Keeper: woodcutters work 50% faster",
+        "effects": [
+          {
+            "type": "autoRateMult",
+            "skill": "forestry",
+            "add": 0.5
+          }
+        ]
+      },
+      {
+        "level": 99,
+        "text": "Master Forester: double logs from Forestry",
+        "effects": [
+          {
+            "type": "yieldMult",
+            "skill": "forestry",
+            "add": 1
+          }
+        ]
+      }
+    ],
+    "synergy": [],
+    "station": {
+      "kind": "tree",
+      "x": 300,
+      "y": 260
+    }
+  },
+  {
+    "id": "mining",
+    "name": "Mining",
+    "hint": "Mine ore and coal. Higher levels open new ores: iron at 10, coal at 15, silver at 20, and on to aether. Smelt them at the Forge.",
+    "kind": "gathering",
+    "verb": "Mine",
+    "color": "#9aa3b5",
+    "workerName": "Miner",
+    "requires": {
+      "building": "quarry"
+    },
+    "station": {
+      "kind": "rock",
+      "x": 300,
+      "y": 640
+    },
+    "nodes": [
+      {
+        "id": "copper",
+        "name": "Copper",
+        "level": 1,
+        "item": "copper_ore",
+        "byproduct": {"item": "coal", "qty": 0.2},
+        "xp": 5,
+        "color": "#c8794a"
+      },
+      {
+        "id": "iron",
+        "name": "Iron",
+        "level": 10,
+        "item": "iron_ore",
+        "byproduct": {"item": "coal", "qty": 0.4},
+        "xp": 8,
+        "color": "#8d949c"
+      },
+      {
+        "id": "coal",
+        "name": "Coal",
+        "level": 15,
+        "item": "coal",
+        "xp": 9,
+        "color": "#3a3a40"
+      },
+      {
+        "id": "silver",
+        "name": "Silver",
+        "level": 20,
+        "item": "silver_ore",
+        "byproduct": {"item": "coal", "qty": 0.4},
+        "xp": 11,
+        "color": "#d6dbe0"
+      },
+      {
+        "id": "cobalt",
+        "name": "Cobalt",
+        "level": 30,
+        "item": "cobalt_ore",
+        "byproduct": {"item": "coal", "qty": 0.6},
+        "xp": 15,
+        "color": "#3f6fd8"
+      },
+      {
+        "id": "glimmer",
+        "name": "Glimmer",
+        "level": 42,
+        "item": "glimmer_ore",
+        "byproduct": {"item": "coal", "qty": 0.6},
+        "xp": 20,
+        "color": "#6fe0c8"
+      },
+      {
+        "id": "emberite",
+        "name": "Emberite",
+        "level": 55,
+        "item": "emberite_ore",
+        "byproduct": {"item": "coal", "qty": 0.8},
+        "xp": 25,
+        "color": "#ff6a3a"
+      },
+      {
+        "id": "starmetal",
+        "name": "Starmetal",
+        "level": 68,
+        "item": "starmetal_ore",
+        "byproduct": {"item": "coal", "qty": 0.8},
+        "xp": 31,
+        "color": "#b8a6ff"
+      },
+      {
+        "id": "aether",
+        "name": "Aether",
+        "level": 82,
+        "item": "aether_ore",
+        "byproduct": {"item": "coal", "qty": 1.0},
+        "xp": 39,
+        "color": "#f3e2ff"
+      }
+    ],
+    "unlocks": [
+      {
+        "level": 1,
+        "text": "Room for 1 miner",
+        "effects": [
+          {
+            "type": "helperSlots",
+            "skill": "mining",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 3,
+        "text": "+10% yield",
+        "effects": [
+          {
+            "type": "yieldMult",
+            "skill": "mining",
+            "add": 0.1
+          }
+        ]
+      },
+      {
+        "level": 8,
+        "text": "Bigger camp: room for 1 more miner",
+        "effects": [
+          {
+            "type": "helperSlots",
+            "skill": "mining",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 12,
+        "text": "+1 per click",
+        "effects": [
+          {
+            "type": "clickPower",
+            "skill": "mining",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 15,
+        "text": "Miners work 15% faster",
+        "effects": [
+          {
+            "type": "autoRateMult",
+            "skill": "mining",
+            "add": 0.15
+          }
+        ]
+      },
+      {
+        "level": 18,
+        "text": "Bigger camp: room for 1 more miner",
+        "effects": [
+          {
+            "type": "helperSlots",
+            "skill": "mining",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 25,
+        "text": "+25% yield",
+        "effects": [
+          {
+            "type": "yieldMult",
+            "skill": "mining",
+            "add": 0.25
+          }
+        ]
+      },
+      {
+        "level": 30,
+        "text": "Bigger camp: room for 1 more miner",
+        "effects": [
+          {
+            "type": "helperSlots",
+            "skill": "mining",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 35,
+        "text": "Miners work 25% faster",
+        "effects": [
+          {
+            "type": "autoRateMult",
+            "skill": "mining",
+            "add": 0.25
+          }
+        ]
+      },
+      {
+        "level": 45,
+        "text": "Bigger camp: room for 1 more miner",
+        "effects": [
+          {
+            "type": "helperSlots",
+            "skill": "mining",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 48,
+        "text": "+3 per click",
+        "effects": [
+          {
+            "type": "clickPower",
+            "skill": "mining",
+            "add": 3
+          }
+        ]
+      },
+      {
+        "level": 60,
+        "text": "Bigger camp: room for 1 more miner",
+        "effects": [
+          {
+            "type": "helperSlots",
+            "skill": "mining",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 63,
+        "text": "+50% yield",
+        "effects": [
+          {
+            "type": "yieldMult",
+            "skill": "mining",
+            "add": 0.5
+          }
+        ]
+      },
+      {
+        "level": 75,
+        "text": "Bigger camp: room for 1 more miner",
+        "effects": [
+          {
+            "type": "helperSlots",
+            "skill": "mining",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 78,
+        "text": "+20% XP in this skill",
+        "effects": [
+          {
+            "type": "xpMult",
+            "skill": "mining",
+            "add": 0.2
+          }
+        ]
+      },
+      {
+        "level": 90,
+        "text": "Bigger camp: room for 1 more miner",
+        "effects": [
+          {
+            "type": "helperSlots",
+            "skill": "mining",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 92,
+        "text": "Miners work 50% faster",
+        "effects": [
+          {
+            "type": "autoRateMult",
+            "skill": "mining",
+            "add": 0.5
+          }
+        ]
+      },
+      {
+        "level": 99,
+        "text": "Mastery: double yield",
+        "effects": [
+          {
+            "type": "yieldMult",
+            "skill": "mining",
+            "add": 1
+          }
+        ]
+      }
+    ],
+    "synergy": []
+  },
+  {
+    "id": "fishing",
+    "name": "Fishing",
+    "hint": "Catch fish to sell, or to feed your fighter between battles. Higher levels open better fish that heal more.",
+    "kind": "gathering",
+    "verb": "Fish",
+    "color": "#4fa8d8",
+    "workerName": "Angler",
+    "requires": {
+      "building": "dock"
+    },
+    "station": {
+      "kind": "pond",
+      "x": 600,
+      "y": 860
+    },
+    "nodes": [
+      {
+        "id": "sunfish",
+        "name": "Sunfish",
+        "level": 1,
+        "item": "sunfish",
+        "xp": 5,
+        "color": "#f2c14e"
+      },
+      {
+        "id": "trout",
+        "name": "River Trout",
+        "level": 8,
+        "item": "trout",
+        "xp": 7,
+        "color": "#9bb87a"
+      },
+      {
+        "id": "salmon",
+        "name": "Salmon",
+        "level": 16,
+        "item": "salmon",
+        "xp": 9,
+        "color": "#f08a6a"
+      },
+      {
+        "id": "pike",
+        "name": "Pike",
+        "level": 25,
+        "item": "pike",
+        "xp": 12,
+        "color": "#6f8f5a"
+      },
+      {
+        "id": "mud_eel",
+        "name": "Mud Eel",
+        "level": 34,
+        "item": "mud_eel",
+        "xp": 15,
+        "color": "#6a5a48"
+      },
+      {
+        "id": "silverfin",
+        "name": "Silverfin",
+        "level": 44,
+        "item": "silverfin",
+        "xp": 20,
+        "color": "#cfd8e0"
+      },
+      {
+        "id": "glowfin",
+        "name": "Glowfin",
+        "level": 56,
+        "item": "glowfin",
+        "xp": 25,
+        "color": "#7fffd0"
+      },
+      {
+        "id": "stormray",
+        "name": "Stormray",
+        "level": 68,
+        "item": "stormray",
+        "xp": 31,
+        "color": "#5a6fd8"
+      },
+      {
+        "id": "deepmaw",
+        "name": "Deepmaw",
+        "level": 82,
+        "item": "deepmaw",
+        "xp": 39,
+        "color": "#2a3a6a"
+      }
+    ],
+    "unlocks": [
+      {
+        "level": 1,
+        "text": "Room for 1 angler",
+        "effects": [
+          {
+            "type": "helperSlots",
+            "skill": "fishing",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 3,
+        "text": "+10% yield",
+        "effects": [
+          {
+            "type": "yieldMult",
+            "skill": "fishing",
+            "add": 0.1
+          }
+        ]
+      },
+      {
+        "level": 8,
+        "text": "Bigger camp: room for 1 more angler",
+        "effects": [
+          {
+            "type": "helperSlots",
+            "skill": "fishing",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 12,
+        "text": "+1 per click",
+        "effects": [
+          {
+            "type": "clickPower",
+            "skill": "fishing",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 15,
+        "text": "Anglers work 15% faster",
+        "effects": [
+          {
+            "type": "autoRateMult",
+            "skill": "fishing",
+            "add": 0.15
+          }
+        ]
+      },
+      {
+        "level": 18,
+        "text": "Bigger camp: room for 1 more angler",
+        "effects": [
+          {
+            "type": "helperSlots",
+            "skill": "fishing",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 25,
+        "text": "+25% yield",
+        "effects": [
+          {
+            "type": "yieldMult",
+            "skill": "fishing",
+            "add": 0.25
+          }
+        ]
+      },
+      {
+        "level": 30,
+        "text": "Bigger camp: room for 1 more angler",
+        "effects": [
+          {
+            "type": "helperSlots",
+            "skill": "fishing",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 35,
+        "text": "Anglers work 25% faster",
+        "effects": [
+          {
+            "type": "autoRateMult",
+            "skill": "fishing",
+            "add": 0.25
+          }
+        ]
+      },
+      {
+        "level": 40,
+        "text": "Smoked catch: food heals 20% more",
+        "effects": [
+          {
+            "type": "healMult",
+            "add": 0.2
+          }
+        ]
+      },
+      {
+        "level": 45,
+        "text": "Bigger camp: room for 1 more angler",
+        "effects": [
+          {
+            "type": "helperSlots",
+            "skill": "fishing",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 48,
+        "text": "+3 per click",
+        "effects": [
+          {
+            "type": "clickPower",
+            "skill": "fishing",
+            "add": 3
+          }
+        ]
+      },
+      {
+        "level": 60,
+        "text": "Bigger camp: room for 1 more angler",
+        "effects": [
+          {
+            "type": "helperSlots",
+            "skill": "fishing",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 63,
+        "text": "+50% yield",
+        "effects": [
+          {
+            "type": "yieldMult",
+            "skill": "fishing",
+            "add": 0.5
+          }
+        ]
+      },
+      {
+        "level": 75,
+        "text": "Bigger camp: room for 1 more angler",
+        "effects": [
+          {
+            "type": "helperSlots",
+            "skill": "fishing",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 78,
+        "text": "+20% XP in this skill",
+        "effects": [
+          {
+            "type": "xpMult",
+            "skill": "fishing",
+            "add": 0.2
+          }
+        ]
+      },
+      {
+        "level": 90,
+        "text": "Bigger camp: room for 1 more angler",
+        "effects": [
+          {
+            "type": "helperSlots",
+            "skill": "fishing",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 92,
+        "text": "Anglers work 50% faster",
+        "effects": [
+          {
+            "type": "autoRateMult",
+            "skill": "fishing",
+            "add": 0.5
+          }
+        ]
+      },
+      {
+        "level": 99,
+        "text": "Mastery: double yield",
+        "effects": [
+          {
+            "type": "yieldMult",
+            "skill": "fishing",
+            "add": 1
+          }
+        ]
+      }
+    ],
+    "synergy": []
+  },
+  {
+    "id": "joinery",
+    "name": "Joinery",
+    "hint": "Turn logs into planks and furniture that sell for more. Smithing needs planks too.",
+    "kind": "production",
+    "verb": "Craft",
+    "color": "#d39a4a",
+    "workerName": "Apprentice",
+    "unlocks": [
+      {
+        "level": 1,
+        "text": "Workshop corner: room for 1 apprentice",
+        "effects": [
+          {
+            "type": "helperSlots",
+            "skill": "joinery",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 5,
+        "text": "Quick Hands: +1 craft per click",
+        "effects": [
+          {
+            "type": "clickPower",
+            "skill": "joinery",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 9,
+        "text": "Bigger camp: room for 1 more apprentice",
+        "effects": [
+          {
+            "type": "helperSlots",
+            "skill": "joinery",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 14,
+        "text": "Fine Grain: crafted goods sell for 10% more",
+        "effects": [
+          {
+            "type": "qualityMult",
+            "skill": "joinery",
+            "add": 0.1
+          }
+        ]
+      },
+      {
+        "level": 20,
+        "text": "Bigger camp: room for 1 more apprentice",
+        "effects": [
+          {
+            "type": "helperSlots",
+            "skill": "joinery",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 24,
+        "text": "Bench Rhythm: apprentices work 20% faster",
+        "effects": [
+          {
+            "type": "autoRateMult",
+            "skill": "joinery",
+            "add": 0.2
+          }
+        ]
+      },
+      {
+        "level": 32,
+        "text": "Bigger camp: room for 1 more apprentice",
+        "effects": [
+          {
+            "type": "helperSlots",
+            "skill": "joinery",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 38,
+        "text": "Dovetails: crafted goods sell for 20% more",
+        "effects": [
+          {
+            "type": "qualityMult",
+            "skill": "joinery",
+            "add": 0.2
+          }
+        ]
+      },
+      {
+        "level": 45,
+        "text": "Steady Chisel: +2 crafts per click",
+        "effects": [
+          {
+            "type": "clickPower",
+            "skill": "joinery",
+            "add": 2
+          }
+        ]
+      },
+      {
+        "level": 47,
+        "text": "Bigger camp: room for 1 more apprentice",
+        "effects": [
+          {
+            "type": "helperSlots",
+            "skill": "joinery",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 56,
+        "text": "Workshop Flow: apprentices work 35% faster",
+        "effects": [
+          {
+            "type": "autoRateMult",
+            "skill": "joinery",
+            "add": 0.35
+          }
+        ]
+      },
+      {
+        "level": 61,
+        "text": "Bigger camp: room for 1 more apprentice",
+        "effects": [
+          {
+            "type": "helperSlots",
+            "skill": "joinery",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 70,
+        "text": "Heirloom Work: crafted goods sell for 40% more",
+        "effects": [
+          {
+            "type": "qualityMult",
+            "skill": "joinery",
+            "add": 0.4
+          }
+        ]
+      },
+      {
+        "level": 76,
+        "text": "Bigger camp: room for 1 more apprentice",
+        "effects": [
+          {
+            "type": "helperSlots",
+            "skill": "joinery",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 85,
+        "text": "Patient Hands: +10% XP in every skill",
+        "effects": [
+          {
+            "type": "xpMult",
+            "add": 0.1
+          }
+        ]
+      },
+      {
+        "level": 91,
+        "text": "Bigger camp: room for 1 more apprentice",
+        "effects": [
+          {
+            "type": "helperSlots",
+            "skill": "joinery",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 99,
+        "text": "Master Joiner: crafted goods sell for double",
+        "effects": [
+          {
+            "type": "qualityMult",
+            "skill": "joinery",
+            "add": 1
+          }
+        ]
+      }
+    ],
+    "synergy": [
+      {
+        "skill": "joinery",
+        "perLevel": 0.01
+      },
+      {
+        "skill": "forestry",
+        "perLevel": 0.004
+      }
+    ],
+    "station": {
+      "kind": "bench",
+      "x": 900,
+      "y": 260
+    }
+  },
+  {
+    "id": "smithing",
+    "name": "Smithing",
+    "hint": "Smelt ore into bars, then forge bars into tools, weapons and armour. Tools boost their skill; weapons and armour make your fighter stronger.",
+    "kind": "production",
+    "verb": "Forge",
+    "color": "#e07a3a",
+    "workerName": "Forge hand",
+    "requires": {
+      "building": "forge"
+    },
+    "station": {
+      "kind": "forge",
+      "x": 900,
+      "y": 640
+    },
+    "unlocks": [
+      {
+        "level": 1,
+        "text": "Room for 1 forge hand",
+        "effects": [
+          {
+            "type": "helperSlots",
+            "skill": "smithing",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 5,
+        "text": "+1 craft per click",
+        "effects": [
+          {
+            "type": "clickPower",
+            "skill": "smithing",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 9,
+        "text": "Bigger workshop: room for 1 more forge hand",
+        "effects": [
+          {
+            "type": "helperSlots",
+            "skill": "smithing",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 14,
+        "text": "Goods sell for 10% more",
+        "effects": [
+          {
+            "type": "qualityMult",
+            "skill": "smithing",
+            "add": 0.1
+          }
+        ]
+      },
+      {
+        "level": 20,
+        "text": "Bigger workshop: room for 1 more forge hand",
+        "effects": [
+          {
+            "type": "helperSlots",
+            "skill": "smithing",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 24,
+        "text": "Forge hands work 20% faster",
+        "effects": [
+          {
+            "type": "autoRateMult",
+            "skill": "smithing",
+            "add": 0.2
+          }
+        ]
+      },
+      {
+        "level": 32,
+        "text": "Bigger workshop: room for 1 more forge hand",
+        "effects": [
+          {
+            "type": "helperSlots",
+            "skill": "smithing",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 38,
+        "text": "Goods sell for 20% more",
+        "effects": [
+          {
+            "type": "qualityMult",
+            "skill": "smithing",
+            "add": 0.2
+          }
+        ]
+      },
+      {
+        "level": 45,
+        "text": "+2 crafts per click",
+        "effects": [
+          {
+            "type": "clickPower",
+            "skill": "smithing",
+            "add": 2
+          }
+        ]
+      },
+      {
+        "level": 47,
+        "text": "Bigger workshop: room for 1 more forge hand",
+        "effects": [
+          {
+            "type": "helperSlots",
+            "skill": "smithing",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 56,
+        "text": "Forge hands work 35% faster",
+        "effects": [
+          {
+            "type": "autoRateMult",
+            "skill": "smithing",
+            "add": 0.35
+          }
+        ]
+      },
+      {
+        "level": 61,
+        "text": "Bigger workshop: room for 1 more forge hand",
+        "effects": [
+          {
+            "type": "helperSlots",
+            "skill": "smithing",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 70,
+        "text": "Goods sell for 40% more",
+        "effects": [
+          {
+            "type": "qualityMult",
+            "skill": "smithing",
+            "add": 0.4
+          }
+        ]
+      },
+      {
+        "level": 76,
+        "text": "Bigger workshop: room for 1 more forge hand",
+        "effects": [
+          {
+            "type": "helperSlots",
+            "skill": "smithing",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 85,
+        "text": "+20% XP in this skill",
+        "effects": [
+          {
+            "type": "xpMult",
+            "skill": "smithing",
+            "add": 0.2
+          }
+        ]
+      },
+      {
+        "level": 91,
+        "text": "Bigger workshop: room for 1 more forge hand",
+        "effects": [
+          {
+            "type": "helperSlots",
+            "skill": "smithing",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 99,
+        "text": "Mastery: goods sell for double",
+        "effects": [
+          {
+            "type": "qualityMult",
+            "skill": "smithing",
+            "add": 1
+          }
+        ]
+      }
+    ],
+    "synergy": [
+      {
+        "skill": "smithing",
+        "perLevel": 0.01
+      },
+      {
+        "skill": "mining",
+        "perLevel": 0.004
+      }
+    ]
+  },
+  {
+    "id": "combat",
+    "name": "Combat",
+    "hint": "Send your fighter to battle for gold, Combat XP and rare drops.",
+    "kind": "combat",
+    "verb": "Strike",
+    "color": "#d8485a",
+    "workerName": "Guard",
+    "requires": {
+      "building": "training_yard"
+    },
+    "station": {
+      "kind": "arena",
+      "x": 600,
+      "y": -20
+    },
+    "unlocks": [
+      {
+        "level": 5,
+        "text": "+10% attack",
+        "effects": [
+          {
+            "type": "attackMult",
+            "add": 0.1
+          }
+        ]
+      },
+      {
+        "level": 10,
+        "text": "+20 max HP",
+        "effects": [
+          {
+            "type": "maxHpAdd",
+            "add": 20
+          }
+        ]
+      },
+      {
+        "level": 15,
+        "text": "Catch your breath: regenerate 50% faster",
+        "effects": [
+          {
+            "type": "regenMult",
+            "add": 0.5
+          }
+        ]
+      },
+      {
+        "level": 20,
+        "text": "Keen eye: +10% rare drops",
+        "effects": [
+          {
+            "type": "dropMult",
+            "add": 0.1
+          }
+        ]
+      },
+      {
+        "level": 28,
+        "text": "+15% attack",
+        "effects": [
+          {
+            "type": "attackMult",
+            "add": 0.15
+          }
+        ]
+      },
+      {
+        "level": 36,
+        "text": "+5 defense",
+        "effects": [
+          {
+            "type": "defenseAdd",
+            "add": 5
+          }
+        ]
+      },
+      {
+        "level": 45,
+        "text": "+50 max HP",
+        "effects": [
+          {
+            "type": "maxHpAdd",
+            "add": 50
+          }
+        ]
+      },
+      {
+        "level": 55,
+        "text": "+20% attack",
+        "effects": [
+          {
+            "type": "attackMult",
+            "add": 0.2
+          }
+        ]
+      },
+      {
+        "level": 65,
+        "text": "Scavenger: +15% rare drops",
+        "effects": [
+          {
+            "type": "dropMult",
+            "add": 0.15
+          }
+        ]
+      },
+      {
+        "level": 75,
+        "text": "Battle-hardened: +10% XP in every skill",
+        "effects": [
+          {
+            "type": "xpMult",
+            "add": 0.1
+          }
+        ]
+      },
+      {
+        "level": 85,
+        "text": "+30% attack",
+        "effects": [
+          {
+            "type": "attackMult",
+            "add": 0.3
+          }
+        ]
+      },
+      {
+        "level": 99,
+        "text": "Mastery: double attack",
+        "effects": [
+          {
+            "type": "attackMult",
+            "add": 1
+          }
+        ]
+      }
+    ],
+    "synergy": []
+  }
+]

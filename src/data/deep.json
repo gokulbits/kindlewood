@@ -1,0 +1,64 @@
+{
+  "prefixes": [
+    "Gloam",
+    "Thornheart",
+    "Rimebound",
+    "Duskvein",
+    "Umber",
+    "Mirebright",
+    "Ashen",
+    "Wyrd",
+    "Sablewood",
+    "Lumen",
+    "Hollowsong",
+    "Cinderglass",
+    "Moonroot",
+    "Stormgrain",
+    "Voidbark",
+    "Elder"
+  ],
+  "levelStart": 86,
+  "levelStep": 4,
+  "valueGrowth": 2.0,
+  "xpGrowth": 1.15,
+  "maxTier": 1000,
+  "gather": {
+    "forestry": {
+      "noun": "Log",
+      "category": "logs",
+      "fuel": 1
+    },
+    "mining": {
+      "noun": "Ore",
+      "category": "ore",
+      "byproduct": {
+        "item": "coal",
+        "qty": 1
+      }
+    },
+    "fishing": {
+      "noun": "Eel",
+      "category": "fish",
+      "heal": 300,
+      "healGrowth": 1.35
+    }
+  },
+  "craft": {
+    "joinery": {
+      "noun": "Plank",
+      "category": "planks",
+      "from": "forestry",
+      "inputQty": 2,
+      "valueMult": 3
+    },
+    "smithing": {
+      "noun": "Bar",
+      "category": "bars",
+      "from": "mining",
+      "inputQty": 2,
+      "fuel": 5,
+      "fuelStep": 1,
+      "valueMult": 2.8
+    }
+  }
+}

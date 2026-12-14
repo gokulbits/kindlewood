@@ -1,0 +1,81 @@
+{
+  "revealEmbers": 10000,
+  "seedBaseEmbers": 10000,
+  "seedExponent": 0.5,
+  "perSeed": { "globalMult": 0.25, "emberPower": 0.1, "emberGain": 0.1 },
+  "autoRekindleSteps": [0.25, 0.5, 1, 2],
+  "perks": [
+    {
+      "id": "golden_hour", "name": "Golden Hour",
+      "desc": "Late light over the whole camp.",
+      "maxLevel": 20, "cost": 1, "costGrowth": 1.6,
+      "effects": [{ "type": "globalMult", "add": 0.25 }]
+    },
+    {
+      "id": "deep_kindling", "name": "Deep Kindling",
+      "desc": "Every rekindle gives more embers.",
+      "maxLevel": 15, "cost": 1, "costGrowth": 1.7,
+      "effects": [{ "type": "emberGain", "add": 0.2 }]
+    },
+    {
+      "id": "tireless", "name": "Tireless Keeper",
+      "desc": "Someone watches the fire. Rekindles on its own once the embers waiting reach the share you pick.",
+      "maxLevel": 1, "cost": 2, "costGrowth": 1,
+      "effects": [{ "type": "autoRekindle", "add": 1 }]
+    },
+    {
+      "id": "seedbed", "name": "Seedbed",
+      "desc": "Each new glade starts with embers to spend.",
+      "maxLevel": 8, "cost": 1, "costGrowth": 2,
+      "effects": [{ "type": "startEmbers", "add": 250 }]
+    },
+    {
+      "id": "root_memory", "name": "Root Memory",
+      "desc": "Research roots keep their levels when you replant.",
+      "maxLevel": 1, "cost": 3, "costGrowth": 1,
+      "effects": [{ "type": "keepRoots", "add": 1 }]
+    },
+    {
+      "id": "bright_coals", "name": "Bright Coals",
+      "desc": "Each ember counts for more.",
+      "maxLevel": 10, "cost": 2, "costGrowth": 1.8,
+      "effects": [{ "type": "emberPower", "add": 0.1 }]
+    },
+    {
+      "id": "thrift", "name": "Thrift",
+      "desc": "Research costs fewer embers.",
+      "maxLevel": 8, "cost": 2, "costGrowth": 1.9,
+      "effects": [{ "type": "researchDiscount", "add": 0.05 }]
+    },
+    {
+      "id": "old_paths", "name": "Old Paths",
+      "desc": "You remember the way. More XP in every skill.",
+      "maxLevel": 10, "cost": 1, "costGrowth": 1.6,
+      "effects": [{ "type": "xpMult", "add": 0.1 }]
+    },
+    {
+      "id": "long_night", "name": "Long Night",
+      "desc": "The camp works longer while you're away.",
+      "maxLevel": 4, "cost": 2, "costGrowth": 2,
+      "effects": [{ "type": "offlineCapHours", "add": 2 }]
+    },
+    {
+      "id": "wide_satchel", "name": "Wide Satchel",
+      "desc": "Room for more relics in the bag.",
+      "maxLevel": 5, "cost": 1, "costGrowth": 2,
+      "effects": [{ "type": "relicBag", "add": 20 }]
+    },
+    {
+      "id": "spare_hook", "name": "Spare Hook",
+      "desc": "One more relic worn at once.",
+      "maxLevel": 3, "cost": 3, "costGrowth": 3,
+      "effects": [{ "type": "relicSlots", "add": 1 }]
+    },
+    {
+      "id": "seeker", "name": "Seeker's Eye",
+      "desc": "Relics turn up more often.",
+      "maxLevel": 10, "cost": 1, "costGrowth": 1.6,
+      "effects": [{ "type": "relicFind", "add": 0.15 }]
+    }
+  ]
+}

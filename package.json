@@ -1,0 +1,23 @@
+{
+  "name": "kindlewood",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5230 --strictPort",
+    "build": "tsc --noEmit && vite build",
+    "build:qa": "tsc --noEmit && vite build --mode qa",
+    "preview": "vite preview --port 5231",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "break_infinity.js": "^2.2.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
+  }
+}

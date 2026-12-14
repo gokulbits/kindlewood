@@ -1,0 +1,184 @@
+{
+  "boons": [
+    {
+      "id": "sharp_axes",
+      "name": "Sharp Axes",
+      "desc": "+30% Forestry yield",
+      "effects": [
+        {
+          "type": "yieldMult",
+          "skill": "forestry",
+          "add": 0.3
+        }
+      ]
+    },
+    {
+      "id": "rich_seams",
+      "name": "Rich Seams",
+      "desc": "+30% Mining yield",
+      "effects": [
+        {
+          "type": "yieldMult",
+          "skill": "mining",
+          "add": 0.3
+        }
+      ]
+    },
+    {
+      "id": "fair_winds",
+      "name": "Fair Winds",
+      "desc": "+30% Fishing yield",
+      "effects": [
+        {
+          "type": "yieldMult",
+          "skill": "fishing",
+          "add": 0.3
+        }
+      ]
+    },
+    {
+      "id": "busy_hands",
+      "name": "Busy Hands",
+      "desc": "+20% helper speed",
+      "effects": [
+        {
+          "type": "autoRateMult",
+          "add": 0.2
+        }
+      ]
+    },
+    {
+      "id": "market_day",
+      "name": "Market Day",
+      "desc": "+15% sell prices",
+      "effects": [
+        {
+          "type": "sellMult",
+          "add": 0.15
+        }
+      ]
+    },
+    {
+      "id": "hunters_moon",
+      "name": "Hunter's Moon",
+      "desc": "+30% rare drops and relic find",
+      "effects": [
+        {
+          "type": "dropMult",
+          "add": 0.3
+        },
+        {
+          "type": "relicFind",
+          "add": 0.3
+        }
+      ]
+    },
+    {
+      "id": "quick_study",
+      "name": "Quick Study",
+      "desc": "+20% XP",
+      "effects": [
+        {
+          "type": "xpMult",
+          "add": 0.2
+        }
+      ]
+    }
+  ],
+  "seasons": [
+    {
+      "id": "long_night",
+      "name": "Long Night",
+      "desc": "Helpers +30% speed, but prices drop 10%",
+      "effects": [
+        {
+          "type": "autoRateMult",
+          "add": 0.3
+        },
+        {
+          "type": "sellMult",
+          "add": -0.1
+        }
+      ]
+    },
+    {
+      "id": "thaw",
+      "name": "The Thaw",
+      "desc": "Gathering yields +25%, crafting quality -15%",
+      "effects": [
+        {
+          "type": "yieldMult",
+          "add": 0.25
+        },
+        {
+          "type": "qualityMult",
+          "add": -0.15
+        }
+      ]
+    },
+    {
+      "id": "forge_week",
+      "name": "Forge Week",
+      "desc": "Crafting quality +25%, gathering yields -10%",
+      "effects": [
+        {
+          "type": "qualityMult",
+          "add": 0.25
+        },
+        {
+          "type": "yieldMult",
+          "add": -0.1
+        }
+      ]
+    },
+    {
+      "id": "war_drums",
+      "name": "War Drums",
+      "desc": "Attack +30% and drops +20%, but prices drop 10%",
+      "effects": [
+        {
+          "type": "attackMult",
+          "add": 0.3
+        },
+        {
+          "type": "dropMult",
+          "add": 0.2
+        },
+        {
+          "type": "sellMult",
+          "add": -0.1
+        }
+      ]
+    },
+    {
+      "id": "still_waters",
+      "name": "Still Waters",
+      "desc": "XP +25%, helpers 15% slower",
+      "effects": [
+        {
+          "type": "xpMult",
+          "add": 0.25
+        },
+        {
+          "type": "autoRateMult",
+          "add": -0.15
+        }
+      ]
+    },
+    {
+      "id": "bountiful",
+      "name": "Bountiful",
+      "desc": "Prices +20%, XP -10%",
+      "effects": [
+        {
+          "type": "sellMult",
+          "add": 0.2
+        },
+        {
+          "type": "xpMult",
+          "add": -0.1
+        }
+      ]
+    }
+  ]
+}

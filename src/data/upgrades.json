@@ -1,0 +1,186 @@
+[
+  {
+    "id": "honed_axe",
+    "name": "Honed Axe",
+    "desc": "+1 log per click.",
+    "baseCost": 15,
+    "costGrowth": 1.55,
+    "effects": [
+      {
+        "type": "clickPower",
+        "skill": "forestry",
+        "add": 1
+      }
+    ]
+  },
+  {
+    "id": "woodcutter",
+    "name": "Hire a Woodcutter",
+    "desc": "+0.2 chops per second, even while you're away. Each needs a camp slot; Forestry levels open more.",
+    "baseCost": 40,
+    "costGrowth": 3.2,
+    "effects": [
+      {
+        "type": "autoRate",
+        "skill": "forestry",
+        "add": 0.2
+      }
+    ],
+    "slotSkill": "forestry"
+  },
+  {
+    "id": "bench_apprentice",
+    "name": "Bench Apprentice",
+    "desc": "+0.2 crafts per second on the selected recipe, while materials last. Joinery levels open more slots.",
+    "baseCost": 120,
+    "costGrowth": 3.2,
+    "requires": {
+      "skill": "joinery",
+      "level": 2
+    },
+    "effects": [
+      {
+        "type": "autoRate",
+        "skill": "joinery",
+        "add": 0.2
+      }
+    ],
+    "slotSkill": "joinery"
+  },
+  {
+    "id": "field_notebook",
+    "name": "Field Notebook",
+    "desc": "+5% XP in every skill.",
+    "baseCost": 250,
+    "costGrowth": 3,
+    "effects": [
+      {
+        "type": "xpMult",
+        "add": 0.05
+      }
+    ]
+  },
+  {
+    "id": "haggling",
+    "name": "Haggling Lessons",
+    "desc": "+10% gold from every sale.",
+    "baseCost": 400,
+    "costGrowth": 1.9,
+    "effects": [
+      {
+        "type": "sellMult",
+        "add": 0.1
+      }
+    ]
+  },
+  {
+    "id": "sturdy_pick",
+    "name": "Sturdy Pick Grip",
+    "desc": "+1 ore per click.",
+    "baseCost": 60,
+    "costGrowth": 1.55,
+    "requires": {
+      "skill": "mining",
+      "level": 1
+    },
+    "effects": [
+      {
+        "type": "clickPower",
+        "skill": "mining",
+        "add": 1
+      }
+    ]
+  },
+  {
+    "id": "miner",
+    "name": "Hire a Miner",
+    "desc": "+0.2 swings per second at the rock. Mining levels open more slots.",
+    "baseCost": 250,
+    "costGrowth": 3.2,
+    "slotSkill": "mining",
+    "requires": {
+      "skill": "mining",
+      "level": 1
+    },
+    "effects": [
+      {
+        "type": "autoRate",
+        "skill": "mining",
+        "add": 0.2
+      }
+    ]
+  },
+  {
+    "id": "fine_bait",
+    "name": "Fine Bait",
+    "desc": "+1 fish per click.",
+    "baseCost": 200,
+    "costGrowth": 1.55,
+    "requires": {
+      "skill": "fishing",
+      "level": 1
+    },
+    "effects": [
+      {
+        "type": "clickPower",
+        "skill": "fishing",
+        "add": 1
+      }
+    ]
+  },
+  {
+    "id": "angler",
+    "name": "Hire an Angler",
+    "desc": "+0.2 casts per second at the pond. Fishing levels open more slots.",
+    "baseCost": 600,
+    "costGrowth": 3.2,
+    "slotSkill": "fishing",
+    "requires": {
+      "skill": "fishing",
+      "level": 1
+    },
+    "effects": [
+      {
+        "type": "autoRate",
+        "skill": "fishing",
+        "add": 0.2
+      }
+    ]
+  },
+  {
+    "id": "forge_hand",
+    "name": "Hire a Forge Hand",
+    "desc": "+0.2 forgings per second on the selected recipe, while materials last.",
+    "baseCost": 2000,
+    "costGrowth": 3.2,
+    "slotSkill": "smithing",
+    "requires": {
+      "skill": "smithing",
+      "level": 1
+    },
+    "effects": [
+      {
+        "type": "autoRate",
+        "skill": "smithing",
+        "add": 0.2
+      }
+    ]
+  },
+  {
+    "id": "sparring",
+    "name": "Sparring Lessons",
+    "desc": "+10% attack in combat.",
+    "baseCost": 3000,
+    "costGrowth": 2.2,
+    "requires": {
+      "skill": "combat",
+      "level": 1
+    },
+    "effects": [
+      {
+        "type": "attackMult",
+        "add": 0.1
+      }
+    ]
+  }
+]

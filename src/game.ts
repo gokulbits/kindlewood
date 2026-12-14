@@ -1,0 +1,519 @@
+import { Decimal, D, fmt, fmtTime } from "./engine/num";
+import { achievementById, buildingById, checkContent, config, itemById, rarities, skillById, trialById } from "./engine/content";
+import type { GameState } from "./engine/state";
+import { newGame } from "./engine/state";
+import {
+  advance,
+  advanceBulk,
+  build,
+  buyUpgrade,
+  clickCraft,
+  clickGather,
+  events,
+  sellAll,
+  sellItem,
+} from "./engine/sim";
+import { clickAttack } from "./engine/combat";
+import { autoRekindle, buyResearch, rekindle, replant } from "./engine/prestige";
+import { buyPerk } from "./engine/grove";
+import { fuseRelics, relicName, salvageRelic, toggleEquip, toggleKeep, upgradeRelic } from "./engine/relics";
+import { abandonTrial, startTrial } from "./engine/trials";
+import { checkAchievements } from "./engine/achievements";
+import { applyOffline } from "./engine/offline";
+import { computeMods, offlineCapHours } from "./engine/modifiers";
+import type { OfflineSummary } from "./engine/offline";
+import { SaveStore, SAVE_KEY, decodeImport, parseSaveText, sealState } from "./save/storage";
+import { enforcePlausible } from "./save/integrity";
+import type { LoadOutcome } from "./save/storage";
+import type { SaveIssue } from "./save/schema";
+
+import { Scene } from "./render/scene";
+import { toast } from "./ui/toast";
+import { modal } from "./ui/modal";
+import { h } from "./ui/dom";
+
+const TICK_MS = 1000 / config.tickRate;
+/** Gaps longer than this are treated as "away" and get a summary. */
+const AWAY_SUMMARY_S = config.offline.minSecondsForSummary;
+
+export const ACHIEVEMENT_CHEATER = "creative_accounting";
+
+export class Game {
+  state: GameState;
+  readonly store = new SaveStore();
+  scene!: Scene;
+  /** smoothed gold per second, for display */
+  goldPerSec = D(0);
+  private rateSampleGold = D(0);
+  private rateSampleAt = 0;
+  private listeners: (() => void)[] = [];
+  private lastAchCheck = 0;
+  /** called when the player taps a station that still needs a building */
+  onLockedTap: (skill: string) => void = () => {};
+  /** switch the side panel to a tab (set by main) */
+  openTab: (id: string) => void = () => {};
+
+  constructor() {
+    const errs = checkContent();
+    if (errs.length) console.error("Content problems:", errs);
+    const now = Date.now();
+    const loaded = this.store.loadInitial(now);
+    this.state = loaded.state;
+    this.reportLoad(loaded, "Save loaded");
+    if (loaded.source === "new") this.store.write(this.state, now);
+    this.rateSampleGold = new Decimal(this.state.stats.lifetimeGold);
+    this.rateSampleAt = now;
+  }
+
+  attachScene(scene: Scene): void {
+    this.scene = scene;
+  }
+
+  /** UI rebuilds itself when the whole state is swapped (reload, import, reset). */
+  onReplace(fn: () => void): void {
+    this.listeners.push(fn);
+  }
+
+  private replaceState(s: GameState): void {
+    this.state = s;
+    this.rateSampleGold = new Decimal(s.stats.lifetimeGold);
+    this.goldPerSec = D(0);
+    for (const fn of this.listeners) fn();
+  }
+
+  // ---------- time ----------
+
+  /** Catch the simulation up to wall-clock time. Runs every frame and on a slow timer while hidden. */
+  step(now = Date.now()): void {
+    const s = this.state;
+    const gapMs = now - s.lastTickAt;
+    if (gapMs < 0) {
+      // clock went backwards. The time it skipped ahead was already played, so it's owed
+      // back out of the next absence; otherwise moving the clock forward and back farms time.
+      // a jump can't have paid out more than the offline cap, so that's the most owed
+      const cap = offlineCapHours(computeMods(s)) * 3600;
+      s.stats.clockDebt = Math.min(cap, s.stats.clockDebt + -gapMs / 1000);
+      s.lastTickAt = now;
+      return;
+    }
+    if (gapMs > AWAY_SUMMARY_S * 1000) {
+      this.showAway(applyOffline(s, now));
+    } else if (gapMs > 5000) {
+      advanceBulk(s, gapMs / 1000);
+      s.stats.playSeconds += gapMs / 1000;
+      s.lastTickAt = now;
+    } else {
+      const ticks = Math.floor(gapMs / TICK_MS);
+      for (let i = 0; i < ticks; i++) advance(s, TICK_MS / 1000);
+      s.lastTickAt += ticks * TICK_MS;
+      s.stats.playSeconds += (ticks * TICK_MS) / 1000;
+    }
+    this.sampleRate(now);
+    if (now - this.lastAchCheck > 1000) {
+      this.lastAchCheck = now;
+      checkAchievements(s, now);
+      if (autoRekindle(s, now)) {
+        this.afterReset();
+        return;
+      }
+    }
+    this.drainEvents();
+  }
+
+  /** 0..1 progress into the next tick, for smooth in-between rendering. */
+  alpha(now = Date.now()): number {
+    return Math.max(0, Math.min(1, (now - this.state.lastTickAt) / TICK_MS));
+  }
+
+  private sampleRate(now: number): void {
+    const dt = (now - this.rateSampleAt) / 1000;
+    if (dt < 1) return;
+    const earned = this.state.stats.lifetimeGold.sub(this.rateSampleGold).div(dt);
+    this.goldPerSec = this.goldPerSec.mul(0.8).add(earned.mul(0.2));
+    this.rateSampleGold = new Decimal(this.state.stats.lifetimeGold);
+    this.rateSampleAt = now;
+  }
+
+  private drainEvents(): void {
+    if (!events.length) return;
+    const batch = events.splice(0);
+    const lastLevel = new Map<string, number>();
+    // a pile of achievements at once (an old save loading) gets one toast, not twenty
+    const achs = batch.filter((e) => e.type === "achievement");
+    const found = batch.filter((e) => e.type === "relic" && !e.salvaged);
+    if (found.length > 2) toast(`${found.length} relics found!`, "good", { label: "Relics", run: () => this.openTab("relics") }, 6000);
+    if (achs.length > 3) toast(`${achs.length} achievements earned!`, "good", { label: "Goals", run: () => this.openTab("goals") }, 6000);
+    let killed = false;
+    for (const e of batch) {
+      if (e.type === "levelUp") lastLevel.set(e.skill, e.level);
+      else if (e.type === "unlock") toast(`${skillById.get(e.skill)?.name}: ${e.text}`, "good");
+      else if (e.type === "sold") this.scene?.sold(this.state, e.gold);
+      else if (e.type === "kill") killed = true;
+      else if (e.type === "drop") {
+        const name = itemById.get(e.item)?.name ?? e.item;
+        this.scene?.drop(this.state, `+${e.qty} ${name}!`);
+        toast(`Rare drop: ${name}`, "good", undefined, 3000);
+      } else if (e.type === "rekindled") {
+        this.scene?.rekindled(this.state);
+        const n = `+${fmt(e.embers, this.state.settings.notation)} ember${e.embers.eq(1) ? "" : "s"}`;
+        toast(e.auto ? `The keeper rekindled the camp: ${n}.` : `The camp is rekindled: ${n}.`, "good", { label: "Embers", run: () => this.openTab("embers") }, 6000);
+      } else if (e.type === "replanted") {
+        this.scene?.rekindled(this.state);
+        toast(`A new glade: +${fmt(e.seeds, this.state.settings.notation)} heartseed${e.seeds.eq(1) ? "" : "s"}.`, "good", { label: "Grove", run: () => this.openTab("grove") }, 8000);
+      } else if (e.type === "relic") {
+        const r = rarities[e.relic.rarity];
+        const name = relicName(e.relic);
+        if (e.salvaged) toast(`Found a ${name}, but the relic bag is full: +${e.salvaged} dust.`, "warn", undefined, 5000);
+        else if (found.length <= 2) {
+          this.scene?.drop(this.state, `${r?.name ?? ""} relic!`);
+          toast(`Relic found: ${name} (from ${e.source})`, "good", { label: "Relics", run: () => this.openTab("relics") }, 6000);
+        }
+      } else if (e.type === "trial") {
+        const t = trialById.get(e.id);
+        if (e.won) toast(`Trial complete: ${t?.name}! Trophy earned and a relic for your trouble.`, "good", undefined, 8000);
+        else if (e.reason !== "abandoned") toast(`Trial over: ${t?.name}, ${e.reason}.`, "warn", undefined, 6000);
+      } else if (e.type === "achievement" && achs.length <= 3) {
+        const a = achievementById.get(e.id);
+        toast(`Achievement: ${a?.name}. ${a?.desc}.`, "good", { label: "Goals", run: () => this.openTab("goals") }, 5000);
+      } else if (e.type === "built") {
+        const b = buildingById.get(e.building);
+        const label = b?.maxLevel === 1 ? `${b?.name} built!` : `${b?.name} level ${e.level}`;
+        this.scene?.built(this.state, b?.unlocksSkill, label);
+        if (b?.unlocksSkill) toast(`${skillById.get(b.unlocksSkill)?.name} unlocked!`, "good");
+      }
+    }
+    if (killed) this.scene?.kill(this.state);
+    for (const [skill, level] of lastLevel) {
+      const def = skillById.get(skill);
+      if (def) this.scene?.levelUp(this.state, skill, `${def.name} ${level}!`, def.color);
+    }
+  }
+
+  private away: OfflineSummary | null = null;
+  private closeAway: (() => void) | null = null;
+
+  /**
+   * One "while you were away" popup, however many absences pile up. A background tab only
+   * wakes about once a minute, and each wake counts as time away, so they're merged here and
+   * shown once the tab is visible again.
+   */
+  private showAway(sum: OfflineSummary): void {
+    this.away = this.away ? mergeAway(this.away, sum) : sum;
+    if (typeof document !== "undefined" && document.hidden) return;
+    this.openAway();
+  }
+
+  /** Show any away summary that built up while the tab was hidden. */
+  flushAway(): void {
+    if (this.away && !this.closeAway) this.openAway();
+  }
+
+  private openAway(): void {
+    const sum = this.away;
+    if (!sum) return;
+    // already showing: swap in the merged summary
+    if (this.closeAway) {
+      const close = this.closeAway;
+      this.closeAway = null;
+      this.away = null; // the old popup's close mustn't clear the merged summary
+      close();
+      this.away = sum;
+    }
+    const n = this.state.settings.notation;
+    const rows: Node[] = [];
+    rows.push(h("p", {}, `You were away for ${fmtTime(sum.awaySeconds)}.`));
+    if (sum.owedSeconds > 0)
+      rows.push(h("p", { class: "muted" }, `${fmtTime(sum.owedSeconds)} of it was already counted earlier, when this device's clock was set ahead.`));
+    if (sum.simulatedSeconds < sum.awaySeconds - sum.owedSeconds)
+      rows.push(h("p", { class: "muted" }, `Offline progress is capped at ${sum.capHours}h, so ${fmtTime(sum.simulatedSeconds)} was counted.`));
+    const list = h("ul", { class: "away-list" });
+    if (sum.gold.gt(0)) list.append(h("li", {}, h("b", { class: "gold" }, `+${fmt(sum.gold, n)} gold`)));
+    if (sum.kills >= 1) list.append(h("li", {}, `${fmt(Math.floor(sum.kills), n)} fights won`));
+    for (const [id, qty] of Object.entries(sum.items))
+      list.append(h("li", {}, `${qty.gt(0) ? "+" : ""}${fmt(qty, n)} ${itemById.get(id)?.name ?? id}`));
+    for (const [id, xp] of Object.entries(sum.xp)) {
+      const lv = sum.levels[id];
+      list.append(h("li", {}, `+${fmt(xp, n)} ${skillById.get(id)?.name} XP`, lv ? h("b", {}, `  (level ${lv.from} → ${lv.to})`) : ""));
+    }
+    if (sum.relics > 0) list.append(h("li", {}, h("b", {}, `${sum.relics} relic${sum.relics > 1 ? "s" : ""} found`)));
+    for (const t of sum.trials) list.append(h("li", {}, t));
+    if (!list.children.length) list.append(h("li", { class: "muted" }, "Nothing happened. Hire some workers so the camp keeps busy while you're gone."));
+    rows.push(list);
+    this.closeAway = modal("While you were away", h("div", {}, ...rows), [{ label: "Collect", kind: "primary" }], () => {
+      this.away = null;
+      this.closeAway = null;
+    });
+  }
+
+  // ---------- player actions ----------
+
+  /** Tap on the map at screen coords. Returns false if nothing was there (so the map can be dragged). */
+  tap(sx: number, sy: number): boolean {
+    const hit = this.scene.hit(sx, sy, this.state);
+    if (!hit) return false;
+    this.state.focus = hit.skill;
+    if (hit.locked) {
+      this.onLockedTap(hit.skill);
+      return true;
+    }
+    this.act(hit.skill, sx, sy);
+    return true;
+  }
+
+  /** The skill's click action: gather, craft or strike. */
+  act(skill: string, sx?: number, sy?: number): void {
+    const def = skillById.get(skill);
+    if (!def) return;
+    if (def.kind === "gathering") {
+      const r = clickGather(this.state, skill);
+      if (r) {
+        const at = sx === undefined ? this.stationScreen(skill) : { x: sx, y: sy! };
+        this.scene.gather(this.state, skill, at.x, at.y, itemById.get(r.item)?.name ?? r.item, r.item, r.qty, r.xp);
+      }
+    } else if (def.kind === "production") {
+      const r = clickCraft(this.state, skill);
+      if ("error" in r) this.scene.craftFail(skill, r.error);
+      else this.scene.craft(this.state, skill, `+${r.crafts * r.recipe.output.qty} ${itemById.get(r.recipe.output.item)?.name}`, r.xp);
+    } else {
+      const r = clickAttack(this.state);
+      if (r) this.scene.strike(this.state, r.damage);
+    }
+    this.drainEvents();
+  }
+
+  private stationScreen(skill: string): { x: number; y: number } {
+    const st = skillById.get(skill)!.station;
+    const sc = this.scene;
+    return { x: (st.x - sc.cam.x) * sc.zoom + sc.W / 2, y: (st.y - sc.cam.y) * sc.zoom + sc.H / 2 };
+  }
+
+  focusOn(skill: string): void {
+    this.state.focus = skill;
+    this.scene?.recenter();
+  }
+
+  rekindle(): void {
+    if (rekindle(this.state, Date.now())) this.afterReset();
+  }
+
+  replant(): void {
+    if (replant(this.state, Date.now())) this.afterReset();
+  }
+
+  /** After the camp was swapped for a fresh one. */
+  private afterReset(): void {
+    this.drainEvents();
+    this.scene?.recenter();
+    // a fresh camp earns nothing yet; don't let the old rate linger in the HUD
+    this.rateSampleGold = new Decimal(this.state.stats.lifetimeGold);
+    this.rateSampleAt = Date.now();
+    this.goldPerSec = new Decimal(0);
+    this.saveNow();
+    for (const f of this.listeners) f();
+  }
+
+  buyPerk(id: string): boolean {
+    return buyPerk(this.state, id);
+  }
+
+  setAutoRekindle(share: number): void {
+    this.state.grove.autoRekindle = share;
+  }
+
+  buyResearch(id: string): boolean {
+    const ok = buyResearch(this.state, id);
+    if (ok) this.drainEvents();
+    return ok;
+  }
+
+  build(id: string): boolean {
+    const ok = build(this.state, id);
+    this.drainEvents();
+    return ok;
+  }
+
+  setZone(zone: string | null): void {
+    // picking the zone you're already in shouldn't throw away the fight in progress
+    if (this.state.combat.zone === zone) return;
+    this.state.combat.zone = zone;
+    this.state.combat.progress = 0;
+  }
+
+  sell(id: string): void {
+    sellItem(this.state, id);
+    this.drainEvents();
+  }
+
+  sellEverything(): void {
+    const g = sellAll(this.state);
+    events.length = 0;
+    if (g.gt(0)) this.scene.sold(this.state, g);
+  }
+
+  buy(id: string, count: number): boolean {
+    return buyUpgrade(this.state, id, count);
+  }
+
+  // relics
+  equipRelic(id: number): boolean {
+    return toggleEquip(this.state, id);
+  }
+  keepRelic(id: number): void {
+    toggleKeep(this.state, id);
+  }
+  upgradeRelic(id: number): boolean {
+    return upgradeRelic(this.state, id);
+  }
+  salvageRelic(id: number): number {
+    return salvageRelic(this.state, id);
+  }
+  fuse(rarity: number): void {
+    const r = fuseRelics(this.state, rarity);
+    if (r) toast(`Fused into a ${relicName(r)}.`, "good");
+  }
+
+  // trials
+  startTrial(id: string): boolean {
+    return startTrial(this.state, id);
+  }
+  abandonTrial(): void {
+    abandonTrial(this.state);
+    this.drainEvents();
+  }
+
+  // ---------- saving ----------
+
+  /** Autosave entry point. Never overwrites a save someone edited behind our back. */
+  saveNow(): void {
+    try {
+      if (this.store.isExternallyChanged()) {
+        this.reloadFromStorage("Save edited externally, reloaded");
+        return;
+      }
+      // values poked into memory from the console get pulled back before they're sealed in
+      enforcePlausible(this.state);
+      this.store.write(this.state, Date.now());
+    } catch (e) {
+      // autosave retries every few seconds; say so once a minute, not every time
+      if (Date.now() - this.saveWarnedAt > 60_000) {
+        this.saveWarnedAt = Date.now();
+        toast(`Couldn't save, so progress since the last save isn't kept yet. The browser's storage may be full. (${e instanceof Error ? e.message : e})`, "bad", undefined, 8000);
+      }
+    }
+  }
+  private saveWarnedAt = 0;
+
+  reloadFromStorage(message = "Save reloaded from storage"): void {
+    const prev = this.state;
+    const out = this.store.loadExternal(Date.now(), prev);
+    if (out.source === "kept") {
+      for (const n of out.notices) toast(n, "warn", undefined, 8000);
+      if (this.store.read(SAVE_KEY) === null) this.store.write(prev, Date.now());
+      return;
+    }
+    this.checkCheating(prev, out.state);
+    this.replaceState(out.state);
+    this.reportLoad(out, message);
+  }
+
+  restoreBackup(): void {
+    try {
+      const p = this.store.restoreBackup(Date.now());
+      if (!p) {
+        toast("There's no backup yet.", "warn");
+        return;
+      }
+      this.replaceState(p.state);
+      this.reportLoad({ ...p, source: "backup" }, "Backup restored");
+    } catch (e) {
+      toast(`Backup is unreadable: ${e instanceof Error ? e.message : e}`, "bad");
+    }
+  }
+
+  /** The save, sealed, for copying to another device. */
+  exportText(): string {
+    return sealState(this.state, Date.now());
+  }
+
+  importText(input: string, message = "Save imported"): string | null {
+    try {
+      const now = Date.now();
+      const text = decodeImport(input);
+      const p = parseSaveText(this.store.open(text, now), now, this.state);
+      this.store.writeText(text, now);
+      this.checkCheating(this.state, p.state);
+      this.replaceState(p.state);
+      this.reportLoad({ ...p, source: "save" }, message);
+      return null;
+    } catch (e) {
+      return e instanceof Error ? e.message : String(e);
+    }
+  }
+
+  hardReset(): void {
+    const fresh = newGame(Date.now());
+    this.store.writeText(sealState(fresh, Date.now()), Date.now());
+    this.replaceState(fresh);
+    toast("New game started. Your old save is in the backup slot.", "info", { label: "Undo", run: () => this.restoreBackup() }, 10000);
+  }
+
+  private reportLoad(out: LoadOutcome | (LoadOutcome & { source: string }), message: string): void {
+    for (const n of out.notices) toast(n, out.source === "backup" ? "warn" : "info", undefined, 9000);
+    if (out.issues.length) {
+      toast(`${message}, with ${out.issues.length} value${out.issues.length > 1 ? "s" : ""} fixed.`, "warn", {
+        label: "Details",
+        run: () => showIssues(out.issues),
+      }, 9000);
+    } else if (out.source === "save" && message !== "Save loaded") {
+      toast(message, "good");
+    }
+  }
+
+  /** Big jumps between saves earn a joke achievement. Nothing is blocked. */
+  private checkCheating(prev: GameState, next: GameState): void {
+    if (ACHIEVEMENT_CHEATER in next.achievements) return;
+    const goldJump = next.gold.gt(1e5) && next.gold.gt(prev.gold.mul(1000));
+    const levelJump = Object.keys(next.skills).some((k) => next.skills[k].level - (prev.skills[k]?.level ?? 1) >= 15);
+    const emberJump = next.prestige.embersEarned.gt(100) && next.prestige.embersEarned.gt(prev.prestige.embersEarned.mul(100));
+    if (goldJump || levelJump || emberJump) {
+      next.achievements[ACHIEVEMENT_CHEATER] = Date.now();
+      const a = achievementById.get(ACHIEVEMENT_CHEATER);
+      toast(`Achievement: ${a?.name}. ${a?.desc}`, "good", undefined, 8000);
+    }
+  }
+}
+
+export function showIssues(issues: SaveIssue[]): void {
+  modal(
+    "Save fixes",
+    h(
+      "div",
+      {},
+      h("p", { class: "muted" }, "These values in the save were invalid and were repaired. Nothing else was changed."),
+      h("ul", { class: "issue-list" }, ...issues.map((i) => h("li", {}, h("code", {}, i.path), " ", i.message))),
+    ),
+  );
+}
+
+/** Add one absence onto another for the single away popup. */
+function mergeAway(a: OfflineSummary, b: OfflineSummary): OfflineSummary {
+  const items = { ...a.items };
+  for (const [id, q] of Object.entries(b.items)) items[id] = (items[id] ?? D(0)).add(q);
+  const xp = { ...a.xp };
+  for (const [id, v] of Object.entries(b.xp)) xp[id] = (xp[id] ?? 0) + v;
+  const levels = { ...a.levels };
+  for (const [id, lv] of Object.entries(b.levels)) levels[id] = { from: levels[id]?.from ?? lv.from, to: lv.to };
+  return {
+    awaySeconds: a.awaySeconds + b.awaySeconds,
+    owedSeconds: a.owedSeconds + b.owedSeconds,
+    simulatedSeconds: a.simulatedSeconds + b.simulatedSeconds,
+    capHours: b.capHours,
+    gold: a.gold.add(b.gold),
+    items,
+    xp,
+    levels,
+    kills: a.kills + b.kills,
+    relics: a.relics + b.relics,
+    trials: [...a.trials, ...b.trials],
+  };
+}

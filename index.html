@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#140f0b" />
+    <meta name="description" content="Kindlewood: an idle woodland camp. Chop, craft, sell and grow." />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <title>Kindlewood</title>
+  </head>
+  <body>
+    <div id="app">
+      <header id="hud">
+        <div class="brand">Kindlewood</div>
+        <button id="trial-box" class="trial-chip" hidden title="Trial in progress"></button>
+        <div class="hud-right">
+          <div class="gold-box" id="embers-box" hidden title="Embers on hand">
+            <span class="ember-icon" aria-hidden="true"></span>
+            <span id="embers">0</span>
+          </div>
+          <div class="gold-box" aria-live="off">
+            <span class="coin" aria-hidden="true"></span>
+            <span id="gold">0</span>
+            <span id="gold-rate" class="muted small"></span>
+          </div>
+          <button id="help-btn" class="gear help" title="How to play" aria-label="How to play">?</button>
+          <button id="settings-btn" class="gear" title="Settings" aria-label="Settings">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+              <circle cx="12" cy="12" r="3.2" />
+              <path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1" stroke-linecap="round" />
+            </svg>
+          </button>
+        </div>
+      </header>
+      <main>
+        <section id="stage">
+          <canvas id="scene" aria-label="Your camp. Tap the tree to chop, tap the workbench to craft."></canvas>
+          <div class="zoom-ctl" role="group" aria-label="Map zoom">
+            <button id="zoom-in" title="Zoom in (+)" aria-label="Zoom in">+</button>
+            <button id="zoom-reset" title="Fit the camp (0)" aria-label="Reset zoom">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2 6V2h4M14 6V2h-4M2 10v4h4M14 10v4h-4" /></svg>
+            </button>
+            <button id="zoom-out" title="Zoom out (-)" aria-label="Zoom out">−</button>
+          </div>
+        </section>
+        <aside id="panel">
+          <nav id="tabs" role="tablist"></nav>
+          <div id="tab-content"></div>
+        </aside>
+      </main>
+    </div>
+    <div id="toasts" aria-live="polite"></div>
+    <div id="modal-root"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

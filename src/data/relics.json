@@ -1,0 +1,254 @@
+{
+  "dropChance": 0.0025,
+  "tierChance": 0.04,
+  "maxOwned": 60,
+  "baseSlots": 3,
+  "achievementsPerSlot": 15,
+  "maxLevel": 10,
+  "levelBonus": 0.1,
+  "upgradeDust": 4,
+  "upgradeGrowth": 1.55,
+  "fuseCount": 3,
+  "rarities": [
+    {
+      "id": "common",
+      "name": "Common",
+      "color": "#b9ad98",
+      "mult": 1,
+      "weight": 600,
+      "stats": 1,
+      "dust": 2
+    },
+    {
+      "id": "uncommon",
+      "name": "Uncommon",
+      "color": "#86d16c",
+      "mult": 1.6,
+      "weight": 250,
+      "stats": 2,
+      "dust": 5
+    },
+    {
+      "id": "rare",
+      "name": "Rare",
+      "color": "#62aef5",
+      "mult": 2.5,
+      "weight": 110,
+      "stats": 2,
+      "dust": 14
+    },
+    {
+      "id": "epic",
+      "name": "Epic",
+      "color": "#c98bff",
+      "mult": 4,
+      "weight": 34,
+      "stats": 3,
+      "dust": 40
+    },
+    {
+      "id": "legendary",
+      "name": "Legendary",
+      "color": "#ffb54a",
+      "mult": 6.5,
+      "weight": 6,
+      "stats": 4,
+      "dust": 120
+    }
+  ],
+  "kinds": [
+    {
+      "id": "lantern_shard",
+      "name": "Lantern Shard",
+      "color": "#ffcf7a",
+      "primary": "xp_all"
+    },
+    {
+      "id": "root_knot",
+      "name": "Root Knot",
+      "color": "#8fbf6a",
+      "primary": "yield_skill",
+      "skill": "forestry"
+    },
+    {
+      "id": "vein_compass",
+      "name": "Vein Compass",
+      "color": "#c6a27a",
+      "primary": "yield_skill",
+      "skill": "mining"
+    },
+    {
+      "id": "tide_pearl",
+      "name": "Tide Pearl",
+      "color": "#9fd6e8",
+      "primary": "yield_skill",
+      "skill": "fishing"
+    },
+    {
+      "id": "plane_iron",
+      "name": "Plane Iron",
+      "color": "#d7b98c",
+      "primary": "quality",
+      "skill": "joinery"
+    },
+    {
+      "id": "anvil_charm",
+      "name": "Anvil Charm",
+      "color": "#e08a5a",
+      "primary": "quality",
+      "skill": "smithing"
+    },
+    {
+      "id": "war_horn",
+      "name": "War Horn",
+      "color": "#e46a5a",
+      "primary": "attack"
+    },
+    {
+      "id": "moss_idol",
+      "name": "Moss Idol",
+      "color": "#6fae8a",
+      "primary": "helpers_skill"
+    },
+    {
+      "id": "owl_feather",
+      "name": "Owl Feather",
+      "color": "#d9cfb8",
+      "primary": "drops"
+    },
+    {
+      "id": "coin_of_ash",
+      "name": "Coin of Ash",
+      "color": "#f0d070",
+      "primary": "sell"
+    },
+    {
+      "id": "star_seed",
+      "name": "Star Seed",
+      "color": "#b8a0ff",
+      "primary": "yield_all"
+    },
+    {
+      "id": "hearth_stone",
+      "name": "Hearth Stone",
+      "color": "#ff9a5a",
+      "primary": "relic_find"
+    }
+  ],
+  "stats": [
+    {
+      "id": "yield_skill",
+      "type": "yieldMult",
+      "skills": "gathering",
+      "base": 0.06,
+      "weight": 10,
+      "label": "{skill} yield"
+    },
+    {
+      "id": "yield_all",
+      "type": "yieldMult",
+      "base": 0.025,
+      "weight": 4,
+      "label": "all yields"
+    },
+    {
+      "id": "helpers_skill",
+      "type": "autoRateMult",
+      "skills": "worked",
+      "base": 0.05,
+      "weight": 8,
+      "label": "{skill} helper speed"
+    },
+    {
+      "id": "xp_skill",
+      "type": "xpMult",
+      "skills": "all",
+      "base": 0.06,
+      "weight": 8,
+      "label": "{skill} XP"
+    },
+    {
+      "id": "xp_all",
+      "type": "xpMult",
+      "base": 0.025,
+      "weight": 4,
+      "label": "all XP"
+    },
+    {
+      "id": "sell",
+      "type": "sellMult",
+      "base": 0.03,
+      "weight": 5,
+      "label": "sell prices"
+    },
+    {
+      "id": "quality",
+      "type": "qualityMult",
+      "skills": "production",
+      "base": 0.04,
+      "weight": 5,
+      "label": "{skill} quality"
+    },
+    {
+      "id": "attack",
+      "type": "attackMult",
+      "base": 0.05,
+      "weight": 6,
+      "label": "attack"
+    },
+    {
+      "id": "hp",
+      "type": "maxHpAdd",
+      "base": 12,
+      "weight": 5,
+      "label": "max HP",
+      "flat": true
+    },
+    {
+      "id": "defense",
+      "type": "defenseAdd",
+      "base": 2,
+      "weight": 4,
+      "label": "defense",
+      "flat": true
+    },
+    {
+      "id": "drops",
+      "type": "dropMult",
+      "base": 0.05,
+      "weight": 4,
+      "label": "rare drop rate"
+    },
+    {
+      "id": "relic_find",
+      "type": "relicFind",
+      "base": 0.05,
+      "weight": 3,
+      "label": "relic find"
+    },
+    {
+      "id": "click",
+      "type": "clickPower",
+      "skills": "gathering",
+      "base": 1,
+      "weight": 4,
+      "label": "per {skill} tap",
+      "flat": true
+    },
+    {
+      "id": "offline",
+      "type": "offlineCapHours",
+      "base": 0.2,
+      "weight": 1,
+      "label": "h offline cap",
+      "flat": true
+    },
+    {
+      "id": "global",
+      "type": "globalMult",
+      "base": 0.01,
+      "weight": 1,
+      "label": "everything"
+    }
+  ]
+}

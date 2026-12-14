@@ -1,0 +1,51 @@
+# Kindlewood
+
+An idle woodland camp seen from above. Six skills feed each other: chop, mine and fish, turn logs into planks and ore into bars, forge tools and gear, then send your fighter into the wilds for rare drops. Helpers keep working while you're away.
+
+Tap a station on the map to work it, and drag empty ground to look around. Locked stations show a build site; tap one to jump to the Build tab. The **?** button in the top bar opens a How to play guide, which also opens by itself on a player's first visit. The guide's text is in `src/ui/guide.ts`, and each skill's one-line hint is in `src/data/skills.json`.
+
+```
+npm install
+npm run dev        # http://localhost:5230  (?debug shows fps, ?stress keeps 300+ particles alive)
+npm test           # engine + save tests
+npm run build      # static site in dist/, works from any subpath
+npm run preview    # serve the build on :5231 (the service worker only runs here, not in dev)
+```
+
+The build is a PWA: it installs from the browser (or Settings → App) and plays with no connection. `vite.config.ts` writes `sw.js` at build time with every built file listed, and the cache name changes with the build, so a new deploy shows an "Update" toast instead of serving a stale mix. Once the game is installed or the camp has been rekindled, it asks the browser to keep its storage so the save isn't cleared when space runs low. Settings → App shows whether the browser agreed and has a button to ask again.
+
+Data generators live in `tools/`; see [DEVELOPMENT.md](DEVELOPMENT.md) for which files they write, and for the dos and don'ts of changing the game.
+
+Balance sim: `BALANCE=1 npx vitest run tests/balance.test.ts --silent=false` prints a no-prestige curve, a week of rekindling and three weeks with replanting (`DAYS=n` to change). Each takes several minutes.
+
+## Layout
+
+- `tools/`: Python generators for the research tree, relics, trials, achievements, calendar, deep tiers and app icons.
+- `src/data/`: all game content (skills, nodes, items, recipes, upgrades, buildings, combat zones and their terrain hazards, config). To add a skill, tree or recipe, edit the JSON. No code changes needed.
+- `src/engine/`: deterministic simulation. `advance(state, dt)` is used for both live ticks and offline catch-up.
+- `src/save/`: sealed (scrambled and signed) saves, zod-validated loading, migrations, backup rotation and plausibility checks. Outside edits are rejected. See [SAVE_FORMAT.md](SAVE_FORMAT.md).
+- `src/render/`: Canvas 2D top-down scene. A procedural sprite atlas and a painted ground image are both drawn once at boot, so each frame only copies images.
+- `src/ui/`: HTML panels on smoked glass, floating over the map. On phones the panel is a sheet over the lower half.
+
+The simulation runs on a fixed 10 Hz tick anchored to timestamps. Rendering uses `requestAnimationFrame`, which stops in hidden tabs. A 1 s timer keeps the simulation and autosave going until the tab comes back.
+
+## Phase status
+
+- **Phase 1 (MVP):** done.
+- **Phase 2:** done. All 6 skills (Forestry, Mining, Fishing, Joinery, Smithing, Combat), crafting chains, buildings, helper automation, auto-battle with endless scaled zones and rare drops, and an in-game save editor (since removed: saves are now sealed).
+- **Phase 3:** done. Rekindling (prestige layer 1) trades the camp for embers worth sqrt(lifetime gold / 100K). Each ember ever earned gives +10% to everything. Embers buy research: 8 branches, 256 nodes, rising costs per level. Auto modes now work toward the next skill building on their own.
+- **Phase 4:** done.
+  - **Relics** drop from fights (more often deeper in), roll random stats, and can be equipped, upgraded with dust, fused 3-into-1 and salvaged. They survive rekindling.
+  - **Trials** open after the first rekindle: six timed handicap runs on your current camp. Each clear pays a relic and a permanent trophy, and makes that trial harder.
+  - **Achievements:** 91 of them (8 added for replanting in phase 5), from the first coin to a year of play. Each one gives +1% to everything, and every 15 add a relic slot.
+  - **Calendar:** a daily boon and a weekly season (with a trade-off) are picked from the date.
+  - **Deepwild tiers:** endless resource tiers past the hand-made ones, opened by skill level plus how deep you've fought.
+- **Phase 5:** done.
+  - **Replanting** (prestige layer 2) unlocks at 10K embers earned. It trades embers and research for heartseeds worth sqrt(embers earned this glade / 10K). Each heartseed ever earned gives ×1.25 to everything on top of the ember bonus, makes embers 10% stronger and gives 10% more of them.
+  - **The Grove:** heartseeds buy 12 permanent perks. These include auto-rekindle (Tireless Keeper), starting embers, keeping research roots, cheaper research, more relic slots and bag space, and longer offline time.
+  - **PWA:** installable, works offline, and shows an update prompt for new versions.
+  - **Polish:** settings moved behind the gear in the top bar, and the tab row scrolls instead of squashing labels. The Settings screen has an App section and more lifetime stats.
+  - **Art pass:** hand-painted look. Trees have lumpy leafy crowns and layered pine boughs, rocks are faceted, shadows are soft, and the ground has patchy grass, tufts, wildflowers and worn dirt paths. The campfire has a stone ring, charred logs, flickering flames, smoke and sparks.
+  - **Map zoom:** mouse wheel, pinch, the +/− buttons on the map, or the + / − / 0 keys. The zoom is kept per browser, not in the save.
+  - **Steadier auto picks:** "Best" mode holds its choice for 20 s of game time (`autoHoldSeconds` in config.json) instead of flipping every tick.
+  - **Balance:** research costs ×5 per depth, auto gathering keeps crafters supplied, and relics drop less often. A simulated 10 days (`BALANCE=1 DAYS=10`) replants for the first time within 5 days, then every 2–3 days (seeds 1 → 2 → 4). A freshly replanted camp catches back up within about a day.

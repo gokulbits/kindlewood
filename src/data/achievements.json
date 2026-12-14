@@ -1,0 +1,642 @@
+{
+  "bonusPer": 0.01,
+  "achievements": [
+    {
+      "id": "gold_1",
+      "name": "First Coin",
+      "desc": "Earn your first gold (all time)",
+      "stat": "lifetimeGold",
+      "value": 1
+    },
+    {
+      "id": "gold_2",
+      "name": "Pocket Money",
+      "desc": "100 gold earned (all time)",
+      "stat": "lifetimeGold",
+      "value": 100
+    },
+    {
+      "id": "gold_3",
+      "name": "Strongbox",
+      "desc": "10K gold earned (all time)",
+      "stat": "lifetimeGold",
+      "value": 10000.0
+    },
+    {
+      "id": "gold_4",
+      "name": "Counting House",
+      "desc": "1M gold earned (all time)",
+      "stat": "lifetimeGold",
+      "value": 1000000.0
+    },
+    {
+      "id": "gold_5",
+      "name": "Merchant Prince",
+      "desc": "100M gold earned (all time)",
+      "stat": "lifetimeGold",
+      "value": 100000000.0
+    },
+    {
+      "id": "gold_6",
+      "name": "Golden Canopy",
+      "desc": "10B gold earned (all time)",
+      "stat": "lifetimeGold",
+      "value": 10000000000.0
+    },
+    {
+      "id": "gold_7",
+      "name": "Trade Winds",
+      "desc": "1T gold earned (all time)",
+      "stat": "lifetimeGold",
+      "value": 1000000000000.0
+    },
+    {
+      "id": "gold_8",
+      "name": "River of Coin",
+      "desc": "1Qa gold earned (all time)",
+      "stat": "lifetimeGold",
+      "value": 1000000000000000.0
+    },
+    {
+      "id": "gold_9",
+      "name": "Gilded Valley",
+      "desc": "1Qi gold earned (all time)",
+      "stat": "lifetimeGold",
+      "value": 1e+18
+    },
+    {
+      "id": "gold_10",
+      "name": "Mint of the Wilds",
+      "desc": "1e21 gold earned (all time)",
+      "stat": "lifetimeGold",
+      "value": 1e+21
+    },
+    {
+      "id": "gold_11",
+      "name": "Hoard Beyond Counting",
+      "desc": "1e24 gold earned (all time)",
+      "stat": "lifetimeGold",
+      "value": 1e+24
+    },
+    {
+      "id": "gold_12",
+      "name": "Sun-Bright Vault",
+      "desc": "1e30 gold earned (all time)",
+      "stat": "lifetimeGold",
+      "value": 1e+30
+    },
+    {
+      "id": "gold_13",
+      "name": "The Last Ledger",
+      "desc": "1e36 gold earned (all time)",
+      "stat": "lifetimeGold",
+      "value": 1e+36
+    },
+    {
+      "id": "levels_1",
+      "name": "Finding Your Feet",
+      "desc": "Total level 15 in one camp",
+      "stat": "totalLevel",
+      "value": 15
+    },
+    {
+      "id": "levels_2",
+      "name": "Handy",
+      "desc": "Total level 30 in one camp",
+      "stat": "totalLevel",
+      "value": 30
+    },
+    {
+      "id": "levels_3",
+      "name": "Jack of Trades",
+      "desc": "Total level 60 in one camp",
+      "stat": "totalLevel",
+      "value": 60
+    },
+    {
+      "id": "levels_4",
+      "name": "Seasoned",
+      "desc": "Total level 120 in one camp",
+      "stat": "totalLevel",
+      "value": 120
+    },
+    {
+      "id": "levels_5",
+      "name": "Master Hands",
+      "desc": "Total level 200 in one camp",
+      "stat": "totalLevel",
+      "value": 200
+    },
+    {
+      "id": "levels_6",
+      "name": "Old Growth",
+      "desc": "Total level 300 in one camp",
+      "stat": "totalLevel",
+      "value": 300
+    },
+    {
+      "id": "levels_7",
+      "name": "Wildwise",
+      "desc": "Total level 400 in one camp",
+      "stat": "totalLevel",
+      "value": 400
+    },
+    {
+      "id": "levels_8",
+      "name": "Living Legend",
+      "desc": "Total level 500 in one camp",
+      "stat": "totalLevel",
+      "value": 500
+    },
+    {
+      "id": "levels_9",
+      "name": "Every Skill, Every Level",
+      "desc": "Total level 594 in one camp",
+      "stat": "totalLevel",
+      "value": 594
+    },
+    {
+      "id": "maxed_1",
+      "name": "Ninety-Nine",
+      "desc": "1 skill at level 99 at once",
+      "stat": "maxedSkills",
+      "value": 1
+    },
+    {
+      "id": "maxed_2",
+      "name": "Triple Crown",
+      "desc": "3 skills at level 99 at once",
+      "stat": "maxedSkills",
+      "value": 3
+    },
+    {
+      "id": "maxed_3",
+      "name": "The Full Six",
+      "desc": "6 skills at level 99 at once",
+      "stat": "maxedSkills",
+      "value": 6
+    },
+    {
+      "id": "clicks_1",
+      "name": "Tap Tap",
+      "desc": "Tap 100 times",
+      "stat": "clicks",
+      "value": 100
+    },
+    {
+      "id": "clicks_2",
+      "name": "Busy Fingers",
+      "desc": "Tap 1,000 times",
+      "stat": "clicks",
+      "value": 1000
+    },
+    {
+      "id": "clicks_3",
+      "name": "Calloused",
+      "desc": "Tap 10,000 times",
+      "stat": "clicks",
+      "value": 10000
+    },
+    {
+      "id": "clicks_4",
+      "name": "Woodpecker",
+      "desc": "Tap 100,000 times",
+      "stat": "clicks",
+      "value": 100000
+    },
+    {
+      "id": "crafts_1",
+      "name": "Apprentice",
+      "desc": "Craft 50 items (all time)",
+      "stat": "crafts",
+      "value": 50
+    },
+    {
+      "id": "crafts_2",
+      "name": "Journeyman",
+      "desc": "Craft 1,000 items (all time)",
+      "stat": "crafts",
+      "value": 1000
+    },
+    {
+      "id": "crafts_3",
+      "name": "Workshop Hum",
+      "desc": "Craft 50,000 items (all time)",
+      "stat": "crafts",
+      "value": 50000
+    },
+    {
+      "id": "crafts_4",
+      "name": "Assembly of Hands",
+      "desc": "Craft 1,000,000 items (all time)",
+      "stat": "crafts",
+      "value": 1000000
+    },
+    {
+      "id": "kills_1",
+      "name": "Blooded",
+      "desc": "Win 10 fights (all time)",
+      "stat": "kills",
+      "value": 10
+    },
+    {
+      "id": "kills_2",
+      "name": "Thicket Warden",
+      "desc": "Win 500 fights (all time)",
+      "stat": "kills",
+      "value": 500
+    },
+    {
+      "id": "kills_3",
+      "name": "Wildbreaker",
+      "desc": "Win 10,000 fights (all time)",
+      "stat": "kills",
+      "value": 10000
+    },
+    {
+      "id": "kills_4",
+      "name": "Legend of the Pass",
+      "desc": "Win 250,000 fights (all time)",
+      "stat": "kills",
+      "value": 250000
+    },
+    {
+      "id": "skills_1",
+      "name": "Breaking Ground",
+      "desc": "Build your first skill building",
+      "stat": "skillsUnlocked",
+      "value": 3
+    },
+    {
+      "id": "skills_2",
+      "name": "Whole Camp",
+      "desc": "Unlock all six skills",
+      "stat": "skillsUnlocked",
+      "value": 6
+    },
+    {
+      "id": "rekindles_1",
+      "name": "Second Spark",
+      "desc": "Rekindle 1 time",
+      "stat": "rekindles",
+      "value": 1
+    },
+    {
+      "id": "rekindles_2",
+      "name": "Keeper of Flames",
+      "desc": "Rekindle 5 times",
+      "stat": "rekindles",
+      "value": 5
+    },
+    {
+      "id": "rekindles_3",
+      "name": "Phoenix Habit",
+      "desc": "Rekindle 20 times",
+      "stat": "rekindles",
+      "value": 20
+    },
+    {
+      "id": "rekindles_4",
+      "name": "Ever-Burning",
+      "desc": "Rekindle 50 times",
+      "stat": "rekindles",
+      "value": 50
+    },
+    {
+      "id": "rekindles_5",
+      "name": "Hundred Fires",
+      "desc": "Rekindle 100 times",
+      "stat": "rekindles",
+      "value": 100
+    },
+    {
+      "id": "embers_1",
+      "name": "Glowing",
+      "desc": "Earn 10 embers in total",
+      "stat": "embersEarned",
+      "value": 10
+    },
+    {
+      "id": "embers_2",
+      "name": "Ember Heap",
+      "desc": "Earn 1,000 embers in total",
+      "stat": "embersEarned",
+      "value": 1000
+    },
+    {
+      "id": "embers_3",
+      "name": "Ember Drifts",
+      "desc": "Earn 1,000,000 embers in total",
+      "stat": "embersEarned",
+      "value": 1000000.0
+    },
+    {
+      "id": "embers_4",
+      "name": "Starfire",
+      "desc": "Earn 1,000,000,000 embers in total",
+      "stat": "embersEarned",
+      "value": 1000000000.0
+    },
+    {
+      "id": "embers_5",
+      "name": "Sun in a Jar",
+      "desc": "Earn 1,000,000,000,000 embers in total",
+      "stat": "embersEarned",
+      "value": 1000000000000.0
+    },
+    {
+      "id": "replants_1",
+      "name": "New Glade",
+      "desc": "Replant 1 time",
+      "stat": "replants",
+      "value": 1
+    },
+    {
+      "id": "replants_2",
+      "name": "Wanderer",
+      "desc": "Replant 3 times",
+      "stat": "replants",
+      "value": 3
+    },
+    {
+      "id": "replants_3",
+      "name": "Many Hearths",
+      "desc": "Replant 10 times",
+      "stat": "replants",
+      "value": 10
+    },
+    {
+      "id": "replants_4",
+      "name": "Forest Without End",
+      "desc": "Replant 30 times",
+      "stat": "replants",
+      "value": 30
+    },
+    {
+      "id": "seeds_1",
+      "name": "Seed Pouch",
+      "desc": "Earn 10 heartseeds in total",
+      "stat": "seedsEarned",
+      "value": 10
+    },
+    {
+      "id": "seeds_2",
+      "name": "Seed Sack",
+      "desc": "Earn 100 heartseeds in total",
+      "stat": "seedsEarned",
+      "value": 100
+    },
+    {
+      "id": "seeds_3",
+      "name": "Orchard in a Pocket",
+      "desc": "Earn 1,000 heartseeds in total",
+      "stat": "seedsEarned",
+      "value": 1000
+    },
+    {
+      "id": "seeds_4",
+      "name": "The Wild Remembers",
+      "desc": "Earn 100,000 heartseeds in total",
+      "stat": "seedsEarned",
+      "value": 100000.0
+    },
+    {
+      "id": "research_1",
+      "name": "Curious",
+      "desc": "Own 10 research levels",
+      "stat": "researchLevels",
+      "value": 10
+    },
+    {
+      "id": "research_2",
+      "name": "Scholar",
+      "desc": "Own 100 research levels",
+      "stat": "researchLevels",
+      "value": 100
+    },
+    {
+      "id": "research_3",
+      "name": "Loremaster",
+      "desc": "Own 500 research levels",
+      "stat": "researchLevels",
+      "value": 500
+    },
+    {
+      "id": "research_4",
+      "name": "Deep Roots",
+      "desc": "Own 1000 research levels",
+      "stat": "researchLevels",
+      "value": 1000
+    },
+    {
+      "id": "relics_1",
+      "name": "Strange Find",
+      "desc": "Find 1 relic",
+      "stat": "relicsFound",
+      "value": 1
+    },
+    {
+      "id": "relics_2",
+      "name": "Collector",
+      "desc": "Find 25 relics",
+      "stat": "relicsFound",
+      "value": 25
+    },
+    {
+      "id": "relics_3",
+      "name": "Curator",
+      "desc": "Find 200 relics",
+      "stat": "relicsFound",
+      "value": 200
+    },
+    {
+      "id": "relics_4",
+      "name": "Museum of the Wild",
+      "desc": "Find 1000 relics",
+      "stat": "relicsFound",
+      "value": 1000
+    },
+    {
+      "id": "rarity_2",
+      "name": "Blue Glint",
+      "desc": "Own a rare relic",
+      "stat": "bestRarity",
+      "value": 2
+    },
+    {
+      "id": "rarity_3",
+      "name": "Violet Hum",
+      "desc": "Own a epic relic",
+      "stat": "bestRarity",
+      "value": 3
+    },
+    {
+      "id": "rarity_4",
+      "name": "Golden Whisper",
+      "desc": "Own a legendary relic",
+      "stat": "bestRarity",
+      "value": 4
+    },
+    {
+      "id": "relic_max",
+      "name": "Polished to a Shine",
+      "desc": "Upgrade a relic to level 10",
+      "stat": "relicMaxLevel",
+      "value": 10
+    },
+    {
+      "id": "trials_1",
+      "name": "Up for It",
+      "desc": "Complete 1 trial",
+      "stat": "trialsWon",
+      "value": 1
+    },
+    {
+      "id": "trials_2",
+      "name": "Trial Hardened",
+      "desc": "Complete 10 trials",
+      "stat": "trialsWon",
+      "value": 10
+    },
+    {
+      "id": "trials_3",
+      "name": "Glutton for Trouble",
+      "desc": "Complete 50 trials",
+      "stat": "trialsWon",
+      "value": 50
+    },
+    {
+      "id": "trials_4",
+      "name": "Nothing Left to Prove",
+      "desc": "Complete 150 trials",
+      "stat": "trialsWon",
+      "value": 150
+    },
+    {
+      "id": "depth_1",
+      "name": "Into the Deepwild",
+      "desc": "Open Deepwild 1",
+      "stat": "bestZone",
+      "value": 7
+    },
+    {
+      "id": "depth_2",
+      "name": "Deep Footing",
+      "desc": "Open Deepwild 5",
+      "stat": "bestZone",
+      "value": 11
+    },
+    {
+      "id": "depth_3",
+      "name": "Lost to the Map",
+      "desc": "Open Deepwild 15",
+      "stat": "bestZone",
+      "value": 21
+    },
+    {
+      "id": "depth_4",
+      "name": "Where Maps End",
+      "desc": "Open Deepwild 35",
+      "stat": "bestZone",
+      "value": 41
+    },
+    {
+      "id": "age_1",
+      "name": "First Hour",
+      "desc": "Keep your camp for an hour",
+      "stat": "campDays",
+      "value": 0.041666666666666664
+    },
+    {
+      "id": "age_2",
+      "name": "Overnight",
+      "desc": "Keep your camp for 1 day",
+      "stat": "campDays",
+      "value": 1
+    },
+    {
+      "id": "age_3",
+      "name": "A Week by the Fire",
+      "desc": "Keep your camp for 7 days",
+      "stat": "campDays",
+      "value": 7
+    },
+    {
+      "id": "age_4",
+      "name": "Moon Turn",
+      "desc": "Keep your camp for 30 days",
+      "stat": "campDays",
+      "value": 30
+    },
+    {
+      "id": "age_5",
+      "name": "Season Keeper",
+      "desc": "Keep your camp for 90 days",
+      "stat": "campDays",
+      "value": 90
+    },
+    {
+      "id": "age_6",
+      "name": "Half a Year",
+      "desc": "Keep your camp for 180 days",
+      "stat": "campDays",
+      "value": 180
+    },
+    {
+      "id": "age_7",
+      "name": "A Year of Embers",
+      "desc": "Keep your camp for 365 days",
+      "stat": "campDays",
+      "value": 365
+    },
+    {
+      "id": "offline_1",
+      "name": "Night Shift",
+      "desc": "8 hours of offline progress in total",
+      "stat": "offlineHours",
+      "value": 8
+    },
+    {
+      "id": "offline_2",
+      "name": "Absent Landlord",
+      "desc": "100 hours of offline progress in total",
+      "stat": "offlineHours",
+      "value": 100
+    },
+    {
+      "id": "offline_3",
+      "name": "The Camp Runs Itself",
+      "desc": "1000 hours of offline progress in total",
+      "stat": "offlineHours",
+      "value": 1000
+    },
+    {
+      "id": "play_1",
+      "name": "Settling In",
+      "desc": "Play for 1 hour with the game open",
+      "stat": "playHours",
+      "value": 1
+    },
+    {
+      "id": "play_2",
+      "name": "Regular",
+      "desc": "Play for 24 hours with the game open",
+      "stat": "playHours",
+      "value": 24
+    },
+    {
+      "id": "play_3",
+      "name": "Fixture of the Forest",
+      "desc": "Play for 250 hours with the game open",
+      "stat": "playHours",
+      "value": 250
+    },
+    {
+      "id": "creative_accounting",
+      "name": "Creative Accounting",
+      "desc": "The ledger looks... generous.",
+      "stat": "hidden",
+      "value": 0
+    }
+  ]
+}

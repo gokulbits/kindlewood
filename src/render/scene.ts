@@ -1,0 +1,2267 @@
+import { Atlas, rnd, shade } from "./atlas";
+import { WEAR_GLOW, WEAR_UNDER } from "./wear";
+import { blobPath, grain, mix } from "./paint";
+import { enemyFrame, enemyLook } from "./beasts";
+import { FLOOR_PAD, bakeArenaFloor, drawFloorGlow, drawWeather, themeFor } from "./arenaFloor";
+import type { ArenaFloor, ArenaTheme } from "./arenaFloor";
+import type { EnemyLook } from "./beasts";
+import { fmt } from "../engine/num";
+import type { Decimal } from "../engine/num";
+import { buildingById, skillById, skills, upgrades, zoneById } from "../engine/content";
+import type { SkillDef, StationKind } from "../engine/content";
+import type { GameState } from "../engine/state";
+import { currentNode, currentRecipe, skillUnlocked } from "../engine/sim";
+import { combatStats, combatStatus, currentEnemyName, fightOdds } from "../engine/combat";
+import { computeMods } from "../engine/modifiers";
+import type { Mods } from "../engine/modifiers";
+
+/** Particles live on the ground plane plus a height (z) so chips arc and bounce. */
+interface Particle {
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  g: number;
+  life: number;
+  max: number;
+  frame: string;
+  rot: number;
+  vr: number;
+  scale: number;
+}
+
+/** A pond fish, in world units relative to the pond's centre. */
+interface Fish {
+  x: number;
+  y: number;
+  heading: number;
+  speed: number;
+  goal: number; // speed it's easing toward
+  turn: number; // rad/s it's currently curving at
+  timer: number; // seconds left in the current mood
+  phase: number; // tail beat
+  depth: number; // 0 near the surface, 1 near the bottom
+  depthGoal: number;
+  size: number;
+}
+
+type FighterMove = "slash" | "thrust" | "overhead" | "spin";
+const FIGHTER_MOVES: FighterMove[] = ["slash", "thrust", "overhead", "slash", "spin", "thrust"];
+type Trail = { kind: "arc"; from: number; to: number; alpha: number } | { kind: "line"; to: number; alpha: number };
+interface Pose {
+  dx: number;
+  dz: number;
+  rot: number;
+  sword: number;
+  trail: Trail | null;
+  move?: FighterMove;
+}
+interface EnemyPose {
+  dx: number;
+  dz: number;
+  sx: number;
+  sy: number;
+  rot: number;
+}
+
+const seg = (u: number, a: number, b: number) => clamp((u - a) / (b - a), 0, 1);
+
+/** Where the fighter is through one attack; u runs 0..1 and the blow lands at 0.5. */
+function fighterPose(move: FighterMove, u: number): Pose {
+  const p: Pose = { dx: 0, dz: 0, rot: 0, sword: 0.2, trail: null, move };
+  if (move === "slash") {
+    p.dx = u < 0.3 ? -4 * easeOut(u / 0.3) : u < 0.5 ? lerp(-4, 14, seg(u, 0.3, 0.5)) : lerp(14, 0, seg(u, 0.5, 1));
+    p.sword = u < 0.3 ? lerp(0.2, -1.9, easeOut(u / 0.3)) : u < 0.55 ? lerp(-1.9, 1.7, seg(u, 0.3, 0.55)) : lerp(1.7, 0.2, seg(u, 0.55, 1));
+    if (u > 0.3 && u < 0.7) p.trail = { kind: "arc", from: -1.9, to: Math.min(1.7, p.sword), alpha: 1 - seg(u, 0.55, 0.7) };
+  } else if (move === "thrust") {
+    p.dx = u < 0.35 ? -8 * easeOut(u / 0.35) : u < 0.5 ? lerp(-8, 28, seg(u, 0.35, 0.5)) : lerp(28, 0, easeOut(seg(u, 0.5, 1)));
+    p.sword = u < 0.35 ? lerp(0.2, 0.05, u / 0.35) : 0.05;
+    if (u > 0.38 && u < 0.62) p.trail = { kind: "line", to: -26, alpha: 1 - seg(u, 0.5, 0.62) };
+  } else if (move === "overhead") {
+    const air = seg(u, 0.12, 0.52);
+    p.dz = Math.sin(air * Math.PI) * 18;
+    p.dx = lerp(0, 20, easeOut(air)) * (u < 0.52 ? 1 : 1 - seg(u, 0.6, 1));
+    p.sword = u < 0.35 ? lerp(0.2, -2.7, easeOut(u / 0.35)) : u < 0.52 ? lerp(-2.7, 0.4, seg(u, 0.35, 0.52)) : lerp(0.4, 0.2, seg(u, 0.52, 1));
+    if (u > 0.35 && u < 0.62) p.trail = { kind: "arc", from: -2.7, to: Math.min(0.4, p.sword), alpha: 1 - seg(u, 0.52, 0.62) };
+  } else {
+    const spin = easeOut(seg(u, 0.2, 0.62));
+    p.rot = spin * Math.PI * 2;
+    p.dx = Math.sin(seg(u, 0.2, 0.8) * Math.PI) * 12;
+    p.sword = u > 0.15 && u < 0.7 ? 1.3 : 0.2;
+    if (u > 0.25 && u < 0.7) p.trail = { kind: "arc", from: -Math.PI, to: Math.PI, alpha: 0.6 * (1 - seg(u, 0.55, 0.7)) };
+  }
+  return p;
+}
+
+/** Where the enemy is through its attack; v runs 0..1. It faces -x, so toward the fighter is -dx. */
+function enemyPose(attack: string, v: number, gap: number): EnemyPose {
+  const e: EnemyPose = { dx: 0, dz: 0, sx: 1, sy: 1, rot: 0 };
+  const reach = gap - 34;
+  if (attack === "pounce") {
+    if (v < 0.35) {
+      e.dx = 7 * easeOut(v / 0.35);
+      e.sx = 1 - 0.12 * (v / 0.35);
+      e.sy = 1 + 0.06 * (v / 0.35);
+    } else if (v < 0.55) {
+      const k = seg(v, 0.35, 0.55);
+      e.dx = lerp(7, -reach, k);
+      e.dz = Math.sin(k * Math.PI) * 22;
+      e.sx = 1.12;
+    } else {
+      const k = seg(v, 0.55, 1);
+      e.dx = lerp(-reach, 0, easeOut(k));
+      e.dz = Math.sin(k * Math.PI) * 8;
+    }
+  } else if (attack === "charge") {
+    if (v < 0.38) {
+      e.dx = 14 * easeOut(v / 0.38);
+      e.rot = Math.sin(v * 60) * 0.05; // pawing the ground
+    } else if (v < 0.55) {
+      e.dx = lerp(14, -reach + 4, seg(v, 0.38, 0.55) ** 2);
+      e.sx = 1.08;
+    } else {
+      e.dx = lerp(-reach + 4, 0, easeOut(seg(v, 0.55, 1)));
+      e.rot = Math.sin(seg(v, 0.55, 0.7) * Math.PI) * 0.15;
+    }
+  } else if (attack === "bite") {
+    const snap = (at: number) => Math.max(0, 1 - Math.abs(v - at) / 0.1);
+    e.dx = -reach * 0.75 * Math.max(snap(0.3), snap(0.55));
+    e.rot = Math.sin(v * 40) * 0.08 * (v < 0.7 ? 1 : 0);
+  } else if (attack === "slam") {
+    if (v < 0.45) {
+      const k = easeOut(v / 0.45);
+      e.dx = -6 * k;
+      e.sx = e.sy = 1 + 0.16 * k;
+      e.dz = 6 * k;
+    } else if (v < 0.55) {
+      const k = seg(v, 0.45, 0.55);
+      e.dx = lerp(-6, -16, k);
+      e.sx = e.sy = lerp(1.16, 0.92, k);
+      e.dz = lerp(6, 0, k);
+    } else {
+      const k = easeOut(seg(v, 0.55, 1));
+      e.dx = lerp(-16, 0, k);
+      e.sx = e.sy = lerp(0.92, 1, k);
+    }
+  } else if (attack === "cast") {
+    e.dx = v < 0.4 ? 5 * easeOut(v / 0.4) : lerp(5, 0, seg(v, 0.4, 1));
+    e.sx = e.sy = v < 0.4 ? 1 + 0.06 * (v / 0.4) : 1;
+  } else if (attack === "breath") {
+    e.dx = v < 0.3 ? 8 * easeOut(v / 0.3) : v < 0.78 ? lerp(8, -6, seg(v, 0.3, 0.45)) : lerp(-6, 0, seg(v, 0.78, 1));
+    e.sx = e.sy = v < 0.3 ? 1 + 0.08 * (v / 0.3) : 1;
+  }
+  return e;
+}
+
+interface Floater {
+  text: string;
+  x: number;
+  y: number;
+  vy: number;
+  life: number;
+  max: number;
+  color: string;
+  size: number;
+}
+
+interface Ring {
+  x: number;
+  y: number;
+  life: number;
+  max: number;
+  color: string;
+  radius: number;
+}
+
+export interface Hit {
+  skill: string;
+  locked: boolean;
+}
+
+const MAX_PARTICLES = 900;
+const MAX_FLOATERS = 90;
+const MAX_VISIBLE_HELPERS = 6;
+/** When an overhead blow lands, as a fraction of its cycle. */
+const STRIKE_AT = 0.62;
+
+/**
+ * An overhead blow (pick, hammer) seen from above. The tool swings through a vertical arc,
+ * so its visible length is cos(angle): it shortens as it goes up, points back over the head
+ * at the top, and snaps out to full length as it comes down. Lands at STRIKE_AT.
+ */
+function overhead(u: number): { reach: number; lean: number } {
+  let theta: number;
+  let lean: number;
+  if (u < 0.45) {
+    const k = u / 0.45;
+    theta = lerp(0.2, 2.4, k * k * (3 - 2 * k));
+    lean = lerp(2, -3, k);
+  } else if (u < 0.52) {
+    theta = 2.4;
+    lean = -3;
+  } else if (u < STRIKE_AT) {
+    const k = (u - 0.52) / (STRIKE_AT - 0.52);
+    theta = lerp(2.4, 0.2, k * k);
+    lean = lerp(-3, 3, k * k);
+  } else {
+    theta = 0.2;
+    lean = lerp(3, 2, (u - STRIKE_AT) / (1 - STRIKE_AT));
+  }
+  return { reach: Math.cos(theta), lean };
+}
+const RING_SPOTS = [0, -0.7, 0.7, -1.4, 1.4, Math.PI];
+// world units that should fit on screen
+const VIEW_W = 640;
+const VIEW_H = 460;
+const CAMPFIRE = { x: 600, y: 440 };
+const BOUNDS = { x0: -200, y0: -320, x1: 1400, y1: 1160 };
+const ZOOM_KEY = "kindlewood.zoom";
+const MIN_ZOOM = 0.55;
+const MAX_ZOOM = 2.2;
+/** Area the baked ground covers: the map plus enough margin for the camera's edge views. */
+const GROUND = { x0: BOUNDS.x0 - 320, y0: BOUNDS.y0 - 280, x1: BOUNDS.x1 + 320, y1: BOUNDS.y1 + 280 };
+/** Ground pixels per world unit; more is sharper up close but costs memory, so phones get less. */
+const GROUND_RES = typeof innerWidth === "number" && innerWidth > 820 ? 1.25 : 1;
+
+// station footprints (world units)
+const TREE_R = 90;
+const ROCK_R = 80;
+const POND_RX = 140;
+const POND_RY = 100;
+const BENCH_W = 150;
+const BENCH_H = 68;
+const ARENA_R = 120;
+
+function helperCount(s: GameState, skill: string): number {
+  let n = 0;
+  for (const u of upgrades) if (u.effects.some((e) => e.type === "autoRate" && e.skill === skill)) n += s.upgrades[u.id] ?? 0;
+  return n;
+}
+
+const easeOut = (t: number) => 1 - (1 - t) * (1 - t);
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
+
+/** How dark the camp is (0 day .. ~0.55 deep night), from local time. */
+function darkness(hour: number): number {
+  if (hour >= 7 && hour <= 18) return 0;
+  if (hour > 18 && hour < 21) return ((hour - 18) / 3) * 0.55;
+  if (hour >= 5 && hour < 7) return ((7 - hour) / 2) * 0.55;
+  return 0.55;
+}
+
+function stationHalfSize(kind: StationKind): { w: number; h: number } {
+  switch (kind) {
+    case "tree":
+      return { w: TREE_R, h: TREE_R };
+    case "rock":
+      return { w: ROCK_R, h: ROCK_R * 0.85 };
+    case "pond":
+      return { w: POND_RX, h: POND_RY };
+    case "bench":
+      return { w: BENCH_W / 2 + 10, h: BENCH_H / 2 + 26 };
+    case "forge":
+      return { w: 85, h: 60 };
+    case "arena":
+      return { w: ARENA_R, h: ARENA_R };
+  }
+}
+
+export class Scene {
+  readonly atlas = new Atlas();
+  private ctx: CanvasRenderingContext2D;
+  private dpr = 1;
+  W = 0;
+  H = 0;
+  zoom = 1;
+  cam = { x: 300, y: 260 };
+  private camTarget = { x: 300, y: 260 };
+  private focus = "";
+  private ground: HTMLCanvasElement | null = null;
+  private decor: { x: number; y: number; frame: string; sc: number; rot: number }[] = [];
+  private particles: Particle[] = [];
+  private floaters: Floater[] = [];
+  private rings: Ring[] = [];
+  private shadows: { x: number; y: number; s: number; v: number }[] = [];
+  private shake: Record<string, number> = {};
+  private time = 0;
+  private lastSwing: Record<string, number[]> = {};
+  private fpsFrames = 0;
+  private fpsTime = 0;
+  private dark = 0;
+  private darkCheckedAt = -1;
+  private lunge = { player: 0, enemy: 0 };
+  private enemyPop = 1;
+  /** campfire grows a little with every doubling of embers earned */
+  private fireBoost = 1;
+  fps = 0;
+  debug = false;
+
+  constructor(private canvas: HTMLCanvasElement) {
+    this.ctx = canvas.getContext("2d")!;
+    for (let i = 0; i < 4; i++)
+      this.shadows.push({ x: BOUNDS.x0 + Math.random() * 1600, y: BOUNDS.y0 + i * 380, s: 1.2 + Math.random() * 0.8, v: 6 + Math.random() * 6 });
+    this.bakeGround();
+    this.placeDecor();
+  }
+
+  // screen px covered by the floating panel, so stations center in what's visible
+  private inset = { right: 0, bottom: 0 };
+
+  setInset(right: number, bottom: number): void {
+    this.inset = { right: Math.max(0, right), bottom: Math.max(0, bottom) };
+    this.focus = "";
+  }
+
+  private aim(x: number, y: number): { x: number; y: number } {
+    const c = { x: x + this.inset.right / 2 / this.zoom, y: y + this.inset.bottom / 2 / this.zoom };
+    this.clampCam(c);
+    return c;
+  }
+
+  resize(): void {
+    const r = this.canvas.getBoundingClientRect();
+    this.dpr = Math.min(2, window.devicePixelRatio || 1);
+    this.W = Math.max(1, r.width);
+    this.H = Math.max(1, r.height);
+    this.canvas.width = Math.round(this.W * this.dpr);
+    this.canvas.height = Math.round(this.H * this.dpr);
+    this.baseZoom = clamp(Math.min((this.W - this.inset.right) / VIEW_W, (this.H - this.inset.bottom) / VIEW_H), 0.4, 2.2);
+    this.zoom = this.baseZoom * this.userZoom;
+    this.clampCam(this.cam);
+    this.clampCam(this.camTarget);
+  }
+
+  /** Zoom that fits the camp; the player's zoom multiplies this. */
+  private baseZoom = 1;
+  /** Player zoom, kept between visits (it's a view preference, not part of the save). */
+  userZoom = clamp(Number(localStorage.getItem(ZOOM_KEY)) || 1, MIN_ZOOM, MAX_ZOOM);
+
+  /** Zoom by `factor`, keeping the world point under screen (sx, sy) where it is. */
+  zoomAt(factor: number, sx = this.W / 2, sy = this.H / 2): void {
+    const next = clamp(this.userZoom * factor, MIN_ZOOM, MAX_ZOOM);
+    if (next === this.userZoom) return;
+    const before = this.toWorld(sx, sy);
+    this.userZoom = next;
+    this.zoom = this.baseZoom * next;
+    const after = this.toWorld(sx, sy);
+    this.cam.x += before.x - after.x;
+    this.cam.y += before.y - after.y;
+    this.clampCam(this.cam);
+    this.camTarget = { ...this.cam };
+    localStorage.setItem(ZOOM_KEY, String(Math.round(next * 100) / 100));
+  }
+
+  resetZoom(): void {
+    this.zoomAt(1 / this.userZoom);
+    this.recenter();
+  }
+
+  // ---------- camera ----------
+
+  toWorld(sx: number, sy: number): { x: number; y: number } {
+    return { x: (sx - this.W / 2) / this.zoom + this.cam.x, y: (sy - this.H / 2) / this.zoom + this.cam.y };
+  }
+
+  private clampCam(c: { x: number; y: number }): void {
+    const hw = this.W / 2 / this.zoom;
+    const hh = this.H / 2 / this.zoom;
+    // zoomed out past the map's size: keep it centred rather than pinned to a corner
+    c.x = hw * 2 >= BOUNDS.x1 - BOUNDS.x0 ? (BOUNDS.x0 + BOUNDS.x1) / 2 : clamp(c.x, BOUNDS.x0 + hw, BOUNDS.x1 - hw);
+    c.y = hh * 2 >= BOUNDS.y1 - BOUNDS.y0 ? (BOUNDS.y0 + BOUNDS.y1) / 2 : clamp(c.y, BOUNDS.y0 + hh, BOUNDS.y1 - hh);
+  }
+
+  /** Drag the map by a screen-space delta. */
+  pan(dx: number, dy: number): void {
+    this.camTarget.x -= dx / this.zoom;
+    this.camTarget.y -= dy / this.zoom;
+    this.clampCam(this.camTarget);
+    this.cam.x = this.camTarget.x;
+    this.cam.y = this.camTarget.y;
+  }
+
+  /** Fly back to the focused station even if it's already focused (after a drag). */
+  recenter(): void {
+    this.focus = "";
+  }
+
+  private follow(s: GameState, dt: number): void {
+    if (s.focus !== this.focus) {
+      const first = this.focus === "" && this.time < 0.1;
+      this.focus = s.focus;
+      const st = skillById.get(s.focus)?.station;
+      if (st) {
+        this.camTarget = this.aim(st.x, st.y);
+        if (first) this.cam = { ...this.camTarget };
+      }
+    }
+    const k = 1 - Math.exp(-dt * 6);
+    this.cam.x += (this.camTarget.x - this.cam.x) * k;
+    this.cam.y += (this.camTarget.y - this.cam.y) * k;
+  }
+
+  hit(sx: number, sy: number, s: GameState): Hit | null {
+    const p = this.toWorld(sx, sy);
+    for (const sk of skills) {
+      const st = sk.station;
+      const hs = stationHalfSize(st.kind);
+      const nx = (p.x - st.x) / hs.w;
+      const ny = (p.y - st.y) / hs.h;
+      const boxy = st.kind === "bench" || st.kind === "forge";
+      const inside = boxy ? Math.abs(nx) < 1 && Math.abs(ny) < 1 : nx * nx + ny * ny < 1.05;
+      if (inside) return { skill: sk.id, locked: !skillUnlocked(s, sk.id) };
+    }
+    return null;
+  }
+
+  // ---------- world setup ----------
+
+  /**
+   * Paint the whole map's ground once: patchy grass, tufts, wildflowers, worn paths and clearings.
+   * Drawing it as one image each frame is far cheaper than painting it live.
+   */
+  private bakeGround(): void {
+    const x0 = GROUND.x0;
+    const y0 = GROUND.y0;
+    const w = GROUND.x1 - x0;
+    const h = GROUND.y1 - y0;
+    const c = document.createElement("canvas");
+    c.width = Math.round(w * GROUND_RES);
+    c.height = Math.round(h * GROUND_RES);
+    const g = c.getContext("2d")!;
+    g.scale(GROUND_RES, GROUND_RES);
+    g.translate(-x0, -y0);
+    const r = rnd(42);
+
+    // grass: a base coat, then big soft patches of lighter and darker green
+    g.fillStyle = "#5f9e3c";
+    g.fillRect(x0, y0, w, h);
+    const patch = ["#4e8a32", "#6fae44", "#7db94c", "#568f36", "#8bbf55", "#4a7f30"];
+    for (let i = 0; i < 520; i++) {
+      const x = x0 + r() * w;
+      const y = y0 + r() * h;
+      const rad = 40 + r() * 140;
+      const grd = g.createRadialGradient(x, y, 0, x, y, rad);
+      const col = patch[Math.floor(r() * patch.length)];
+      grd.addColorStop(0, col);
+      grd.addColorStop(1, "rgba(0,0,0,0)");
+      g.globalAlpha = 0.22 + r() * 0.2;
+      g.fillStyle = grd;
+      g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+    }
+    g.globalAlpha = 1;
+
+    // worn ground: paths from the fire to each station, then clearings around them
+    const dirtBlob = (x: number, y: number, rad: number, col: string, alpha: number) => {
+      g.globalAlpha = alpha;
+      g.fillStyle = col;
+      g.beginPath();
+      blobPath(g, x, y, rad, r, 9, 0.35);
+      g.fill();
+    };
+    const clearings: [number, number, number, number][] = [[CAMPFIRE.x, CAMPFIRE.y, 78, 62]];
+    for (const sk of skills) {
+      const st = sk.station;
+      if (st.kind === "pond") clearings.push([st.x, st.y, POND_RX + 34, POND_RY + 30]);
+      else if (st.kind === "arena") clearings.push([st.x, st.y, ARENA_R + 24, ARENA_R + 16]);
+      else {
+        const hs = stationHalfSize(st.kind);
+        clearings.push([st.x, st.y, hs.w * 1.45 + 22, hs.h * 1.35 + 22]);
+      }
+    }
+    const paths: [number, number, number, number][] = skills.map((sk) => [CAMPFIRE.x, CAMPFIRE.y, sk.station.x, sk.station.y]);
+    // three passes: a dark worn edge, the dirt, then a dusty middle
+    for (const [col, grow, alpha] of [["#6b5331", 1.12, 0.45], ["#a07a4c", 1, 1]] as const) {
+      for (const [ax, ay, bx, by] of paths) {
+        const len = Math.hypot(bx - ax, by - ay);
+        for (let d = 0; d < len; d += 9) {
+          const t = d / len;
+          const wob = Math.sin(t * 9 + ax * 0.01) * 6;
+          dirtBlob(ax + (bx - ax) * t + wob * 0.5, ay + (by - ay) * t + wob * 0.4, (15 + r() * 4) * grow, col, alpha);
+        }
+      }
+      // each clearing is one smooth, slightly lumpy shape per pass, not a pile of circles
+      for (const [x, y, rx, ry] of clearings) {
+        g.globalAlpha = alpha;
+        g.fillStyle = col;
+        g.beginPath();
+        blobPath(g, x, y, rx * grow, rnd(Math.floor(x + y)), 13, 0.16, ry / rx);
+        g.fill();
+      }
+    }
+    // sun-baked middles fade out softly instead of ending in a ring
+    for (const [x, y, rx, ry] of clearings) {
+      const grd = g.createRadialGradient(x - rx * 0.1, y - ry * 0.1, 0, x, y, rx * 0.8);
+      grd.addColorStop(0, "rgba(206,170,118,0.55)");
+      grd.addColorStop(1, "rgba(206,170,118,0)");
+      g.globalAlpha = 1;
+      g.fillStyle = grd;
+      g.beginPath();
+      g.ellipse(x, y, rx * 0.8, ry * 0.8, 0, 0, Math.PI * 2);
+      g.fill();
+      // grass creeping over the rim
+      g.globalAlpha = 0.85;
+      g.strokeStyle = "#5a9638";
+      g.lineWidth = 1.2;
+      g.lineCap = "round";
+      g.beginPath();
+      for (let i = 0; i < 260; i++) {
+        const a = r() * Math.PI * 2;
+        const k = 1.0 + r() * 0.12;
+        const ex = x + Math.cos(a) * rx * k;
+        const ey = y + Math.sin(a) * ry * k;
+        g.moveTo(ex, ey);
+        g.lineTo(ex - Math.cos(a) * (3 + r() * 6), ey - Math.sin(a) * (3 + r() * 6) - 1.5);
+      }
+      g.stroke();
+      g.globalAlpha = 1;
+    }
+    for (const [ax, ay, bx, by] of paths) {
+      const len = Math.hypot(bx - ax, by - ay);
+      for (let d = 0; d < len; d += 14) {
+        const t = d / len;
+        dirtBlob(ax + (bx - ax) * t, ay + (by - ay) * t, 6 + r() * 4, "#c39d68", 0.35);
+      }
+    }
+    g.globalAlpha = 1;
+    // a dirt mask at quarter size, so placing tufts and pebbles is a lookup, not geometry
+    const MS = 0.25;
+    const mask = document.createElement("canvas");
+    mask.width = Math.ceil(w * MS);
+    mask.height = Math.ceil(h * MS);
+    const mg = mask.getContext("2d", { willReadFrequently: true })!;
+    mg.scale(MS, MS);
+    mg.translate(-x0, -y0);
+    mg.fillStyle = "#000";
+    for (const [x, y, rx, ry] of clearings) {
+      mg.beginPath();
+      mg.ellipse(x, y, rx * 0.95, ry * 0.95, 0, 0, Math.PI * 2);
+      mg.fill();
+    }
+    mg.lineWidth = 34;
+    mg.strokeStyle = "#000";
+    mg.beginPath();
+    for (const [ax, ay, bx, by] of paths) {
+      mg.moveTo(ax, ay);
+      mg.lineTo(bx, by);
+    }
+    mg.stroke();
+    const md = mg.getImageData(0, 0, mask.width, mask.height).data;
+    const onDirt = (x: number, y: number) => md[(Math.floor((y - y0) * MS) * mask.width + Math.floor((x - x0) * MS)) * 4 + 3] > 0;
+    // pebbles and scuffs on the dirt
+    for (let i = 0; i < 2600; i++) {
+      const x = x0 + r() * w;
+      const y = y0 + r() * h;
+      if (!onDirt(x, y)) continue;
+      g.fillStyle = r() < 0.5 ? "rgba(90,66,40,0.55)" : "rgba(214,190,150,0.6)";
+      g.beginPath();
+      g.ellipse(x, y, 1.2 + r() * 2.2, 1 + r() * 1.4, r() * 3, 0, Math.PI * 2);
+      g.fill();
+    }
+
+    // grass tufts: batched by tone so it's a handful of strokes, not thousands
+    const tones = ["#3f7228", "#4d8a30", "#7ab548", "#97c95e"];
+    const blades: Path2D[] = tones.map(() => new Path2D());
+    for (let i = 0; i < 16000; i++) {
+      const x = x0 + r() * w;
+      const y = y0 + r() * h;
+      if (onDirt(x, y)) continue;
+      const p = blades[Math.floor(r() * tones.length)];
+      const n = 3 + Math.floor(r() * 3);
+      for (let k = 0; k < n; k++) {
+        const a = -Math.PI / 2 + (r() - 0.5) * 1.3;
+        const len = 3 + r() * 4;
+        p.moveTo(x + (k - n / 2) * 1.2, y);
+        p.lineTo(x + (k - n / 2) * 1.2 + Math.cos(a) * len, y + Math.sin(a) * len);
+      }
+    }
+    g.lineCap = "round";
+    g.lineWidth = 1.1;
+    tones.forEach((t, i) => {
+      g.strokeStyle = t;
+      g.globalAlpha = 0.7;
+      g.stroke(blades[i]);
+    });
+    g.globalAlpha = 1;
+    // grass creeping over the path edges
+    for (const [ax, ay, bx, by] of paths) {
+      const len = Math.hypot(bx - ax, by - ay);
+      const nx = -(by - ay) / len;
+      const ny = (bx - ax) / len;
+      g.strokeStyle = "#5a9638";
+      g.beginPath();
+      for (let d = 0; d < len; d += 3) {
+        for (const side of [-1, 1]) {
+          if (r() < 0.5) continue;
+          const t = d / len;
+          const ex = ax + (bx - ax) * t + nx * side * (17 + r() * 4);
+          const ey = ay + (by - ay) * t + ny * side * (17 + r() * 4);
+          if (clearings.some(([cx, cy, rx, ry]) => ((ex - cx) / rx) ** 2 + ((ey - cy) / ry) ** 2 < 1.05)) continue;
+          g.moveTo(ex, ey);
+          g.lineTo(ex - nx * side * (3 + r() * 5), ey - ny * side * (3 + r() * 5) - 2);
+        }
+      }
+      g.stroke();
+    }
+    // wildflowers in little clumps
+    const petals = ["#f4e27a", "#fbfbf2", "#e98fb4", "#a9c8f0", "#f2a65a"];
+    for (let i = 0; i < 170; i++) {
+      const x = x0 + r() * w;
+      const y = y0 + r() * h;
+      if (onDirt(x, y)) continue;
+      const col = petals[Math.floor(r() * petals.length)];
+      for (let k = 0; k < 5 + r() * 6; k++) {
+        const fx = x + (r() - 0.5) * 22;
+        const fy = y + (r() - 0.5) * 16;
+        g.fillStyle = "rgba(30,60,20,0.35)";
+        g.beginPath();
+        g.arc(fx + 0.6, fy + 0.8, 1.9, 0, Math.PI * 2);
+        g.fill();
+        g.fillStyle = col;
+        g.beginPath();
+        g.arc(fx, fy, 1.7, 0, Math.PI * 2);
+        g.fill();
+      }
+    }
+    // fine grain from a small tile, far cheaper than touching every pixel of the big canvas
+    const tile = document.createElement("canvas");
+    tile.width = tile.height = 128;
+    const tg = tile.getContext("2d", { willReadFrequently: true })!;
+    tg.fillStyle = "#808080";
+    tg.fillRect(0, 0, 128, 128);
+    grain(tg, 128, 128, rnd(5), 60);
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.globalCompositeOperation = "overlay";
+    g.globalAlpha = 0.35;
+    g.fillStyle = g.createPattern(tile, "repeat")!;
+    g.fillRect(0, 0, c.width, c.height);
+    g.globalCompositeOperation = "source-over";
+    g.globalAlpha = 1;
+    this.ground = c;
+  }
+
+  /** Forest filling the map, kept clear of stations and the paths to them. */
+  private placeDecor(): void {
+    const r = rnd(7);
+    const kinds = ["pine", "pine", "birch", "oak", "pine", "maple"];
+    const clear = [CAMPFIRE, ...skills.map((s) => s.station)];
+    const nearPath = (x: number, y: number) =>
+      skills.some((s) => {
+        const ax = CAMPFIRE.x;
+        const ay = CAMPFIRE.y;
+        const bx = s.station.x;
+        const by = s.station.y;
+        const t = clamp(((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2), 0, 1);
+        return Math.hypot(x - (ax + t * (bx - ax)), y - (ay + t * (by - ay))) < 60;
+      });
+    for (let y = BOUNDS.y0; y < BOUNDS.y1 + 60; y += 70) {
+      for (let x = BOUNDS.x0; x < BOUNDS.x1 + 60; x += 70) {
+        const px = x + (r() - 0.5) * 50;
+        const py = y + (r() - 0.5) * 50;
+        const keep = r() >= 0.25;
+        const kind = kinds[Math.floor(r() * kinds.length)];
+        const sc = 0.3 + r() * 0.22;
+        const rot = r() * Math.PI * 2;
+        if (!keep || clear.some((c) => Math.hypot(px - c.x, py - c.y) < 210) || nearPath(px, py)) continue;
+        this.decor.push({ x: px, y: py, frame: `canopy_${kind}`, sc, rot });
+      }
+    }
+  }
+
+  // ---------- effects ----------
+
+  private spawn(p: Partial<Particle> & { x: number; y: number; frame: string }): void {
+    if (this.particles.length >= MAX_PARTICLES) this.particles.shift();
+    this.particles.push({ z: 0, vx: 0, vy: 0, vz: 0, g: 600, life: 0, max: 1, rot: 0, vr: 0, scale: 1, ...p });
+  }
+
+  private burst(x: number, y: number, frame: string, n: number, speed: number, up: number, max: number, scale = 1, g = 600): void {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const v = speed * (0.4 + Math.random() * 0.6);
+      this.spawn({ x, y, z: 4, vx: Math.cos(a) * v, vy: Math.sin(a) * v, vz: up * (0.5 + Math.random() * 0.5), g, max: max * (0.8 + Math.random() * 0.4), frame, vr: (Math.random() - 0.5) * 20, scale });
+    }
+  }
+
+  private float(text: string, x: number, y: number, color = "#fff", size = 16, max = 1.3): void {
+    if (this.floaters.length >= MAX_FLOATERS) this.floaters.shift();
+    this.floaters.push({ text, x: x + (Math.random() - 0.5) * 20, y, vy: -60, life: 0, max, color, size });
+  }
+
+  private station(skill: string): { x: number; y: number } {
+    return skillById.get(skill)?.station ?? CAMPFIRE;
+  }
+
+  /** Effects for clicking a gathering station; sx/sy are the tap in screen pixels. */
+  gather(s: GameState, skill: string, sx: number, sy: number, itemName: string, item: string, qty: Decimal, xp: number): void {
+    this.shake[skill] = 1;
+    const p = this.toWorld(sx, sy);
+    const st = this.station(skill);
+    const kind = skillById.get(skill)?.station.kind;
+    if (s.settings.particles) {
+      if (kind === "pond") {
+        this.rings.push({ x: p.x, y: p.y, life: 0, max: 0.7, color: "rgba(220,245,255,0.9)", radius: 30 });
+        this.burst(p.x, p.y, "drop", 10, 90, 220, 0.8, 1.2);
+        this.spawn({ x: p.x, y: p.y, z: 2, vx: (st.x - p.x) * 0.6, vy: -20, vz: 260, g: 520, max: 1, frame: `fish_${currentNode(s, skill)?.id}`, vr: 6, scale: 1.4 });
+      } else {
+        this.burst(p.x, p.y, `chip_${item}`, 8, 160, 220, 1.1, 1.3);
+        if (kind === "tree") {
+          const node = currentNode(s, skill);
+          for (let i = 0; i < 4; i++) {
+            const a = Math.random() * Math.PI * 2;
+            const d = Math.random() * TREE_R * 0.8;
+            this.spawn({ x: st.x + Math.cos(a) * d, y: st.y + Math.sin(a) * d, z: 30, vx: (Math.random() - 0.5) * 40, vy: 10 + Math.random() * 20, g: 25, max: 2.4, frame: `leaf_${node?.id ?? "pine"}`, vr: (Math.random() - 0.5) * 4, scale: 1.4 });
+          }
+        }
+      }
+    }
+    if (s.settings.floatingText) {
+      this.float(`+${fmt(qty, s.settings.notation)} ${itemName}`, p.x, p.y - 12, "#fff4d6", 17);
+      this.float(`+${fmt(xp, s.settings.notation)} XP`, p.x, p.y + 10, "#9be58a", 14);
+    }
+  }
+
+  craft(s: GameState, skill: string, text: string, xp: number): void {
+    this.shake[skill] = 1;
+    const p = this.station(skill);
+    if (s.settings.particles) this.burst(p.x, p.y, "spark", 14, 180, 160, 0.6, 1);
+    if (s.settings.floatingText) {
+      this.float(text, p.x, p.y - 22, "#ffe2b0", 17);
+      this.float(`+${fmt(xp, s.settings.notation)} XP`, p.x, p.y, "#9be58a", 14);
+    }
+  }
+
+  craftFail(skill: string, text: string): void {
+    const p = this.station(skill);
+    this.float(text, p.x, p.y - 20, "#ff9a8a", 14);
+  }
+
+  private arenaSpots(): { px: number; py: number; ex: number; ey: number } {
+    const a = this.station("combat");
+    return { px: a.x - 55, py: a.y + 10, ex: a.x + 50, ey: a.y + 10 };
+  }
+
+  strike(s: GameState, damage: number): void {
+    this.lunge.player = 1;
+    // a tap is its own blow, so the bar can catch up straight away
+    this.hp.sync = true;
+    const { ex, ey } = this.arenaSpots();
+    if (s.settings.particles) this.burst(ex, ey, "spark", 8, 140, 120, 0.4, 1);
+    if (s.settings.floatingText) this.float(`-${fmt(damage, s.settings.notation)}`, ex, ey - 26, "#ffffff", 18, 0.9);
+  }
+
+  kill(_s: GameState): void {
+    this.hp.pendingKill = true;
+  }
+
+  drop(s: GameState, text: string): void {
+    const { ex, ey } = this.arenaSpots();
+    this.rings.push({ x: ex, y: ey, life: 0, max: 0.8, color: "#ffd24a", radius: 70 });
+    if (s.settings.particles) this.burst(ex, ey, "spark", 20, 160, 200, 0.9, 1.2);
+    this.float(text, ex, ey - 40, "#ffd24a", 20, 2);
+  }
+
+  sold(s: GameState, gold: Decimal): void {
+    const { x, y } = this.toWorld(this.W * 0.5, this.H * 0.2);
+    if (s.settings.particles) this.burst(x, y, "coin", 16, 200, 300, 1.2, 1.3);
+    if (s.settings.floatingText) this.float(`+${fmt(gold, s.settings.notation)} gold`, x, y, "#ffd24a", 20);
+  }
+
+  levelUp(s: GameState, skill: string, label: string, color: string): void {
+    const { x, y } = this.station(skill);
+    this.rings.push({ x, y, life: 0, max: 0.9, color, radius: 220 });
+    this.rings.push({ x, y, life: -0.15, max: 0.9, color: "#fff", radius: 150 });
+    if (s.settings.particles)
+      for (let i = 0; i < 40; i++) {
+        const a = (i / 40) * Math.PI * 2;
+        const v = 200 + Math.random() * 160;
+        this.spawn({ x, y, z: 10, vx: Math.cos(a) * v, vy: Math.sin(a) * v, vz: 120, g: 200, max: 1.1, frame: "spark", scale: 1 + Math.random() });
+      }
+    this.floaters.push({ text: label, x, y: y - 30, vy: -30, life: 0, max: 2.2, color, size: 26 });
+  }
+
+  built(s: GameState, skill: string | undefined, label: string): void {
+    const p = skill ? this.station(skill) : CAMPFIRE;
+    this.rings.push({ x: p.x, y: p.y, life: 0, max: 1, color: "#ffe2b0", radius: 200 });
+    if (s.settings.particles) this.burst(p.x, p.y, "poof", 16, 120, 80, 1, 1.4, 0);
+    this.floaters.push({ text: label, x: p.x, y: p.y - 30, vy: -30, life: 0, max: 2.4, color: "#ffe2b0", size: 22 });
+  }
+
+  rekindled(s: GameState): void {
+    const { x, y } = CAMPFIRE;
+    this.camTarget = this.aim(x, y);
+    for (let i = 0; i < 3; i++) this.rings.push({ x, y, life: -i * 0.2, max: 1.4, color: i ? "#ffd27a" : "#ff8a3a", radius: 420 + i * 120 });
+    if (s.settings.particles)
+      for (let i = 0; i < 90; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const v = 80 + Math.random() * 320;
+        this.spawn({ x, y, z: 10, vx: Math.cos(a) * v, vy: Math.sin(a) * v, vz: 200 + Math.random() * 200, g: 140, max: 1.6 + Math.random(), frame: "spark", scale: 1 + Math.random() * 1.5 });
+      }
+    this.floaters.push({ text: "Rekindled!", x, y: y - 40, vy: -25, life: 0, max: 2.8, color: "#ffd27a", size: 30 });
+  }
+
+  /** Debug: fill the view with particles to check frame rate. */
+  stress(n: number): void {
+    for (let i = 0; i < n; i++) {
+      const p = this.toWorld(Math.random() * this.W, Math.random() * this.H);
+      this.spawn({ x: p.x, y: p.y, z: 10, vx: (Math.random() - 0.5) * 120, vy: (Math.random() - 0.5) * 120, vz: 200 * Math.random(), g: 300, max: 3 + Math.random() * 2, frame: i % 2 ? "spark" : "coin", vr: 3, scale: 1.2 });
+    }
+  }
+
+  particleCount(): number {
+    return this.particles.length;
+  }
+
+  // ---------- frame ----------
+
+  render(s: GameState, dt: number): void {
+    const ctx = this.ctx;
+    this.time += dt;
+    this.fireDt = dt;
+    this.fpsFrames++;
+    this.fpsTime += dt;
+    if (this.fpsTime >= 0.5) {
+      this.fps = this.fpsFrames / this.fpsTime;
+      this.fpsFrames = 0;
+      this.fpsTime = 0;
+    }
+    if (this.time - this.darkCheckedAt > 30 || this.darkCheckedAt < 0) {
+      const d = new Date();
+      this.dark = darkness(d.getHours() + d.getMinutes() / 60);
+      this.darkCheckedAt = this.time;
+      // no fade on first load: start the fire already in the right state
+      if (this.fireLit < 0) this.fireLit = this.dark > 0 ? 1 : 0;
+    }
+    for (const k of Object.keys(this.shake)) this.shake[k] = Math.max(0, this.shake[k] - dt * 4);
+    this.lunge.player = Math.max(0, this.lunge.player - dt * 4);
+    this.lunge.enemy = Math.max(0, this.lunge.enemy - dt * 4);
+    this.enemyPop = Math.min(1, this.enemyPop + dt * 2.5);
+    this.follow(s, dt);
+    this.fireBoost = 1 + Math.min(0.8, Math.log2(1 + s.prestige.embersEarned.toNumber()) * 0.06);
+
+    const z = this.zoom;
+    ctx.setTransform(this.dpr * z, 0, 0, this.dpr * z, this.dpr * (this.W / 2 - this.cam.x * z), this.dpr * (this.H / 2 - this.cam.y * z));
+    const pad = 120;
+    const view = {
+      x0: this.cam.x - this.W / 2 / z - pad,
+      y0: this.cam.y - this.H / 2 / z - pad,
+      x1: this.cam.x + this.W / 2 / z + pad,
+      y1: this.cam.y + this.H / 2 / z + pad,
+    };
+    const visible = (x: number, y: number, r = 0) => x + r > view.x0 && x - r < view.x1 && y + r > view.y0 && y - r < view.y1;
+
+    ctx.fillStyle = "#5f9e3c";
+    ctx.fillRect(view.x0, view.y0, view.x1 - view.x0, view.y1 - view.y0);
+    if (this.ground) ctx.drawImage(this.ground, GROUND.x0, GROUND.y0, GROUND.x1 - GROUND.x0, GROUND.y1 - GROUND.y0);
+    this.drawGround(ctx);
+
+    const mods = computeMods(s);
+    for (const sk of skills) {
+      const st = sk.station;
+      if (!visible(st.x, st.y, 260)) continue;
+      if (!skillUnlocked(s, sk.id)) this.drawBuildSite(sk);
+      else this.drawStation(s, sk, mods);
+    }
+    this.drawFire(ctx, CAMPFIRE.x, CAMPFIRE.y, false);
+
+    for (const d of this.decor) {
+      if (!visible(d.x, d.y, 100)) continue;
+      this.atlas.draw(ctx, "softshadow", d.x + 14 * d.sc, d.y + 18 * d.sc, d.sc * 2.15);
+      this.atlas.draw(ctx, d.frame, d.x, d.y, d.sc, d.rot);
+    }
+
+    this.drawSmoke(ctx, dt);
+
+    for (const c of this.shadows) {
+      c.x += c.v * dt;
+      if (c.x > BOUNDS.x1 + 300) c.x = BOUNDS.x0 - 300;
+      if (visible(c.x, c.y, 250)) this.atlas.draw(ctx, "cloudshadow", c.x, c.y, c.s * 1.6);
+    }
+
+    this.updateParticles(ctx, dt);
+
+    if (this.dark > 0) {
+      ctx.fillStyle = `rgba(12,18,52,${this.dark})`;
+      ctx.fillRect(view.x0, view.y0, view.x1 - view.x0, view.y1 - view.y0);
+      this.drawFire(ctx, CAMPFIRE.x, CAMPFIRE.y, true);
+      const forge = skills.find((k) => k.station.kind === "forge");
+      if (forge && skillUnlocked(s, forge.id)) this.glow(ctx, forge.station.x - 40, forge.station.y, 1.2);
+    }
+
+    this.drawLabels(s);
+    this.drawRings(ctx, dt);
+    this.drawFloaters(ctx, dt);
+
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    if (this.debug) {
+      ctx.textAlign = "left";
+      ctx.textBaseline = "alphabetic";
+      ctx.font = "12px monospace";
+      ctx.fillStyle = "#000a";
+      ctx.fillRect(54, 4, 150, 34);
+      ctx.fillStyle = "#0f0";
+      ctx.fillText(`fps ${this.fps.toFixed(0)}`, 60, 18);
+      ctx.fillText(`particles ${this.particles.length}`, 60, 32);
+    }
+  }
+
+  private drawGround(ctx: CanvasRenderingContext2D): void {
+    this.atlas.draw(ctx, "softshadow", CAMPFIRE.x + 125, CAMPFIRE.y - 43, 0.95);
+    this.atlas.draw(ctx, "tent", CAMPFIRE.x + 115, CAMPFIRE.y - 55, 1.1);
+    this.atlas.draw(ctx, "softshadow", CAMPFIRE.x - 100, CAMPFIRE.y + 42, 0.6);
+    this.atlas.draw(ctx, "logpile", CAMPFIRE.x - 105, CAMPFIRE.y + 35, 1);
+    this.atlas.draw(ctx, "firepit", CAMPFIRE.x, CAMPFIRE.y, 1);
+  }
+
+  private glow(ctx: CanvasRenderingContext2D, x: number, y: number, sc: number): void {
+    const flicker = 1 + Math.sin(this.time * 11) * 0.06 + Math.sin(this.time * 17.3) * 0.04;
+    ctx.globalCompositeOperation = "lighter";
+    this.atlas.draw(ctx, "glow", x, y, sc * flicker);
+    ctx.globalCompositeOperation = "source-over";
+  }
+
+  private drawFire(ctx: CanvasRenderingContext2D, x: number, y: number, glowOnly: boolean): void {
+    const t = this.time;
+    if (glowOnly) {
+      if (this.fireLit > 0) {
+        ctx.globalAlpha = this.fireLit;
+        this.glow(ctx, x, y, (1.5 + this.dark) * this.fireBoost);
+        ctx.globalAlpha = 1;
+      }
+      return;
+    }
+    // the fire's lit from dusk to dawn and fades in and out over a few seconds
+    this.fireLit = clamp(this.fireLit + (this.dark > 0 ? 1 : -1) * Math.min(0.05, this.fireDt) * 0.4, 0, 1);
+    const lit = this.fireLit;
+    if (lit < 1) {
+      // by day it's banked: grey ash over the coals and a thin curl of smoke
+      const ash = ctx.createRadialGradient(x, y, 0, x, y, 13);
+      ash.addColorStop(0, `rgba(120,114,106,${0.85 * (1 - lit)})`);
+      ash.addColorStop(0.7, `rgba(96,90,84,${0.6 * (1 - lit)})`);
+      ash.addColorStop(1, "rgba(80,76,70,0)");
+      ctx.fillStyle = ash;
+      ctx.beginPath();
+      ctx.arc(x, y, 13, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    if (lit <= 0) {
+      if (t - this.smokeAt >= 1.4) {
+        this.smokeAt = t;
+        this.smoke.push({ x: x + (Math.random() - 0.5) * 4, y: y - 4, life: 0, thin: true });
+        if (this.smoke.length > 14) this.smoke.shift();
+      }
+      return;
+    }
+    const boost = this.fireBoost * (0.3 + 0.7 * lit);
+    ctx.globalAlpha = 0.3 * lit;
+    this.glow(ctx, x, y + 4, 0.6 * boost);
+    ctx.globalAlpha = 1;
+    // tongues of flame: outer ones first, so the hot middle sits on top
+    const lean = Math.sin(t * 0.7) * 0.15 - 0.2;
+    for (let i = 6; i >= 0; i--) {
+      const ph = i * 1.7;
+      const flick = 0.6 + 0.4 * Math.abs(Math.sin(t * (6 + i * 0.9) + ph)) * (0.85 + 0.15 * Math.sin(t * 13.1 + ph));
+      const ox = i ? Math.cos(ph * 2.3) * 7 : 0;
+      const oy = i ? Math.sin(ph * 2.3) * 6 : 0;
+      const sc = (i === 0 ? 0.95 : 0.6) * flick * boost;
+      this.atlas.draw(ctx, "flame", x + ox, y + oy - 8 * sc, sc, lean + Math.sin(t * 3 + ph) * 0.12, (i ? 0.8 : 0.95) * lit);
+    }
+    // smoke drifting off on the breeze, and the odd spark
+    if (t - this.smokeAt >= 0.35) {
+      this.smokeAt = t;
+      this.smoke.push({ x: x + (Math.random() - 0.5) * 6, y: y - 10, life: 0 });
+      if (this.smoke.length > 14) this.smoke.shift();
+      if (Math.random() < 0.5 * lit) {
+        this.spawn({ x: x + (Math.random() - 0.5) * 10, y, z: 14, vx: (Math.random() - 0.7) * 20, vy: -12 - Math.random() * 14, vz: 70 + Math.random() * 60, g: 30, max: 1 + Math.random(), frame: "spark", scale: 0.2 + Math.random() * 0.15 });
+      }
+    }
+  }
+
+  private smoke: { x: number; y: number; life: number; thin?: boolean }[] = [];
+  private fireLit = -1;
+  private fireDt = 0;
+  private smokeAt = 0;
+
+  private drawSmoke(ctx: CanvasRenderingContext2D, dt: number): void {
+    for (const p of this.smoke) {
+      p.life += dt;
+      p.x -= 9 * dt;
+      p.y -= 16 * dt;
+      const k = p.life / 4.5;
+      if (k >= 1) continue;
+      const sc = p.thin ? 0.35 + k * 1.2 : 0.8 + k * 2.2;
+      this.atlas.draw(ctx, "smoke", p.x, p.y, sc, 0, (1 - k) * Math.min(1, p.life * 2) * (p.thin ? 0.16 : 0.28));
+    }
+    this.smoke = this.smoke.filter((p) => p.life < 4.5);
+  }
+
+  /** A staked-out plot with a sign, for stations whose building isn't up yet. */
+  private drawBuildSite(sk: SkillDef): void {
+    const ctx = this.ctx;
+    const { x, y, kind } = sk.station;
+    const hs = stationHalfSize(kind);
+    const w = Math.min(hs.w, 110);
+    const h = Math.min(hs.h, 80);
+    const corners: [number, number][] = [
+      [x - w, y - h],
+      [x + w, y - h],
+      [x + w, y + h],
+      [x - w, y + h],
+    ];
+    ctx.strokeStyle = "rgba(240,220,170,0.8)";
+    ctx.lineWidth = 2;
+    ctx.setLineDash([8, 6]);
+    ctx.beginPath();
+    corners.forEach(([cx, cy], i) => (i ? ctx.lineTo(cx, cy) : ctx.moveTo(cx, cy)));
+    ctx.closePath();
+    ctx.stroke();
+    ctx.setLineDash([]);
+    for (const [cx, cy] of corners) this.atlas.draw(ctx, "stake", cx, cy, 1.4);
+    this.atlas.draw(ctx, "sign", x, y - 6, 1.6);
+  }
+
+  private drawStation(s: GameState, sk: SkillDef, mods: Mods): void {
+    switch (sk.station.kind) {
+      case "tree":
+        return this.drawTree(s, sk);
+      case "rock":
+        return this.drawRock(s, sk);
+      case "pond":
+        return this.drawPond(s, sk);
+      case "bench":
+        return this.drawBench(s, sk);
+      case "forge":
+        return this.drawForge(s, sk);
+      case "arena":
+        return this.drawArena(s, sk, mods);
+    }
+  }
+
+  private drawTree(s: GameState, sk: SkillDef): void {
+    const ctx = this.ctx;
+    const { x, y } = sk.station;
+    const node = currentNode(s, sk.id);
+    const sh = this.shake[sk.id] ?? 0;
+    this.atlas.draw(ctx, "softshadow", x + TREE_R * 0.16, y + TREE_R * 0.2, (TREE_R * 2.3) / 100);
+    const sc = (TREE_R * 2) / (200 * 0.92);
+    const jitter = Math.sin(sh * 40) * sh * 3;
+    const pulse = 1 + sh * 0.05 + Math.sin(this.time * 1.4) * 0.008;
+    this.atlas.draw(ctx, `canopy_${node?.id ?? "pine"}`, x + jitter, y, sc * pulse, Math.sin(this.time * 0.9) * 0.03);
+    this.woodcutters(s, sk, node?.id ?? "pine", `chip_${node?.item}`, sc);
+  }
+
+  /**
+   * Woodcutters round the tree, each facing the trunk with both hands at the end of the
+   * handle. A felling stroke is a flat swing: wound back over the right shoulder (raised, so
+   * it looks shorter from above), swept round fast into the trunk, a moment stuck in the
+   * wood, then worked free and wound back.
+   */
+  private woodcutters(s: GameState, sk: SkillDef, nodeId: string, chip: string, canopyScale: number): void {
+    const ctx = this.ctx;
+    const { x: cx, y: cy } = sk.station;
+    const n = helperCount(s, sk.id);
+    const shown = Math.min(n, MAX_VISIBLE_HELPERS);
+    const last = (this.lastSwing[sk.id] ??= []);
+    for (let i = 0; i < shown; i++) {
+      const at = Math.PI / 2 + RING_SPOTS[i];
+      const face = at + Math.PI;
+      const fx = Math.cos(face);
+      const fy = Math.sin(face);
+      // right hand side of someone facing `face`
+      const rx = -fy;
+      const ry = fx;
+      const u = (this.time / 1.4 + i * 0.37) % 1;
+      // how far round the axe is: 0 = in the trunk, 1 = cocked behind the shoulder
+      let wind: number;
+      let raise: number;
+      if (u < 0.45) {
+        const k = u / 0.45;
+        wind = k * k * (3 - 2 * k);
+        raise = wind;
+      } else if (u < 0.55) {
+        wind = 1;
+        raise = 1;
+      } else if (u < 0.65) {
+        const k = (u - 0.55) / 0.1;
+        wind = 1 - k * k;
+        raise = 1 - k;
+      } else {
+        // stuck, then a little wiggle to work it loose
+        wind = u > 0.85 ? Math.sin((u - 0.85) * 60) * 0.04 : 0;
+        raise = 0;
+      }
+      const lean = 3 - wind * 6; // leans back on the wind-up, into the stroke
+      // right at the edge of the crown, so the axe disappears in under the leaves toward the trunk
+      const R = (this.atlas.edge(`canopy_${nodeId}`, at) ?? TREE_R * 0.8) * canopyScale + 10;
+      const bx = cx + Math.cos(at) * R + fx * lean;
+      const by = cy + Math.sin(at) * R + fy * lean;
+      // hands travel from the right shoulder (wound up) to out in front (at impact)
+      const hx = bx + fx * lerp(6, 0, wind) + rx * lerp(1, 6, wind);
+      const hy = by + fy * lerp(6, 0, wind) + ry * lerp(1, 6, wind);
+      const rot = face + wind * 2.4;
+      this.atlas.draw(ctx, "worker", bx, by, 1, face);
+      ctx.save();
+      ctx.translate(hx, hy);
+      ctx.rotate(rot);
+      ctx.scale(1 - raise * 0.45, 1);
+      this.atlas.draw(ctx, "axe", 0, 0, 1.1);
+      ctx.restore();
+      const prev = last[i] ?? u;
+      if (prev < 0.65 && u >= 0.65 && s.settings.particles && this.particles.length < MAX_PARTICLES - 50) {
+        const tipX = hx + fx * 24;
+        const tipY = hy + fy * 24;
+        for (let c = 0; c < 3; c++) {
+          const a = at + (Math.random() - 0.5) * 1.6;
+          const v = 40 + Math.random() * 50;
+          this.spawn({ x: tipX, y: tipY, z: 8, vx: Math.cos(a) * v, vy: Math.sin(a) * v, vz: 100 + Math.random() * 60, max: 0.8, frame: chip, vr: (Math.random() - 0.5) * 12, scale: 1 });
+        }
+        // the odd leaf shaken loose from the crown
+        if (Math.random() < 0.35) {
+          const a = Math.random() * Math.PI * 2;
+          const d = Math.random() * TREE_R * 0.7;
+          this.spawn({ x: cx + Math.cos(a) * d, y: cy + Math.sin(a) * d, z: 30, vx: (Math.random() - 0.5) * 30, vy: 10 + Math.random() * 15, g: 25, max: 2.2, frame: `leaf_${nodeId}`, vr: (Math.random() - 0.5) * 4, scale: 1.3 });
+        }
+      }
+      last[i] = u;
+    }
+    if (n > shown) this.outlined(`×${n}`, cx + TREE_R * 0.95, cy + TREE_R * 0.95, "#fff", 12);
+  }
+
+  private drawRock(s: GameState, sk: SkillDef): void {
+    const ctx = this.ctx;
+    const { x, y } = sk.station;
+    const node = currentNode(s, sk.id);
+    const sh = this.shake[sk.id] ?? 0;
+    this.atlas.draw(ctx, "softshadow", x + 12, y + 14, (ROCK_R * 2.3) / 100);
+    const jitter = Math.sin(sh * 50) * sh * 3;
+    this.atlas.draw(ctx, `rock_${node?.id ?? "copper"}`, x + jitter, y, ((ROCK_R * 2) / 180) * 1.1 * (1 + sh * 0.03));
+    this.minerHelpers(s, sk, `rock_${node?.id ?? "copper"}`, ((ROCK_R * 2) / 180) * 1.1, `chip_${node?.item}`);
+  }
+
+  private fish: Fish[] = Array.from({ length: 4 }, (_, i) => {
+    const r = rnd(500 + i);
+    return {
+      x: (r() - 0.5) * POND_RX,
+      y: (r() - 0.5) * POND_RY,
+      heading: r() * Math.PI * 2,
+      speed: 10,
+      goal: 12,
+      turn: 0,
+      timer: r() * 3,
+      phase: r() * 6,
+      depth: r(),
+      depthGoal: r(),
+      size: 0.8 + r() * 0.45,
+    };
+  });
+  private fishAt = 0;
+
+  /** Wander: cruise, idle or dart, curve about, and turn back before the shore. */
+  private swim(f: Fish, dt: number): void {
+    f.timer -= dt;
+    if (f.timer <= 0) {
+      const roll = Math.random();
+      if (roll < 0.15) {
+        // a quick dart, then it glides to a stop
+        f.goal = 70 + Math.random() * 30;
+        f.turn = (Math.random() - 0.5) * 1.5;
+        f.timer = 0.35;
+      } else if (roll < 0.45) {
+        f.goal = 2 + Math.random() * 3;
+        f.turn = (Math.random() - 0.5) * 0.4;
+        f.timer = 1 + Math.random() * 2.5;
+      } else {
+        f.goal = 12 + Math.random() * 14;
+        f.turn = (Math.random() - 0.5) * 1.4;
+        f.timer = 1.5 + Math.random() * 3.5;
+      }
+      if (Math.random() < 0.3) f.depthGoal = Math.random();
+    }
+    // after a dart, ease back to cruising
+    if (f.goal > 40 && f.timer <= 0.05) {
+      f.goal = 14;
+      f.timer = 1 + Math.random() * 2;
+    }
+    const ease = f.goal > f.speed ? 6 : 1.6; // quick to speed up, slow to glide down
+    f.speed += (f.goal - f.speed) * (1 - Math.exp(-dt * ease));
+    f.depth += (f.depthGoal - f.depth) * (1 - Math.exp(-dt * 0.5));
+    // stay well inside the water (lily pads sit at 0.8 of the radius)
+    const edge = (f.x / POND_RX) ** 2 + (f.y / POND_RY) ** 2;
+    let turn = f.turn;
+    if (edge > 0.42) {
+      const home = Math.atan2(-f.y + Math.sin(f.phase * 0.1) * 20, -f.x);
+      const diff = Math.atan2(Math.sin(home - f.heading), Math.cos(home - f.heading));
+      turn = Math.sign(diff) * Math.min(3.2, 1.2 + (edge - 0.42) * 12);
+      if (edge > 0.6) f.goal = Math.min(f.goal, 18);
+    }
+    f.heading += turn * dt * Math.min(1, 0.3 + f.speed / 20);
+    f.x += Math.cos(f.heading) * f.speed * dt;
+    f.y += Math.sin(f.heading) * f.speed * dt;
+    // tail beats faster the harder it swims; a resting fish still fans slowly
+    f.phase += dt * (3 + f.speed * 0.32);
+  }
+
+  /** A fish seen from above through the water: a bending body, tail and fins, with a shadow below. */
+  private drawFish(ctx: CanvasRenderingContext2D, x: number, y: number, f: Fish, color: string): void {
+    const len = 22 * f.size;
+    const half = 3.6 * f.size;
+    const amp = len * (0.05 + Math.min(1, f.speed / 40) * 0.09);
+    const N = 7;
+    const ch = Math.cos(f.heading);
+    const sh = Math.sin(f.heading);
+    // spine from head (s = 0) to tail root (s = 1), bending in a travelling wave
+    const left: [number, number][] = [];
+    const right: [number, number][] = [];
+    const spine: [number, number][] = [];
+    for (let i = 0; i <= N; i++) {
+      const t = i / N;
+      const along = -t * len;
+      const side = Math.sin(f.phase - t * 3.2) * amp * t * t;
+      const w = half * Math.sin(Math.PI * Math.min(1, 0.18 + t * 0.95)) * (1 - t * 0.55);
+      spine.push([along, side]);
+      left.push([along, side - w]);
+      right.push([along, side + w]);
+    }
+    const tx = (p: [number, number]) => x + p[0] * ch - p[1] * sh;
+    const ty = (p: [number, number]) => y + p[0] * sh + p[1] * ch;
+    const [tailX, tailY] = spine[N];
+    const [preX, preY] = spine[N - 1];
+    const ta = Math.atan2(tailY - preY, tailX - preX);
+    const fin = len * 0.32;
+    const finTips: [number, number][] = [
+      [tailX + Math.cos(ta - 0.55) * fin, tailY + Math.sin(ta - 0.55) * fin],
+      [tailX + Math.cos(ta) * fin * 0.6, tailY + Math.sin(ta) * fin * 0.6],
+      [tailX + Math.cos(ta + 0.55) * fin, tailY + Math.sin(ta + 0.55) * fin],
+    ];
+    const outline = (dx: number, dy: number) => {
+      ctx.beginPath();
+      ctx.moveTo(tx(left[0]) + dx, ty(left[0]) + dy);
+      for (const p of left) ctx.lineTo(tx(p) + dx, ty(p) + dy);
+      for (const p of finTips) ctx.lineTo(tx(p) + dx, ty(p) + dy);
+      for (let i = N; i >= 0; i--) ctx.lineTo(tx(right[i]) + dx, ty(right[i]) + dy);
+      ctx.closePath();
+    };
+    // the deeper it swims, the further its shadow falls and the fainter it gets
+    const deep = f.depth;
+    ctx.fillStyle = `rgba(10,40,60,${0.28 - deep * 0.12})`;
+    outline(3 + (1 - deep) * 5, 4 + (1 - deep) * 6);
+    ctx.fill();
+    const water = "#2f7fae";
+    ctx.globalAlpha = 0.9 - deep * 0.35;
+    ctx.fillStyle = mix(color, water, 0.2 + deep * 0.35);
+    outline(0, 0);
+    ctx.fill();
+    // pectoral fins, sculling slowly
+    const flap = Math.sin(f.phase * 0.6) * 0.35;
+    ctx.fillStyle = mix(shade(color, -0.2), water, 0.35 + deep * 0.3);
+    for (const side of [-1, 1]) {
+      const p: [number, number] = [-len * 0.26, spine[2][1] + side * half * 0.8];
+      ctx.beginPath();
+      ctx.ellipse(tx(p), ty(p), half * 0.9, half * 0.38, f.heading + side * (0.9 + flap), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // darker back along the spine, and a pale glint on the head
+    ctx.strokeStyle = mix(shade(color, -0.45), water, 0.2 + deep * 0.3);
+    ctx.lineWidth = half * 0.7;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(tx(spine[1]), ty(spine[1]));
+    for (let i = 2; i < N; i++) ctx.lineTo(tx(spine[i]), ty(spine[i]));
+    ctx.stroke();
+    ctx.fillStyle = "rgba(255,255,255,0.35)";
+    ctx.beginPath();
+    ctx.arc(tx([-len * 0.08, -half * 0.25]), ty([-len * 0.08, -half * 0.25]), half * 0.35, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+
+  /** Shore wobble at angle a: 1 is the plain ellipse. */
+  private static shore(a: number): number {
+    return 1 + Math.sin(a * 3 + 1.1) * 0.035 + Math.sin(a * 5 + 2.3) * 0.02 + Math.sin(a * 2 + 0.4) * 0.025;
+  }
+
+  private static pondPath(cx: number, cy: number, grow: number, extra = 0, seed = 0): Path2D {
+    const p = new Path2D();
+    const r = rnd(seed);
+    const N = 72;
+    for (let i = 0; i <= N; i++) {
+      const a = (i / N) * Math.PI * 2;
+      const k = Scene.shore(a) * grow + (extra ? Math.sin(a * 11 + seed) * extra + (r() - 0.5) * extra : 0);
+      const px = cx + Math.cos(a) * POND_RX * k;
+      const py = cy + Math.sin(a) * POND_RY * k;
+      if (i === 0) p.moveTo(px, py);
+      else p.lineTo(px, py);
+    }
+    p.closePath();
+    return p;
+  }
+
+  private pondImg: HTMLCanvasElement | null = null;
+  private static readonly POND_PAD = 60;
+
+  /** Bank, shallows, deep water and shore stones, painted once. Ripples, fish and reeds go on top live. */
+  private bakePond(): HTMLCanvasElement {
+    const P = Scene.POND_PAD;
+    const RESP = 2;
+    const w = (POND_RX + P) * 2;
+    const h = (POND_RY + P) * 2;
+    const c = document.createElement("canvas");
+    c.width = w * RESP;
+    c.height = h * RESP;
+    const g = c.getContext("2d")!;
+    g.scale(RESP, RESP);
+    const cx = w / 2;
+    const cy = h / 2;
+    const r = rnd(77);
+    // muddy bank, then grass blades leaning over its outer edge
+    g.fillStyle = "#7d6a46";
+    g.fill(Scene.pondPath(cx, cy, 1.16, 0.015, 3));
+    g.fillStyle = "#5d4e33";
+    g.fill(Scene.pondPath(cx, cy, 1.07, 0.01, 4));
+    g.strokeStyle = "#5a9638";
+    g.lineWidth = 1.2;
+    g.lineCap = "round";
+    g.beginPath();
+    for (let i = 0; i < 420; i++) {
+      const a = r() * Math.PI * 2;
+      const k = Scene.shore(a) * (1.14 + r() * 0.06);
+      const ex = cx + Math.cos(a) * POND_RX * k;
+      const ey = cy + Math.sin(a) * POND_RY * k;
+      g.moveTo(ex, ey);
+      g.lineTo(ex - Math.cos(a) * (3 + r() * 6), ey - Math.sin(a) * (3 + r() * 6) - 1.5);
+    }
+    g.stroke();
+    // water: shallow and sandy at the edge, deep blue in the middle
+    const water = Scene.pondPath(cx, cy, 1);
+    g.save();
+    g.clip(water);
+    g.save();
+    g.translate(cx, cy);
+    g.scale(1, POND_RY / POND_RX);
+    const grd = g.createRadialGradient(-12, -10, 0, 0, 0, POND_RX * 1.05);
+    grd.addColorStop(0, "#1f5878");
+    grd.addColorStop(0.55, "#2b759c");
+    grd.addColorStop(0.8, "#3f93a8");
+    grd.addColorStop(0.93, "#71ab98");
+    grd.addColorStop(1, "#8fae82");
+    g.fillStyle = grd;
+    g.fillRect(-POND_RX * 1.2, -POND_RX * 1.2, POND_RX * 2.4, POND_RX * 2.4);
+    g.restore();
+    // pebbles and weed seen through the shallows
+    for (let i = 0; i < 90; i++) {
+      const a = r() * Math.PI * 2;
+      const k = Scene.shore(a) * (0.8 + r() * 0.18);
+      const px = cx + Math.cos(a) * POND_RX * k;
+      const py = cy + Math.sin(a) * POND_RY * k;
+      g.fillStyle = r() < 0.5 ? "rgba(70,90,70,0.35)" : "rgba(200,190,150,0.3)";
+      g.beginPath();
+      g.ellipse(px, py, 1.5 + r() * 2.5, 1 + r() * 1.5, r() * 3, 0, Math.PI * 2);
+      g.fill();
+    }
+    // the bank's shade on the water along the far (top-left) edge
+    g.strokeStyle = "rgba(20,40,30,0.35)";
+    g.lineWidth = 8;
+    g.save();
+    g.translate(3, 4);
+    g.stroke(Scene.pondPath(cx, cy, 1));
+    g.restore();
+    g.restore();
+    // wet dark line where water meets mud
+    g.strokeStyle = "rgba(40,34,22,0.6)";
+    g.lineWidth = 2;
+    g.stroke(water);
+    // shore stones
+    for (let i = 0; i < 14; i++) {
+      const a = r() * Math.PI * 2;
+      if (Math.abs(a - Math.PI * 1.5) < 0.35) continue; // keep the jetty's spot clear
+      const k = Scene.shore(a) * (1.02 + r() * 0.08);
+      const px = cx + Math.cos(a) * POND_RX * k;
+      const py = cy + Math.sin(a) * POND_RY * k;
+      const rad = 3 + r() * 5;
+      g.fillStyle = "rgba(20,16,10,0.4)";
+      g.beginPath();
+      blobPath(g, px + 1.5, py + 2, rad, r, 7, 0.25);
+      g.fill();
+      g.fillStyle = ["#8c867c", "#7a756d", "#9a9386"][Math.floor(r() * 3)];
+      g.beginPath();
+      blobPath(g, px, py, rad, r, 7, 0.25);
+      g.fill();
+      g.fillStyle = "rgba(255,248,230,0.3)";
+      g.beginPath();
+      blobPath(g, px - rad * 0.25, py - rad * 0.3, rad * 0.45, r, 6, 0.3);
+      g.fill();
+    }
+    return c;
+  }
+
+  private drawPond(s: GameState, sk: SkillDef): void {
+    const ctx = this.ctx;
+    const { x, y } = sk.station;
+    const node = currentNode(s, sk.id);
+    const t = this.time;
+    this.pondImg ??= this.bakePond();
+    const P = Scene.POND_PAD;
+    ctx.drawImage(this.pondImg, x - POND_RX - P, y - POND_RY - P, (POND_RX + P) * 2, (POND_RY + P) * 2);
+    // everything under or on the surface stays inside the water
+    ctx.save();
+    ctx.clip(Scene.pondPath(x, y, 1));
+    const dt = Math.min(0.1, Math.max(0, t - this.fishAt));
+    this.fishAt = t;
+    for (const f of this.fish) {
+      this.swim(f, dt);
+      this.drawFish(ctx, x + f.x, y + f.y, f, node?.color ?? "#d9a441");
+    }
+    // sky glinting on the surface, drifting slowly
+    ctx.fillStyle = "rgba(235,248,255,0.13)";
+    for (let i = 0; i < 4; i++) {
+      const gx = x - POND_RX * 0.5 + ((t * 3 + i * 70) % (POND_RX * 1.3));
+      const gy = y - POND_RY * 0.45 + i * 22;
+      ctx.beginPath();
+      ctx.ellipse(gx, gy, 26 - i * 3, 2.5, -0.15, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // rings spreading from where something touched the water
+    ctx.strokeStyle = "rgba(255,255,255,0.3)";
+    ctx.lineWidth = 1.2;
+    for (let i = 0; i < 3; i++) {
+      const k = (t * 0.3 + i / 3) % 1;
+      ctx.globalAlpha = (1 - k) * 0.9;
+      ctx.beginPath();
+      ctx.ellipse(x + 34 - i * 46, y - 4 + i * 22, 4 + k * 30, 2.6 + k * 19, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    ctx.restore();
+    // lily pads float over the fish, nodding a little
+    const r = rnd(9);
+    for (let i = 0; i < 7; i++) {
+      const a = r() * Math.PI * 2;
+      const k = 0.62 + r() * 0.2;
+      const lx = x + Math.cos(a) * POND_RX * k;
+      const ly = y + Math.sin(a) * POND_RY * k;
+      const rad = 6 + r() * 5;
+      const rot = r() * 6 + Math.sin(t * 0.6 + i) * 0.08;
+      ctx.fillStyle = "rgba(10,40,40,0.3)";
+      ctx.beginPath();
+      ctx.moveTo(lx + 2, ly + 2.5);
+      ctx.arc(lx + 2, ly + 2.5, rad, rot + 0.35, rot + Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#3f7d3a";
+      ctx.beginPath();
+      ctx.moveTo(lx, ly);
+      ctx.arc(lx, ly, rad, rot + 0.35, rot + Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#5f9e48";
+      ctx.beginPath();
+      ctx.moveTo(lx, ly);
+      ctx.arc(lx - 1, ly - 1, rad * 0.75, rot + 0.45, rot + Math.PI * 2 - 0.1);
+      ctx.fill();
+      if (i % 3 === 0) {
+        ctx.fillStyle = "#f6d8e6";
+        ctx.beginPath();
+        ctx.arc(lx + rad * 0.2, ly - rad * 0.1, 2.6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#f2c94c";
+        ctx.beginPath();
+        ctx.arc(lx + rad * 0.2, ly - rad * 0.1, 1, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    // reeds and cattails in clumps along the edge, swaying in the breeze
+    const clumps = [2.6, 0.5, 3.6, 5.7];
+    ctx.lineCap = "round";
+    for (let ci = 0; ci < clumps.length; ci++) {
+      const a = clumps[ci];
+      const k = Scene.shore(a) * 0.98;
+      const bx = x + Math.cos(a) * POND_RX * k;
+      const by = y + Math.sin(a) * POND_RY * k;
+      const rr = rnd(30 + ci);
+      for (let j = 0; j < 14; j++) {
+        const ox = bx + (rr() - 0.5) * 22;
+        const oy = by + (rr() - 0.5) * 14;
+        const sway = Math.sin(t * 1.3 + ox * 0.05) * 2.5;
+        const len = 9 + rr() * 9;
+        const lean = -0.9 + (rr() - 0.5) * 0.9;
+        const tx = ox + Math.cos(lean) * len * 0.5 + sway;
+        const ty = oy + Math.sin(lean) * len;
+        ctx.strokeStyle = "rgba(20,30,10,0.3)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(ox + 1.5, oy + 2);
+        ctx.lineTo(tx + 3, ty + 4);
+        ctx.stroke();
+        ctx.strokeStyle = j % 3 ? "#6f9a3c" : "#8db04e";
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(ox, oy);
+        ctx.lineTo(tx, ty);
+        ctx.stroke();
+        if (j % 4 === 0) {
+          ctx.fillStyle = "#6b4226";
+          ctx.beginPath();
+          ctx.ellipse(tx, ty, 1.6, 3.2, lean + Math.PI / 2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+    // the jetty's shadow lands on the water only, then the jetty
+    ctx.save();
+    ctx.clip(Scene.pondPath(x, y, 1));
+    ctx.fillStyle = "rgba(10,30,40,0.22)";
+    ctx.beginPath();
+    ctx.roundRect(x - 20 - 22 + 6, y - POND_RY + 30 - 52 + 7, 44, 104, 6);
+    ctx.fill();
+    ctx.restore();
+    this.atlas.draw(ctx, "dock", x - 20, y - POND_RY + 30, 1.2);
+    // anglers on the dock and shore, with lines and bobbers
+    const n = Math.min(helperCount(s, sk.id), MAX_VISIBLE_HELPERS);
+    // anglers stand on the bank, just outside the wobbly shore
+    const bank = (a: number, k = 1.1) => [x + Math.cos(a) * POND_RX * Scene.shore(a) * k, y + Math.sin(a) * POND_RY * Scene.shore(a) * k];
+    const spots: [number, number, number][] = [
+      [x - 20, y - POND_RY + 72, Math.PI / 2],
+      [...bank(Math.PI), 0] as [number, number, number],
+      [...bank(0), Math.PI] as [number, number, number],
+      [...bank(1.15), -Math.PI / 2 - 0.4] as [number, number, number],
+      [...bank(2.05), -Math.PI / 2 + 0.4] as [number, number, number],
+      [...bank(-1.0), Math.PI / 2 + 0.3] as [number, number, number],
+    ];
+    for (let i = 0; i < n; i++) {
+      const [ax, ay, face] = spots[i];
+      this.angler(s, i, ax, ay, face, currentNode(s, sk.id)?.id);
+    }
+    const total = helperCount(s, sk.id);
+    if (total > MAX_VISIBLE_HELPERS) this.outlined(`×${total}`, x + POND_RX, y + POND_RY, "#fff", 12);
+  }
+
+  /**
+   * One angler working a full cycle: cast back over the shoulder and forward, the float lands
+   * with a splash, a long wait with the odd twitch, a bite pulls it under, the rod jerks up to
+   * set the hook, the line comes in, and now and then a fish comes out with it.
+   */
+  private angler(s: GameState, i: number, ax: number, ay: number, face: number, fishId: string | undefined): void {
+    const ctx = this.ctx;
+    const fx = Math.cos(face);
+    const fy = Math.sin(face);
+    const rx = -fy;
+    const ry = fx;
+    const period = 9;
+    const u = (this.time / period + i * 0.41) % 1;
+    const castOut = 52 + (i % 3) * 6;
+    // rod: angle off straight ahead, and visible length (raised rods look shorter)
+    let rodSide = 0.35;
+    let rodReach = 0.85;
+    let dist = castOut;
+    let under = false;
+    if (u < 0.06) {
+      // swing back over the shoulder
+      const k = u / 0.06;
+      rodReach = Math.cos(lerp(0.5, 2.6, k));
+      dist = lerp(10, 4, k);
+    } else if (u < 0.1) {
+      // and whip it forward; the float flies out
+      const k = (u - 0.06) / 0.04;
+      rodReach = Math.cos(lerp(2.6, 0.5, k));
+      dist = lerp(4, castOut, k);
+    } else if (u < 0.72) {
+      dist = castOut;
+    } else if (u < 0.76) {
+      under = true;
+    } else if (u < 0.8) {
+      // strike: rod snaps up
+      const k = (u - 0.76) / 0.04;
+      rodReach = lerp(0.85, 0.45, k);
+      rodSide = lerp(0.35, 0.1, k);
+    } else if (u < 0.95) {
+      const k = (u - 0.8) / 0.15;
+      rodReach = 0.45;
+      rodSide = 0.1;
+      dist = lerp(castOut, 10, k);
+    } else {
+      dist = 10;
+    }
+    const hx = ax + fx * 6 + rx * 3;
+    const hy = ay + fy * 6 + ry * 3;
+    const rodLen = 30;
+    const rodA = face + rodSide;
+    const tipX = hx + Math.cos(rodA) * rodLen * rodReach;
+    const tipY = hy + Math.sin(rodA) * rodLen * rodReach;
+    const bob = u > 0.1 && u < 0.72 ? Math.sin(this.time * 2 + i) * 1.2 + (Math.sin(this.time * 9 + i * 3) > 0.97 ? 1.5 : 0) : 0;
+    const fX = ax + fx * dist + rx * 4;
+    const fY = ay + fy * dist + ry * 4 + bob;
+    // line: slack while waiting, tight while reeling
+    const sag = u > 0.1 && u < 0.76 ? 6 : 1;
+    ctx.strokeStyle = "rgba(255,255,255,0.65)";
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.moveTo(tipX, tipY);
+    ctx.quadraticCurveTo((tipX + fX) / 2, (tipY + fY) / 2 + sag, fX, fY);
+    ctx.stroke();
+    // float: red and white, half under when it's been taken
+    if (dist > 8) {
+      ctx.fillStyle = under ? "rgba(232,74,58,0.5)" : "#e84a3a";
+      ctx.beginPath();
+      ctx.arc(fX, fY, under ? 1.6 : 2.4, 0, Math.PI * 2);
+      ctx.fill();
+      if (!under) {
+        ctx.fillStyle = "#fff";
+        ctx.beginPath();
+        ctx.arc(fX - 0.6, fY - 0.6, 1, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    this.atlas.draw(ctx, "angler", ax, ay, 1, face);
+    // rod over the angler: dark butt in the hands tapering to the tip
+    ctx.lineCap = "round";
+    ctx.strokeStyle = "#4a3220";
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(hx, hy);
+    ctx.lineTo(hx + (tipX - hx) * 0.4, hy + (tipY - hy) * 0.4);
+    ctx.stroke();
+    ctx.strokeStyle = "#8a6a44";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(hx + (tipX - hx) * 0.4, hy + (tipY - hy) * 0.4);
+    ctx.lineTo(tipX, tipY);
+    ctx.stroke();
+    // splashes and the catch
+    const last = (this.lastSwing[`angler${i}`] ??= [u]);
+    const prev = last[0];
+    const crossed = (at: number) => prev < at && u >= at;
+    if (crossed(0.1) || crossed(0.72)) this.rings.push({ x: fX, y: fY, life: 0, max: 0.8, color: "rgba(220,245,255,0.8)", radius: crossed(0.72) ? 10 : 14 });
+    if (crossed(0.95) && fishId && s.settings.particles && Math.random() < 0.6)
+      this.spawn({ x: ax + fx * 14, y: ay + fy * 14, z: 4, vx: -fx * 30, vy: -fy * 30, vz: 140, g: 380, max: 0.75, frame: `fish_${fishId}`, vr: 9, scale: 1 });
+    last[0] = u;
+  }
+
+  private drawBench(s: GameState, sk: SkillDef): void {
+    const ctx = this.ctx;
+    const { x, y } = sk.station;
+    const k = 1 + (this.shake[sk.id] ?? 0) * 0.04;
+    // the sprite carries its own shadow and shavings
+    this.atlas.draw(ctx, "bench", x, y, k);
+    this.lineHelpers(s, sk, BENCH_W, BENCH_H, "apprentice", "hammer");
+  }
+
+  private drawForge(s: GameState, sk: SkillDef): void {
+    const ctx = this.ctx;
+    const { x, y } = sk.station;
+    const k = 1 + (this.shake[sk.id] ?? 0) * 0.05;
+    // hearth centre sits at x - 40; the bellows stick out to its left
+    this.atlas.draw(ctx, "furnace", x - 50, y, 1);
+    const t = this.time;
+    // a pump on the bellows makes the coals flare
+    const heat = 0.8 + Math.sin(t * 6) * 0.1 + Math.sin(t * 13) * 0.05 + this.bellowsPump * 0.25;
+    ctx.globalAlpha = 0.5;
+    this.glow(ctx, x - 40, y, 0.42 * heat);
+    ctx.globalAlpha = 1;
+    // low flames licking up from the coals
+    for (let i = 0; i < 4; i++) {
+      const ph = i * 1.9;
+      const f = 0.5 + 0.5 * Math.abs(Math.sin(t * (7 + i) + ph));
+      this.atlas.draw(ctx, "flame", x - 40 + Math.cos(ph) * 7, y + Math.sin(ph) * 5 - 4, 0.45 * f * heat, -0.2 + Math.sin(t * 2 + ph) * 0.15, 0.85);
+    }
+    this.atlas.draw(ctx, "anvil", x + 44, y, k);
+    this.atlas.draw(ctx, "bucket", x + 84, y - 30, 1);
+    const recipe = currentRecipe(s, sk.id);
+    if (recipe) this.atlas.draw(ctx, `chip_${recipe.output.item}`, x + 38, y - 2, 2.2);
+    this.smithHelpers(s, sk);
+  }
+
+  private drawArena(s: GameState, sk: SkillDef, mods: Mods): void {
+    const ctx = this.ctx;
+    const { x, y } = sk.station;
+    const zone = s.combat.zone ? zoneById(s.combat.zone) : undefined;
+    const dt = Math.min(0.1, Math.max(0, this.time - this.arenaAt));
+    this.arenaAt = this.time;
+    const theme = zone ? themeFor(zone) : null;
+    this.drawArenaFloor(ctx, theme, x, y, dt);
+    for (let i = 0; i < 20; i++) {
+      const a = (i / 20) * Math.PI * 2;
+      if (Math.abs(a - Math.PI / 2) < 0.25) continue; // gate facing camp
+      this.atlas.draw(ctx, "stake", x + Math.cos(a) * ARENA_R, y + Math.sin(a) * ARENA_R * 0.9, 1.5);
+    }
+    const { px, py, ex, ey } = this.arenaSpots();
+    const st = combatStats(s, mods, zone);
+    this.impact.player = Math.max(0, this.impact.player - dt * 3);
+    this.impact.enemy = Math.max(0, this.impact.enemy - dt * 3);
+    let playerFrac = 1;
+    // one exchange of blows: the fighter attacks in the first part, the enemy in the second
+    const T = 2;
+    const phase = (this.time % T) / T;
+    const round = Math.floor(this.time / T);
+    let fighting = false;
+    let pose: Pose = { dx: 0, dz: 0, rot: 0, sword: 0.2, trail: null };
+    if (zone) {
+      const odds = fightOdds(st, zone);
+      const status = combatStatus(s, mods);
+      const p = s.combat.progress;
+      playerFrac = clamp(1 - (odds.damage * p) / st.maxHp, 0.05, 1);
+      fighting = status === "fighting";
+      // the bars only move when a blow lands, and a kill waits for the fighter's next hit
+      const hp = this.hp;
+      if (hp.zone !== zone.id || !fighting || hp.sync) {
+        if (hp.pendingKill) this.finishKill(s);
+        hp.zone = zone.id;
+        hp.enemy = 1 - p;
+        hp.player = playerFrac;
+        hp.sync = false;
+      }
+      if (!hp.pendingKill) hp.name = currentEnemyName(s, zone);
+      const name = hp.name ?? currentEnemyName(s, zone);
+      const look = enemyLook(name);
+      const size = look.size * 1.1;
+      const gap = ex - px;
+      // fighter's swing
+      if (fighting && phase < 0.42) pose = fighterPose(FIGHTER_MOVES[(round * 7 + 3) % FIGHTER_MOVES.length], phase / 0.42);
+      // enemy's attack
+      let e: EnemyPose = { dx: 0, dz: 0, sx: 1, sy: 1, rot: 0 };
+      const v = phase >= 0.5 && phase < 0.92 ? (phase - 0.5) / 0.42 : -1;
+      if (fighting && v >= 0) e = enemyPose(look.attack, v, gap);
+      // idle life: breathing, and spirits hover
+      const breathe = 1 + Math.sin(this.time * 2.2) * 0.025;
+      if (look.plan === "spirit") e.dz += 6 + Math.sin(this.time * 1.8) * 4;
+      if (look.plan === "wyrm") e.dz += 3 + Math.sin(this.time * 3) * 2;
+      // impacts, fired once as the phase passes them
+      const was = this.arenaPhase;
+      this.arenaPhase = phase;
+      const passed = (at: number) => fighting && was < at && phase >= at;
+      if (passed(0.42 * 0.5)) {
+        this.landPlayerHit(s, pose.move, ex - 10 * size, ey);
+        if (hp.pendingKill) this.finishKill(s);
+        hp.enemy = 1 - s.combat.progress;
+      }
+      const impactAt = 0.5 + 0.42 * (look.attack === "cast" ? 0.62 : 0.55);
+      if (passed(impactAt) || (look.attack === "bite" && passed(0.5 + 0.42 * 0.3))) {
+        this.landEnemyHit(s, look, px, py, ex - 26 * size, ey);
+        hp.player = playerFrac;
+      }
+      const pop = easeOut(this.enemyPop);
+      const elx = ex + e.dx + this.impact.enemy * 7 - this.lunge.enemy * 14;
+      const ely = ey;
+      // shadow stays on the ground while it leaps or hovers
+      this.atlas.draw(ctx, "softshadow", elx + 6, ely + 8, size * 0.62 * pop * (1 - Math.min(0.4, e.dz * 0.012)));
+      ctx.globalAlpha = look.plan === "spirit" ? 0.92 : 1;
+      this.drawEnemySprite(ctx, enemyFrame(name), elx, ely - e.dz, size * pop * breathe * (1 + e.dz * 0.006), e);
+      ctx.globalAlpha = 1;
+      if (this.impact.enemy > 0.6) {
+        // a pale flash where the blow landed
+        ctx.globalCompositeOperation = "lighter";
+        ctx.globalAlpha = (this.impact.enemy - 0.6) * 2;
+        this.atlas.draw(ctx, "glow", elx - 8, ely - e.dz, 0.3 * size);
+        ctx.globalAlpha = 1;
+        ctx.globalCompositeOperation = "source-over";
+      }
+      // spells and breath travel between them
+      if (fighting && v >= 0) this.drawEnemyEffect(ctx, look, v, elx - 22 * size, ely - e.dz, px + 4, py);
+      const top = ey - 30 * size - 6;
+      this.bar(ex, top, 56, hp.enemy, "#e0505a");
+      this.outlined(name, ex, top - 12, "#ffffff", 11);
+      const msg = status === "outmatched" ? "Too strong! Level up or forge better gear" : status === "resting" ? "Out of food: resting between fights" : "";
+      if (msg) this.outlined(msg, x, y - ARENA_R + 18, "#ffcf8a", 13);
+    } else {
+      this.outlined("Resting: press Start fighting in the Combat panel", x, y - 30, "#ffe2b0", 13);
+    }
+    // the fighter
+    const fx = px + pose.dx + this.lunge.player * 16 - this.impact.player * 8;
+    const fy = py;
+    this.atlas.draw(ctx, "softshadow", fx + 4, fy + 6, 0.4 * (1 - Math.min(0.4, pose.dz * 0.015)));
+    if (pose.trail) this.drawTrail(ctx, fx, fy - pose.dz, pose.rot, pose.trail);
+    const k = 1 + pose.dz * 0.008;
+    const hx = fx + (Math.cos(pose.rot) * 8 - Math.sin(pose.rot) * 6) * k;
+    const hy = fy - pose.dz + (Math.sin(pose.rot) * 8 + Math.cos(pose.rot) * 6) * k;
+    // the counter for this ground, if they have it, is what they've put on
+    const worn = st.warded && st.hazard ? st.hazard.counter : null;
+    if (worn && WEAR_UNDER.has(worn)) this.atlas.draw(ctx, `wear_${worn}`, fx, fy - pose.dz, 1.25 * k, pose.rot);
+    this.atlas.draw(ctx, "sword", hx, hy, 1.1 * k, pose.rot + pose.sword - this.lunge.player * 0.6);
+    this.atlas.draw(ctx, "fighter", fx, fy - pose.dz, 1.25 * k, pose.rot);
+    if (worn && !WEAR_UNDER.has(worn)) this.atlas.draw(ctx, `wear_${worn}`, fx, fy - pose.dz, 1.25 * k, pose.rot);
+    if (worn) this.wearGlow(ctx, worn, fx, fy - pose.dz, 1.25 * k, pose.rot);
+    if (this.impact.player > 0.6) {
+      ctx.fillStyle = `rgba(255,70,50,${(this.impact.player - 0.6) * 1.2})`;
+      ctx.beginPath();
+      ctx.arc(fx, fy, 15, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    this.bar(px, py - 30, 50, zone ? this.hp.player : playerFrac, "#6ad06a");
+    if (theme && s.settings.particles) drawWeather(ctx, theme, x, y, ARENA_R, this.time, this.floorMix);
+    if (st.hazard) this.hazardMark(s, st.hazard.id, st.hazard.name, st.warded, fx, fy, x, y, dt);
+  }
+
+  /** Lantern light, the charm's glint, the talisman's hum: a soft pulse at the piece. */
+  private wearGlow(ctx: CanvasRenderingContext2D, id: string, x: number, y: number, sc: number, rot: number): void {
+    const g = WEAR_GLOW[id];
+    if (!g) return;
+    const gx = x + (Math.cos(rot) * g.x - Math.sin(rot) * g.y) * sc;
+    const gy = y + (Math.sin(rot) * g.x + Math.cos(rot) * g.y) * sc;
+    const pulse = 0.75 + Math.sin(this.time * 3) * 0.15 + Math.sin(this.time * 7.7) * 0.1;
+    const r = g.r * sc * (0.9 + pulse * 0.2);
+    const grad = ctx.createRadialGradient(gx, gy, 0, gx, gy, r);
+    grad.addColorStop(0, `rgba(${g.color},${0.55 * pulse})`);
+    grad.addColorStop(1, `rgba(${g.color},0)`);
+    ctx.globalCompositeOperation = "lighter";
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(gx, gy, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalCompositeOperation = "source-over";
+  }
+
+  private bellowsPump = 0;
+  private hazardAcc = 0;
+  private arenaAt = 0;
+  private arenaPhase = 0;
+  /** what the HP bars show, which only catches up with the fight when a blow lands */
+  private hp: { zone: string | null; enemy: number; player: number; name: string | null; pendingKill: boolean; sync: boolean } = {
+    zone: null, enemy: 1, player: 1, name: null, pendingKill: false, sync: false,
+  };
+  private floors = new Map<ArenaTheme, ArenaFloor>();
+  private floorCur: ArenaTheme | null = null;
+  private floorPrev: ArenaTheme | null = null;
+  private floorMix = 1;
+
+  private floorFor(theme: ArenaTheme): ArenaFloor {
+    let f = this.floors.get(theme);
+    if (!f) {
+      f = bakeArenaFloor(theme, ARENA_R);
+      this.floors.set(theme, f);
+    }
+    return f;
+  }
+
+  /** The zone's ground under the ring, crossfading when the zone changes. */
+  private drawArenaFloor(ctx: CanvasRenderingContext2D, theme: ArenaTheme | null, x: number, y: number, dt: number): void {
+    if (theme !== this.floorCur) {
+      this.floorPrev = this.floorCur;
+      this.floorCur = theme;
+      this.floorMix = 0;
+    }
+    this.floorMix = Math.min(1, this.floorMix + dt * 1.5);
+    const span = ARENA_R + FLOOR_PAD;
+    const layer = (t: ArenaTheme | null, alpha: number) => {
+      if (!t || alpha <= 0) return;
+      const f = this.floorFor(t);
+      ctx.globalAlpha = alpha;
+      ctx.drawImage(f.canvas, x - span, y - span, span * 2, span * 2);
+      ctx.globalAlpha = 1;
+      drawFloorGlow(ctx, f, x, y, this.time, alpha);
+    };
+    layer(this.floorPrev, 1 - this.floorMix);
+    layer(this.floorCur, this.floorMix);
+  }
+
+  /** The kill the engine already counted, shown now that the blow has landed. */
+  private finishKill(s: GameState): void {
+    this.hp.pendingKill = false;
+    this.hp.name = null;
+    const { ex, ey } = this.arenaSpots();
+    this.enemyPop = 0;
+    if (s.settings.particles) this.burst(ex, ey, "poof", 8, 60, 60, 0.7, 1, 0);
+  }
+  private impact = { player: 0, enemy: 0 };
+
+  private drawEnemySprite(ctx: CanvasRenderingContext2D, frame: string, x: number, y: number, scale: number, e: EnemyPose): void {
+    // squash and stretch need a non-uniform scale, which the atlas draw doesn't do
+    if (e.sx === 1 && e.sy === 1) {
+      this.atlas.draw(ctx, frame, x, y, scale, Math.PI + e.rot);
+      return;
+    }
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(e.sx, e.sy);
+    this.atlas.draw(ctx, frame, 0, 0, scale, Math.PI + e.rot);
+    ctx.restore();
+  }
+
+  private drawTrail(ctx: CanvasRenderingContext2D, x: number, y: number, rot: number, t: Trail): void {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(rot);
+    ctx.lineCap = "round";
+    if (t.kind === "arc") {
+      const grd = ctx.createRadialGradient(0, 0, 10, 0, 0, 34);
+      grd.addColorStop(0, "rgba(255,255,255,0)");
+      grd.addColorStop(1, `rgba(235,245,255,${0.55 * t.alpha})`);
+      ctx.fillStyle = grd;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, 34, Math.min(t.from, t.to), Math.max(t.from, t.to));
+      ctx.closePath();
+      ctx.fill();
+    } else {
+      ctx.strokeStyle = `rgba(235,245,255,${0.6 * t.alpha})`;
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(6, 6);
+      ctx.lineTo(6 + t.to, 6);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  /** Fireballs, frost and shadow bolts, and breath, from the enemy toward the fighter. */
+  private drawEnemyEffect(ctx: CanvasRenderingContext2D, look: EnemyLook, v: number, sx: number, sy: number, tx: number, ty: number): void {
+    const col = look.magic ?? "#ffd080";
+    ctx.globalCompositeOperation = "lighter";
+    if (look.attack === "cast") {
+      if (v < 0.4) {
+        // gathering power in its hands
+        this.orb(ctx, sx, sy, 3 + (v / 0.4) * 7, col, 0.5 + v);
+      } else if (v < 0.62) {
+        const k = (v - 0.4) / 0.22;
+        for (let i = 4; i >= 0; i--) {
+          const kk = Math.max(0, k - i * 0.05);
+          this.orb(ctx, lerp(sx, tx, kk), lerp(sy, ty, kk) - Math.sin(kk * Math.PI) * 14, 8 - i * 1.3, col, 0.9 - i * 0.16);
+        }
+      }
+    } else if (look.attack === "breath" && v > 0.3 && v < 0.78) {
+      const k = (v - 0.3) / 0.48;
+      // a cone of overlapping puffs that billows wider as it travels
+      for (let i = 0; i < 30; i++) {
+        const t = ((i / 30 + k * 2.2) % 1) * Math.min(1, k * 3);
+        const wob = Math.sin(i * 2.3 + this.time * 20) * t * 16;
+        this.orb(ctx, lerp(sx, tx, t), lerp(sy, ty, t) + wob, 5 + t * 11, col, (1 - t * 0.7) * 0.7 * Math.min(1, (0.78 - v) * 8));
+      }
+    }
+    ctx.globalCompositeOperation = "source-over";
+  }
+
+  private orb(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, col: string, alpha: number): void {
+    if (alpha <= 0) return;
+    const grd = ctx.createRadialGradient(x, y, 0, x, y, r * 2);
+    grd.addColorStop(0, "rgba(255,255,240,1)");
+    grd.addColorStop(0.3, col);
+    grd.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.globalAlpha = Math.min(1, alpha);
+    ctx.fillStyle = grd;
+    ctx.beginPath();
+    ctx.arc(x, y, r * 2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+
+  private landPlayerHit(s: GameState, move: FighterMove | undefined, x: number, y: number): void {
+    this.impact.enemy = 1;
+    if (!s.settings.particles) return;
+    this.burst(x, y, "spark", move === "overhead" ? 14 : 8, 150, 120, 0.45, 0.9);
+    if (move === "overhead") this.rings.push({ x, y, life: 0, max: 0.45, color: "rgba(255,240,200,0.8)", radius: 34 });
+  }
+
+  private landEnemyHit(s: GameState, look: EnemyLook, px: number, py: number, frontX: number, y: number): void {
+    this.impact.player = 1;
+    if (!s.settings.particles) return;
+    if (look.attack === "slam") {
+      this.rings.push({ x: frontX, y, life: 0, max: 0.5, color: "rgba(200,170,120,0.8)", radius: 46 });
+      this.burst(frontX, y, "poof", 6, 70, 40, 0.6, 0.8, 0);
+    } else if (look.attack === "charge") {
+      this.burst(px + 10, py, "poof", 5, 60, 40, 0.5, 0.7, 0);
+    } else if (look.attack === "cast" || look.attack === "breath") {
+      this.rings.push({ x: px, y: py, life: 0, max: 0.4, color: look.magic ?? "#ffd080", radius: 26 });
+    }
+    this.burst(px + 6, py, "spark", 5, 110, 90, 0.35, 0.7);
+  }
+
+  private bar(cx: number, y: number, w: number, frac: number, color: string): void {
+    const ctx = this.ctx;
+    ctx.fillStyle = "rgba(0,0,0,0.6)";
+    ctx.fillRect(cx - w / 2 - 1, y - 1, w + 2, 7);
+    ctx.fillStyle = color;
+    ctx.fillRect(cx - w / 2, y, w * clamp(frac, 0, 1), 5);
+  }
+
+  /**
+   * The ground getting at the fighter: a tag under the ring, and while they're unprotected,
+   * the terrain keeps catching them (thorns snag, frost settles, heat shimmers off them).
+   */
+  private hazardMark(s: GameState, id: string, name: string, warded: boolean, fx: number, fy: number, x: number, y: number, dt: number): void {
+    this.outlined(warded ? `${name} · warded` : name, x, y + ARENA_R * 0.9 + 14, warded ? "#9be39b" : "#ff9a7a", 11);
+    if (warded || !s.settings.particles || this.particles.length > MAX_PARTICLES - 50) return;
+    this.hazardAcc += dt;
+    if (this.hazardAcc < 0.35) return;
+    this.hazardAcc = 0;
+    const a = Math.random() * Math.PI * 2;
+    const ox = fx + Math.cos(a) * 9;
+    const oy = fy + Math.sin(a) * 6;
+    if (id === "heat") this.spawn({ x: ox, y: oy, z: 2, vx: 0, vy: 0, vz: 30, g: -20, max: 0.7, frame: "flame", scale: 0.25 });
+    else if (id === "cold" || id === "chill" || id === "gloom") this.spawn({ x: ox, y: oy, z: 6, vx: Math.cos(a) * 6, vy: 4, vz: 4, g: 0, max: 1.1, frame: "poof", scale: 0.22 });
+    else if (id === "starsick") this.spawn({ x: ox, y: oy, z: 10, vx: 0, vy: 0, vz: 20, g: 0, max: 0.6, frame: "spark", scale: 0.35 });
+    else this.spawn({ x: ox, y: oy, z: 3, vx: Math.cos(a) * 20, vy: Math.sin(a) * 20, vz: 40, max: 0.6, frame: "spark", scale: 0.25 });
+  }
+
+  /** Miners round the rock, bringing their picks down onto its edge. */
+  private minerHelpers(s: GameState, sk: SkillDef, rock: string, rockScale: number, chip: string): void {
+    const ctx = this.ctx;
+    const n = helperCount(s, sk.id);
+    const shown = Math.min(n, MAX_VISIBLE_HELPERS);
+    const { x: cx, y: cy } = sk.station;
+    const last = (this.lastSwing[sk.id] ??= []);
+    for (let i = 0; i < shown; i++) {
+      const at = Math.PI / 2 + RING_SPOTS[i];
+      // stand just off the rock's real edge so the pick lands on stone, whatever its shape
+      const R = (this.atlas.edge(rock, at) ?? ROCK_R * 0.75) * rockScale + 20;
+      const face = at + Math.PI;
+      const fx = Math.cos(face);
+      const fy = Math.sin(face);
+      const t = (this.time / 1.3 + i * 0.37) % 1;
+      const { reach, lean } = overhead(t);
+      const bx = cx + Math.cos(at) * R + fx * lean;
+      const by = cy + Math.sin(at) * R + fy * lean;
+      // both hands at the end of the handle, up by the face when the pick is overhead
+      const hand = 2 + 4 * Math.max(0, reach);
+      const hx = bx + fx * hand;
+      const hy = by + fy * hand;
+      this.atlas.draw(ctx, "miner", bx, by, 1, face);
+      ctx.save();
+      ctx.translate(hx, hy);
+      ctx.rotate(face);
+      ctx.scale(reach, 1);
+      this.atlas.draw(ctx, "pick", 0, 0, 1.15);
+      ctx.restore();
+      const prev = last[i] ?? t;
+      if (prev < STRIKE_AT && t >= STRIKE_AT) {
+        const tipX = hx + fx * 24;
+        const tipY = hy + fy * 24;
+        if (s.settings.particles && this.particles.length < MAX_PARTICLES - 50) {
+          for (let c = 0; c < 3; c++) {
+            const a = at + (Math.random() - 0.5) * 1.6;
+            const v = 40 + Math.random() * 50;
+            this.spawn({ x: tipX, y: tipY, z: 4, vx: Math.cos(a) * v, vy: Math.sin(a) * v, vz: 90 + Math.random() * 60, max: 0.8, frame: chip, vr: (Math.random() - 0.5) * 10, scale: 1 });
+          }
+          this.spawn({ x: tipX, y: tipY, z: 2, vx: Math.cos(at) * 10, vy: Math.sin(at) * 10, vz: 10, g: 0, max: 0.6, frame: "poof", scale: 0.35 });
+        }
+      }
+      last[i] = t;
+    }
+    if (n > shown) this.outlined(`×${n}`, cx + ROCK_R * 0.95, cy + ROCK_R * 0.95, "#fff", 12);
+  }
+
+  /** Helpers lined up along the long sides of a bench-like station. */
+  /** Helpers along the long sides of the bench, hammering with overhead blows. */
+  private lineHelpers(s: GameState, sk: SkillDef, w: number, h: number, sprite: string, tool: string): void {
+    const ctx = this.ctx;
+    const n = helperCount(s, sk.id);
+    const shown = Math.min(n, MAX_VISIBLE_HELPERS);
+    const { x: cx, y: cy } = sk.station;
+    const last = (this.lastSwing[sk.id] ??= []);
+    for (let i = 0; i < shown; i++) {
+      const below = i % 2 === 0;
+      const col = Math.floor(i / 2);
+      const face = below ? -Math.PI / 2 : Math.PI / 2;
+      const fx = Math.cos(face);
+      const fy = Math.sin(face);
+      const t = (this.time / 0.9 + i * 0.29) % 1;
+      const { reach, lean } = overhead(t);
+      const x = cx + (col - 1) * w * 0.3 + fx * lean;
+      const y = cy + (below ? 1 : -1) * (h / 2 + 12) + fy * lean;
+      const hand = 2 + 4 * Math.max(0, reach);
+      const hx = x + fx * hand;
+      const hy = y + fy * hand;
+      this.atlas.draw(ctx, sprite, x, y, 1, face);
+      ctx.save();
+      ctx.translate(hx, hy);
+      ctx.rotate(face);
+      ctx.scale(reach, 1);
+      this.atlas.draw(ctx, tool, 0, 0, 1);
+      ctx.restore();
+      const prev = last[i] ?? t;
+      if (prev < STRIKE_AT && t >= STRIKE_AT && s.settings.particles && this.particles.length < MAX_PARTICLES - 50)
+        this.spawn({ x: hx + fx * 17, y: hy + fy * 17, z: 4, vx: (Math.random() - 0.5) * 60, vy: (Math.random() - 0.5) * 60, vz: 60, max: 0.4, frame: "poof", scale: 0.25 });
+      last[i] = t;
+    }
+    if (n > shown) this.outlined(`×${n}`, cx + w * 0.55, cy + h * 0.7, "#fff", 12);
+  }
+
+  /**
+   * Smiths at the anvil: tongs in the left hand holding the hot bar on the face, hammer in the
+   * right coming down overhead. The third works the bellows; the rest wait their turn.
+   */
+  private smithHelpers(s: GameState, sk: SkillDef): void {
+    const ctx = this.ctx;
+    const n = helperCount(s, sk.id);
+    const shown = Math.min(n, 4);
+    const { x, y } = sk.station;
+    const last = (this.lastSwing[sk.id] ??= []);
+    // anvil face, where the work sits
+    const wx = x + 40;
+    const wy = y - 2;
+    const spots: [number, number, number][] = [
+      [x + 44, y + 28, -Math.PI / 2],
+      [x + 44, y - 28, Math.PI / 2],
+      [x - 116, y + 4, 0],
+      [x + 88, y + 6, Math.PI],
+    ];
+    if (shown > 0) {
+      // the bar glows hot while there's someone working it
+      ctx.fillStyle = "#ff9a40";
+      ctx.fillRect(wx - 8, wy - 2, 16, 4);
+      ctx.globalAlpha = 0.5;
+      this.glow(ctx, wx, wy, 0.12);
+      ctx.globalAlpha = 1;
+    }
+    for (let i = 0; i < shown; i++) {
+      const [bx0, by0, face] = spots[i];
+      const fx = Math.cos(face);
+      const fy = Math.sin(face);
+      const rx = -fy;
+      const ry = fx;
+      if (i === 2) {
+        // bellows: lean in to squeeze, back to fill
+        const pump = Math.sin(this.time * 3.2);
+        const bx = bx0 + fx * pump * 3;
+        const by = by0 + fy * pump * 3;
+        this.atlas.draw(ctx, "smith", bx, by, 1, face);
+        ctx.strokeStyle = "#5a3a22";
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(bx + fx * 6, by + fy * 6);
+        ctx.lineTo(bx + fx * 16, by + fy * 6 - pump * 2);
+        ctx.stroke();
+        this.bellowsPump = Math.max(0, pump);
+        continue;
+      }
+      const t = (this.time / 1.1 + i * 0.5) % 1;
+      const { reach, lean } = overhead(t);
+      const bx = bx0 + fx * lean * 0.6;
+      const by = by0 + fy * lean * 0.6;
+      this.atlas.draw(ctx, "smith", bx, by, 1, face);
+      // tongs from the left hand to the bar
+      const lx = bx + fx * 5 - rx * 5;
+      const ly = by + fy * 5 - ry * 5;
+      ctx.strokeStyle = "#3a3430";
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(lx, ly);
+      ctx.lineTo(wx - rx * 6, wy - ry * 6);
+      ctx.moveTo(lx + rx * 1.5, ly + ry * 1.5);
+      ctx.lineTo(wx - rx * 4, wy - ry * 4);
+      ctx.stroke();
+      // hammer in the right hand, aimed at the bar
+      const hand = 2 + 4 * Math.max(0, reach);
+      const hx = bx + fx * hand + rx * 4;
+      const hy = by + fy * hand + ry * 4;
+      const aim = Math.atan2(wy - hy, wx - hx);
+      ctx.save();
+      ctx.translate(hx, hy);
+      ctx.rotate(aim);
+      ctx.scale(reach, 1);
+      this.atlas.draw(ctx, "hammer", 0, 0, 1.1);
+      ctx.restore();
+      const prev = last[i] ?? t;
+      if (prev < STRIKE_AT && t >= STRIKE_AT && s.settings.particles && this.particles.length < MAX_PARTICLES - 50) {
+        for (let c = 0; c < 6; c++) {
+          const a = Math.random() * Math.PI * 2;
+          const v = 60 + Math.random() * 90;
+          this.spawn({ x: wx, y: wy, z: 6, vx: Math.cos(a) * v, vy: Math.sin(a) * v, vz: 80 + Math.random() * 80, max: 0.35 + Math.random() * 0.2, frame: "spark", scale: 0.3 + Math.random() * 0.2 });
+        }
+      }
+      last[i] = t;
+    }
+    if (n > shown) this.outlined(`×${n}`, x + 90, y + 50, "#fff", 12);
+  }
+
+  private outlined(text: string, x: number, y: number, color: string, size: number): void {
+    const ctx = this.ctx;
+    ctx.font = `700 ${Math.round(size / Math.max(0.75, Math.min(1, this.zoom)))}px system-ui, sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "rgba(0,0,0,0.55)";
+    ctx.strokeText(text, x, y);
+    ctx.fillStyle = color;
+    ctx.fillText(text, x, y);
+  }
+
+  private drawLabels(s: GameState): void {
+    const ctx = this.ctx;
+    for (const sk of skills) {
+      const { x, y, kind } = sk.station;
+      const hs = stationHalfSize(kind);
+      const ly = y + hs.h + 30;
+      if (!skillUnlocked(s, sk.id)) {
+        const b = buildingById.get(sk.requires?.building ?? "");
+        this.outlined(`${sk.name}: build ${b?.name ?? "it"}`, x, ly, "#ffe2b0", 14);
+        continue;
+      }
+      let label = sk.name;
+      if (kind === "tree") label = `${currentNode(s, sk.id)?.name} tree`;
+      else if (kind === "rock") label = `${currentNode(s, sk.id)?.name} rocks`;
+      else if (kind === "pond") label = `${currentNode(s, sk.id)?.name} pond`;
+      else if (kind === "bench") label = "Workbench";
+      else if (kind === "forge") label = "Forge";
+      else if (kind === "arena") label = (s.combat.zone && zoneById(s.combat.zone)?.name) || "Training yard";
+      ctx.globalAlpha = s.focus === sk.id ? 1 : 0.85;
+      this.outlined(label, x, ly, "#ffffff", 14);
+      ctx.globalAlpha = 1;
+    }
+    if (s.stats.clicks < 3) {
+      const t = skills[0].station;
+      ctx.globalAlpha = 0.6 + Math.sin(this.time * 4) * 0.4;
+      this.outlined("Tap the tree to chop!", t.x, t.y - TREE_R - 18, "#ffffff", 17);
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  private updateParticles(ctx: CanvasRenderingContext2D, dt: number): void {
+    const ps = this.particles;
+    let w = 0;
+    for (let i = 0; i < ps.length; i++) {
+      const p = ps[i];
+      p.life += dt;
+      if (p.life >= p.max) continue;
+      p.vz -= p.g * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.z += p.vz * dt;
+      p.rot += p.vr * dt;
+      if (p.z < 0) {
+        p.z = 0;
+        p.vz = p.vz < -40 ? -p.vz * 0.3 : 0;
+        p.vx *= 0.5;
+        p.vy *= 0.5;
+        p.vr *= 0.5;
+      }
+      const a = 1 - p.life / p.max;
+      this.atlas.draw(ctx, p.frame, p.x, p.y - p.z * 0.6, p.scale * (1 + p.z * 0.004), p.rot, a < 0.3 ? a / 0.3 : 1);
+      ps[w++] = p;
+    }
+    ps.length = w;
+  }
+
+  private drawRings(ctx: CanvasRenderingContext2D, dt: number): void {
+    this.rings = this.rings.filter((r) => (r.life += dt) < r.max);
+    for (const r of this.rings) {
+      if (r.life < 0) continue;
+      const t = r.life / r.max;
+      ctx.strokeStyle = r.color;
+      ctx.globalAlpha = 1 - t;
+      ctx.lineWidth = 6 * (1 - t) + 1;
+      ctx.beginPath();
+      ctx.arc(r.x, r.y, easeOut(t) * r.radius, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  private drawFloaters(ctx: CanvasRenderingContext2D, dt: number): void {
+    this.floaters = this.floaters.filter((f) => (f.life += dt) < f.max);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = "rgba(20,14,10,0.6)";
+    const k = 1 / Math.max(0.75, Math.min(1, this.zoom)); // keep text readable when zoomed out
+    for (const f of this.floaters) {
+      const t = f.life / f.max;
+      f.y += f.vy * dt;
+      f.vy *= 1 - dt * 1.5;
+      const pop = t < 0.12 ? 0.6 + (t / 0.12) * 0.4 : 1;
+      ctx.font = `800 ${Math.round(f.size * pop * k)}px system-ui, sans-serif`;
+      ctx.globalAlpha = t > 0.7 ? (1 - t) / 0.3 : 1;
+      ctx.strokeText(f.text, f.x, f.y);
+      ctx.fillStyle = f.color;
+      ctx.fillText(f.text, f.x, f.y);
+    }
+    ctx.globalAlpha = 1;
+  }
+}

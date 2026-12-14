@@ -1,0 +1,1244 @@
+[
+  {
+    "id": "pine_log",
+    "name": "Pine Log",
+    "kind": "resource",
+    "value": 1,
+    "color": "#c89b62",
+    "category": "logs",
+    "fuel": 1
+  },
+  {
+    "id": "birch_log",
+    "name": "Birch Log",
+    "kind": "resource",
+    "value": 3,
+    "color": "#e8dcc4",
+    "category": "logs",
+    "fuel": 1
+  },
+  {
+    "id": "oak_log",
+    "name": "Oak Log",
+    "kind": "resource",
+    "value": 9,
+    "color": "#9a6b3c",
+    "category": "logs",
+    "fuel": 1
+  },
+  {
+    "id": "maple_log",
+    "name": "Maple Log",
+    "kind": "resource",
+    "value": 26,
+    "color": "#c7643a",
+    "category": "logs",
+    "fuel": 1
+  },
+  {
+    "id": "ironbark_log",
+    "name": "Ironbark Log",
+    "kind": "resource",
+    "value": 80,
+    "color": "#6f7680",
+    "category": "logs",
+    "fuel": 1
+  },
+  {
+    "id": "emberwood_log",
+    "name": "Emberwood Log",
+    "kind": "resource",
+    "value": 240,
+    "color": "#e0582f",
+    "category": "logs",
+    "fuel": 1
+  },
+  {
+    "id": "frostpine_log",
+    "name": "Frostpine Log",
+    "kind": "resource",
+    "value": 720,
+    "color": "#9fd3e6",
+    "category": "logs",
+    "fuel": 1
+  },
+  {
+    "id": "starwood_log",
+    "name": "Starwood Log",
+    "kind": "resource",
+    "value": 2200,
+    "color": "#b9a6ff",
+    "category": "logs",
+    "fuel": 1
+  },
+  {
+    "id": "heartwood_log",
+    "name": "Heartwood Log",
+    "kind": "resource",
+    "value": 6600,
+    "color": "#d8455e",
+    "category": "logs",
+    "fuel": 1
+  },
+  {
+    "id": "pine_plank",
+    "name": "Pine Plank",
+    "kind": "product",
+    "value": 3,
+    "color": "#dcb47c",
+    "category": "planks"
+  },
+  {
+    "id": "birch_plank",
+    "name": "Birch Plank",
+    "kind": "product",
+    "value": 9,
+    "color": "#f3ead6",
+    "category": "planks"
+  },
+  {
+    "id": "oak_plank",
+    "name": "Oak Plank",
+    "kind": "product",
+    "value": 27,
+    "color": "#b07f4c",
+    "category": "planks"
+  },
+  {
+    "id": "maple_plank",
+    "name": "Maple Plank",
+    "kind": "product",
+    "value": 78,
+    "color": "#d97a4e",
+    "category": "planks"
+  },
+  {
+    "id": "ironbark_plank",
+    "name": "Ironbark Plank",
+    "kind": "product",
+    "value": 240,
+    "color": "#8a919c",
+    "category": "planks"
+  },
+  {
+    "id": "emberwood_plank",
+    "name": "Emberwood Plank",
+    "kind": "product",
+    "value": 720,
+    "color": "#ef7348",
+    "category": "planks"
+  },
+  {
+    "id": "frostpine_plank",
+    "name": "Frostpine Plank",
+    "kind": "product",
+    "value": 2160,
+    "color": "#b8e2f0",
+    "category": "planks"
+  },
+  {
+    "id": "starwood_plank",
+    "name": "Starwood Plank",
+    "kind": "product",
+    "value": 6600,
+    "color": "#cbbcff",
+    "category": "planks"
+  },
+  {
+    "id": "heartwood_plank",
+    "name": "Heartwood Plank",
+    "kind": "product",
+    "value": 19800,
+    "color": "#e46a7f",
+    "category": "planks"
+  },
+  {
+    "id": "pine_crate",
+    "name": "Pine Crate",
+    "kind": "product",
+    "value": 14,
+    "color": "#c9a16a",
+    "category": "goods"
+  },
+  {
+    "id": "oak_chair",
+    "name": "Oak Chair",
+    "kind": "product",
+    "value": 120,
+    "color": "#a0703f",
+    "category": "goods"
+  },
+  {
+    "id": "maple_cabinet",
+    "name": "Maple Cabinet",
+    "kind": "product",
+    "value": 520,
+    "color": "#c86a3f",
+    "category": "goods"
+  },
+  {
+    "id": "ironbark_chest",
+    "name": "Ironbark Chest",
+    "kind": "product",
+    "value": 1600,
+    "color": "#7c838e",
+    "category": "goods"
+  },
+  {
+    "id": "ember_lantern",
+    "name": "Ember Lantern",
+    "kind": "product",
+    "value": 4800,
+    "color": "#f08a3c",
+    "category": "goods"
+  },
+  {
+    "id": "star_harp",
+    "name": "Starwood Harp",
+    "kind": "product",
+    "value": 46000,
+    "color": "#d6c9ff",
+    "category": "goods"
+  },
+  {
+    "id": "copper_ore",
+    "name": "Copper Ore",
+    "kind": "resource",
+    "category": "ore",
+    "value": 1.5,
+    "color": "#c8794a"
+  },
+  {
+    "id": "iron_ore",
+    "name": "Iron Ore",
+    "kind": "resource",
+    "category": "ore",
+    "value": 5,
+    "color": "#8d949c"
+  },
+  {
+    "id": "coal",
+    "name": "Coal",
+    "kind": "resource",
+    "category": "ore",
+    "value": 4,
+    "color": "#3a3a40",
+    "fuel": 3
+  },
+  {
+    "id": "silver_ore",
+    "name": "Silver Ore",
+    "kind": "resource",
+    "category": "ore",
+    "value": 14,
+    "color": "#d6dbe0"
+  },
+  {
+    "id": "cobalt_ore",
+    "name": "Cobalt Ore",
+    "kind": "resource",
+    "category": "ore",
+    "value": 40,
+    "color": "#3f6fd8"
+  },
+  {
+    "id": "glimmer_ore",
+    "name": "Glimmer Ore",
+    "kind": "resource",
+    "category": "ore",
+    "value": 120,
+    "color": "#6fe0c8"
+  },
+  {
+    "id": "emberite_ore",
+    "name": "Emberite Ore",
+    "kind": "resource",
+    "category": "ore",
+    "value": 360,
+    "color": "#ff6a3a"
+  },
+  {
+    "id": "starmetal_ore",
+    "name": "Starmetal Ore",
+    "kind": "resource",
+    "category": "ore",
+    "value": 1100,
+    "color": "#b8a6ff"
+  },
+  {
+    "id": "aether_ore",
+    "name": "Aether Ore",
+    "kind": "resource",
+    "category": "ore",
+    "value": 3300,
+    "color": "#f3e2ff"
+  },
+  {
+    "id": "sunfish",
+    "name": "Sunfish",
+    "kind": "resource",
+    "category": "fish",
+    "value": 2,
+    "color": "#f2c14e",
+    "heal": 6
+  },
+  {
+    "id": "trout",
+    "name": "River Trout",
+    "kind": "resource",
+    "category": "fish",
+    "value": 5,
+    "color": "#9bb87a",
+    "heal": 12
+  },
+  {
+    "id": "salmon",
+    "name": "Salmon",
+    "kind": "resource",
+    "category": "fish",
+    "value": 12,
+    "color": "#f08a6a",
+    "heal": 22
+  },
+  {
+    "id": "pike",
+    "name": "Pike",
+    "kind": "resource",
+    "category": "fish",
+    "value": 28,
+    "color": "#6f8f5a",
+    "heal": 36
+  },
+  {
+    "id": "mud_eel",
+    "name": "Mud Eel",
+    "kind": "resource",
+    "category": "fish",
+    "value": 60,
+    "color": "#6a5a48",
+    "heal": 55
+  },
+  {
+    "id": "silverfin",
+    "name": "Silverfin",
+    "kind": "resource",
+    "category": "fish",
+    "value": 140,
+    "color": "#cfd8e0",
+    "heal": 85
+  },
+  {
+    "id": "glowfin",
+    "name": "Glowfin",
+    "kind": "resource",
+    "category": "fish",
+    "value": 330,
+    "color": "#7fffd0",
+    "heal": 130
+  },
+  {
+    "id": "stormray",
+    "name": "Stormray",
+    "kind": "resource",
+    "category": "fish",
+    "value": 800,
+    "color": "#5a6fd8",
+    "heal": 200
+  },
+  {
+    "id": "deepmaw",
+    "name": "Deepmaw",
+    "kind": "resource",
+    "category": "fish",
+    "value": 2000,
+    "color": "#2a3a6a",
+    "heal": 300
+  },
+  {
+    "id": "briar_pelt",
+    "name": "Briar Pelt",
+    "kind": "rare",
+    "category": "rare",
+    "value": 25,
+    "color": "#8a6a4a"
+  },
+  {
+    "id": "barrow_bone",
+    "name": "Barrow Bone",
+    "kind": "rare",
+    "category": "rare",
+    "value": 120,
+    "color": "#e8e0c8"
+  },
+  {
+    "id": "ember_core",
+    "name": "Ember Core",
+    "kind": "rare",
+    "category": "rare",
+    "value": 500,
+    "color": "#ff7a2a"
+  },
+  {
+    "id": "frost_shard",
+    "name": "Frost Shard",
+    "kind": "rare",
+    "category": "rare",
+    "value": 2000,
+    "color": "#a8e6ff"
+  },
+  {
+    "id": "star_dust",
+    "name": "Star Dust",
+    "kind": "rare",
+    "category": "rare",
+    "value": 8000,
+    "color": "#fff3a0"
+  },
+  {
+    "id": "hollow_heart",
+    "name": "Hollow Heart",
+    "kind": "rare",
+    "category": "rare",
+    "value": 30000,
+    "color": "#b04aff"
+  },
+  {
+    "id": "wild_essence",
+    "name": "Wild Essence",
+    "kind": "rare",
+    "category": "rare",
+    "value": 100000,
+    "color": "#5dffb0"
+  },
+  {
+    "id": "copper_bar",
+    "name": "Copper Bar",
+    "kind": "product",
+    "category": "bars",
+    "value": 5.6,
+    "color": "#c8794a"
+  },
+  {
+    "id": "copper_hatchet",
+    "name": "Copper Hatchet",
+    "kind": "product",
+    "category": "tools",
+    "value": 21,
+    "color": "#c8794a",
+    "toolFor": "forestry",
+    "toolEffects": [
+      {
+        "type": "yieldMult",
+        "skill": "forestry",
+        "add": 0.2
+      },
+      {
+        "type": "autoRateMult",
+        "skill": "forestry",
+        "add": 0.1
+      }
+    ]
+  },
+  {
+    "id": "copper_pickaxe",
+    "name": "Copper Pickaxe",
+    "kind": "product",
+    "category": "tools",
+    "value": 21,
+    "color": "#c8794a",
+    "toolFor": "mining",
+    "toolEffects": [
+      {
+        "type": "yieldMult",
+        "skill": "mining",
+        "add": 0.2
+      },
+      {
+        "type": "autoRateMult",
+        "skill": "mining",
+        "add": 0.1
+      }
+    ]
+  },
+  {
+    "id": "copper_rod",
+    "name": "Copper Rod",
+    "kind": "product",
+    "category": "tools",
+    "value": 21,
+    "color": "#c8794a",
+    "toolFor": "fishing",
+    "toolEffects": [
+      {
+        "type": "yieldMult",
+        "skill": "fishing",
+        "add": 0.2
+      },
+      {
+        "type": "autoRateMult",
+        "skill": "fishing",
+        "add": 0.1
+      }
+    ]
+  },
+  {
+    "id": "copper_sword",
+    "name": "Copper Sword",
+    "kind": "product",
+    "category": "gear",
+    "value": 32,
+    "color": "#c8794a",
+    "equip": {
+      "slot": "weapon",
+      "attack": 4
+    }
+  },
+  {
+    "id": "copper_mail",
+    "name": "Copper Mail",
+    "kind": "product",
+    "category": "gear",
+    "value": 45,
+    "color": "#c8794a",
+    "equip": {
+      "slot": "armor",
+      "defense": 3,
+      "hp": 10
+    }
+  },
+  {
+    "id": "iron_bar",
+    "name": "Iron Bar",
+    "kind": "product",
+    "category": "bars",
+    "value": 19.6,
+    "color": "#8d949c"
+  },
+  {
+    "id": "iron_hatchet",
+    "name": "Iron Hatchet",
+    "kind": "product",
+    "category": "tools",
+    "value": 72,
+    "color": "#8d949c",
+    "toolFor": "forestry",
+    "toolEffects": [
+      {
+        "type": "yieldMult",
+        "skill": "forestry",
+        "add": 0.4
+      },
+      {
+        "type": "autoRateMult",
+        "skill": "forestry",
+        "add": 0.2
+      }
+    ]
+  },
+  {
+    "id": "iron_pickaxe",
+    "name": "Iron Pickaxe",
+    "kind": "product",
+    "category": "tools",
+    "value": 72,
+    "color": "#8d949c",
+    "toolFor": "mining",
+    "toolEffects": [
+      {
+        "type": "yieldMult",
+        "skill": "mining",
+        "add": 0.4
+      },
+      {
+        "type": "autoRateMult",
+        "skill": "mining",
+        "add": 0.2
+      }
+    ]
+  },
+  {
+    "id": "iron_rod",
+    "name": "Iron Rod",
+    "kind": "product",
+    "category": "tools",
+    "value": 72,
+    "color": "#8d949c",
+    "toolFor": "fishing",
+    "toolEffects": [
+      {
+        "type": "yieldMult",
+        "skill": "fishing",
+        "add": 0.4
+      },
+      {
+        "type": "autoRateMult",
+        "skill": "fishing",
+        "add": 0.2
+      }
+    ]
+  },
+  {
+    "id": "iron_sword",
+    "name": "Iron Sword",
+    "kind": "product",
+    "category": "gear",
+    "value": 108,
+    "color": "#8d949c",
+    "equip": {
+      "slot": "weapon",
+      "attack": 10
+    }
+  },
+  {
+    "id": "iron_mail",
+    "name": "Iron Mail",
+    "kind": "product",
+    "category": "gear",
+    "value": 157,
+    "color": "#8d949c",
+    "equip": {
+      "slot": "armor",
+      "defense": 8,
+      "hp": 25
+    }
+  },
+  {
+    "id": "silver_bar",
+    "name": "Silver Bar",
+    "kind": "product",
+    "category": "bars",
+    "value": 44.8,
+    "color": "#d6dbe0"
+  },
+  {
+    "id": "silver_hatchet",
+    "name": "Silver Hatchet",
+    "kind": "product",
+    "category": "tools",
+    "value": 175,
+    "color": "#d6dbe0",
+    "toolFor": "forestry",
+    "toolEffects": [
+      {
+        "type": "yieldMult",
+        "skill": "forestry",
+        "add": 0.6
+      },
+      {
+        "type": "autoRateMult",
+        "skill": "forestry",
+        "add": 0.3
+      }
+    ]
+  },
+  {
+    "id": "silver_pickaxe",
+    "name": "Silver Pickaxe",
+    "kind": "product",
+    "category": "tools",
+    "value": 175,
+    "color": "#d6dbe0",
+    "toolFor": "mining",
+    "toolEffects": [
+      {
+        "type": "yieldMult",
+        "skill": "mining",
+        "add": 0.6
+      },
+      {
+        "type": "autoRateMult",
+        "skill": "mining",
+        "add": 0.3
+      }
+    ]
+  },
+  {
+    "id": "silver_rod",
+    "name": "Silver Rod",
+    "kind": "product",
+    "category": "tools",
+    "value": 175,
+    "color": "#d6dbe0",
+    "toolFor": "fishing",
+    "toolEffects": [
+      {
+        "type": "yieldMult",
+        "skill": "fishing",
+        "add": 0.6
+      },
+      {
+        "type": "autoRateMult",
+        "skill": "fishing",
+        "add": 0.3
+      }
+    ]
+  },
+  {
+    "id": "silver_sword",
+    "name": "Silver Sword",
+    "kind": "product",
+    "category": "gear",
+    "value": 258,
+    "color": "#d6dbe0",
+    "equip": {
+      "slot": "weapon",
+      "attack": 22
+    }
+  },
+  {
+    "id": "silver_mail",
+    "name": "Silver Mail",
+    "kind": "product",
+    "category": "gear",
+    "value": 438,
+    "color": "#d6dbe0",
+    "equip": {
+      "slot": "armor",
+      "defense": 18,
+      "hp": 50
+    }
+  },
+  {
+    "id": "cobalt_bar",
+    "name": "Cobalt Bar",
+    "kind": "product",
+    "category": "bars",
+    "value": 123.2,
+    "color": "#3f6fd8"
+  },
+  {
+    "id": "cobalt_hatchet",
+    "name": "Cobalt Hatchet",
+    "kind": "product",
+    "category": "tools",
+    "value": 487,
+    "color": "#3f6fd8",
+    "toolFor": "forestry",
+    "toolEffects": [
+      {
+        "type": "yieldMult",
+        "skill": "forestry",
+        "add": 0.8
+      },
+      {
+        "type": "autoRateMult",
+        "skill": "forestry",
+        "add": 0.4
+      }
+    ]
+  },
+  {
+    "id": "cobalt_pickaxe",
+    "name": "Cobalt Pickaxe",
+    "kind": "product",
+    "category": "tools",
+    "value": 487,
+    "color": "#3f6fd8",
+    "toolFor": "mining",
+    "toolEffects": [
+      {
+        "type": "yieldMult",
+        "skill": "mining",
+        "add": 0.8
+      },
+      {
+        "type": "autoRateMult",
+        "skill": "mining",
+        "add": 0.4
+      }
+    ]
+  },
+  {
+    "id": "cobalt_rod",
+    "name": "Cobalt Rod",
+    "kind": "product",
+    "category": "tools",
+    "value": 487,
+    "color": "#3f6fd8",
+    "toolFor": "fishing",
+    "toolEffects": [
+      {
+        "type": "yieldMult",
+        "skill": "fishing",
+        "add": 0.8
+      },
+      {
+        "type": "autoRateMult",
+        "skill": "fishing",
+        "add": 0.4
+      }
+    ]
+  },
+  {
+    "id": "cobalt_sword",
+    "name": "Cobalt Sword",
+    "kind": "product",
+    "category": "gear",
+    "value": 756,
+    "color": "#3f6fd8",
+    "equip": {
+      "slot": "weapon",
+      "attack": 45
+    }
+  },
+  {
+    "id": "cobalt_mail",
+    "name": "Cobalt Mail",
+    "kind": "product",
+    "category": "gear",
+    "value": 1370,
+    "color": "#3f6fd8",
+    "equip": {
+      "slot": "armor",
+      "defense": 38,
+      "hp": 90
+    }
+  },
+  {
+    "id": "glimmer_bar",
+    "name": "Glimmer Bar",
+    "kind": "product",
+    "category": "bars",
+    "value": 347.2,
+    "color": "#6fe0c8"
+  },
+  {
+    "id": "glimmer_hatchet",
+    "name": "Glimmer Hatchet",
+    "kind": "product",
+    "category": "tools",
+    "value": 1402,
+    "color": "#6fe0c8",
+    "toolFor": "forestry",
+    "toolEffects": [
+      {
+        "type": "yieldMult",
+        "skill": "forestry",
+        "add": 1.0
+      },
+      {
+        "type": "autoRateMult",
+        "skill": "forestry",
+        "add": 0.5
+      }
+    ]
+  },
+  {
+    "id": "glimmer_pickaxe",
+    "name": "Glimmer Pickaxe",
+    "kind": "product",
+    "category": "tools",
+    "value": 1402,
+    "color": "#6fe0c8",
+    "toolFor": "mining",
+    "toolEffects": [
+      {
+        "type": "yieldMult",
+        "skill": "mining",
+        "add": 1.0
+      },
+      {
+        "type": "autoRateMult",
+        "skill": "mining",
+        "add": 0.5
+      }
+    ]
+  },
+  {
+    "id": "glimmer_rod",
+    "name": "Glimmer Rod",
+    "kind": "product",
+    "category": "tools",
+    "value": 1402,
+    "color": "#6fe0c8",
+    "toolFor": "fishing",
+    "toolEffects": [
+      {
+        "type": "yieldMult",
+        "skill": "fishing",
+        "add": 1.0
+      },
+      {
+        "type": "autoRateMult",
+        "skill": "fishing",
+        "add": 0.5
+      }
+    ]
+  },
+  {
+    "id": "glimmer_sword",
+    "name": "Glimmer Sword",
+    "kind": "product",
+    "category": "gear",
+    "value": 2243,
+    "color": "#6fe0c8",
+    "equip": {
+      "slot": "weapon",
+      "attack": 90
+    }
+  },
+  {
+    "id": "glimmer_mail",
+    "name": "Glimmer Mail",
+    "kind": "product",
+    "category": "gear",
+    "value": 4378,
+    "color": "#6fe0c8",
+    "equip": {
+      "slot": "armor",
+      "defense": 75,
+      "hp": 150
+    }
+  },
+  {
+    "id": "emberite_bar",
+    "name": "Emberite Bar",
+    "kind": "product",
+    "category": "bars",
+    "value": 1024.8,
+    "color": "#ff6a3a"
+  },
+  {
+    "id": "emberite_hatchet",
+    "name": "Emberite Hatchet",
+    "kind": "product",
+    "category": "tools",
+    "value": 4154,
+    "color": "#ff6a3a",
+    "toolFor": "forestry",
+    "toolEffects": [
+      {
+        "type": "yieldMult",
+        "skill": "forestry",
+        "add": 1.2
+      },
+      {
+        "type": "autoRateMult",
+        "skill": "forestry",
+        "add": 0.6
+      }
+    ]
+  },
+  {
+    "id": "emberite_pickaxe",
+    "name": "Emberite Pickaxe",
+    "kind": "product",
+    "category": "tools",
+    "value": 4154,
+    "color": "#ff6a3a",
+    "toolFor": "mining",
+    "toolEffects": [
+      {
+        "type": "yieldMult",
+        "skill": "mining",
+        "add": 1.2
+      },
+      {
+        "type": "autoRateMult",
+        "skill": "mining",
+        "add": 0.6
+      }
+    ]
+  },
+  {
+    "id": "emberite_rod",
+    "name": "Emberite Rod",
+    "kind": "product",
+    "category": "tools",
+    "value": 4154,
+    "color": "#ff6a3a",
+    "toolFor": "fishing",
+    "toolEffects": [
+      {
+        "type": "yieldMult",
+        "skill": "fishing",
+        "add": 1.2
+      },
+      {
+        "type": "autoRateMult",
+        "skill": "fishing",
+        "add": 0.6
+      }
+    ]
+  },
+  {
+    "id": "emberite_sword",
+    "name": "Emberite Sword",
+    "kind": "product",
+    "category": "gear",
+    "value": 6871,
+    "color": "#ff6a3a",
+    "equip": {
+      "slot": "weapon",
+      "attack": 170
+    }
+  },
+  {
+    "id": "emberite_mail",
+    "name": "Emberite Mail",
+    "kind": "product",
+    "category": "gear",
+    "value": 14598,
+    "color": "#ff6a3a",
+    "equip": {
+      "slot": "armor",
+      "defense": 140,
+      "hp": 240
+    }
+  },
+  {
+    "id": "starmetal_bar",
+    "name": "Starmetal Bar",
+    "kind": "product",
+    "category": "bars",
+    "value": 3096.8,
+    "color": "#b8a6ff"
+  },
+  {
+    "id": "starmetal_hatchet",
+    "name": "Starmetal Hatchet",
+    "kind": "product",
+    "category": "tools",
+    "value": 19190,
+    "color": "#b8a6ff",
+    "toolFor": "forestry",
+    "toolEffects": [
+      {
+        "type": "yieldMult",
+        "skill": "forestry",
+        "add": 1.4
+      },
+      {
+        "type": "autoRateMult",
+        "skill": "forestry",
+        "add": 0.7
+      }
+    ]
+  },
+  {
+    "id": "starmetal_pickaxe",
+    "name": "Starmetal Pickaxe",
+    "kind": "product",
+    "category": "tools",
+    "value": 19190,
+    "color": "#b8a6ff",
+    "toolFor": "mining",
+    "toolEffects": [
+      {
+        "type": "yieldMult",
+        "skill": "mining",
+        "add": 1.4
+      },
+      {
+        "type": "autoRateMult",
+        "skill": "mining",
+        "add": 0.7
+      }
+    ]
+  },
+  {
+    "id": "starmetal_rod",
+    "name": "Starmetal Rod",
+    "kind": "product",
+    "category": "tools",
+    "value": 19190,
+    "color": "#b8a6ff",
+    "toolFor": "fishing",
+    "toolEffects": [
+      {
+        "type": "yieldMult",
+        "skill": "fishing",
+        "add": 1.4
+      },
+      {
+        "type": "autoRateMult",
+        "skill": "fishing",
+        "add": 0.7
+      }
+    ]
+  },
+  {
+    "id": "starmetal_sword",
+    "name": "Starmetal Sword",
+    "kind": "product",
+    "category": "gear",
+    "value": 28625,
+    "color": "#b8a6ff",
+    "equip": {
+      "slot": "weapon",
+      "attack": 320
+    }
+  },
+  {
+    "id": "starmetal_mail",
+    "name": "Starmetal Mail",
+    "kind": "product",
+    "category": "gear",
+    "value": 50374,
+    "color": "#b8a6ff",
+    "equip": {
+      "slot": "armor",
+      "defense": 260,
+      "hp": 380
+    }
+  },
+  {
+    "id": "aether_bar",
+    "name": "Aether Bar",
+    "kind": "product",
+    "category": "bars",
+    "value": 9262.4,
+    "color": "#f3e2ff"
+  },
+  {
+    "id": "aether_hatchet",
+    "name": "Aether Hatchet",
+    "kind": "product",
+    "category": "tools",
+    "value": 57487,
+    "color": "#f3e2ff",
+    "toolFor": "forestry",
+    "toolEffects": [
+      {
+        "type": "yieldMult",
+        "skill": "forestry",
+        "add": 1.6
+      },
+      {
+        "type": "autoRateMult",
+        "skill": "forestry",
+        "add": 0.8
+      }
+    ]
+  },
+  {
+    "id": "aether_pickaxe",
+    "name": "Aether Pickaxe",
+    "kind": "product",
+    "category": "tools",
+    "value": 57487,
+    "color": "#f3e2ff",
+    "toolFor": "mining",
+    "toolEffects": [
+      {
+        "type": "yieldMult",
+        "skill": "mining",
+        "add": 1.6
+      },
+      {
+        "type": "autoRateMult",
+        "skill": "mining",
+        "add": 0.8
+      }
+    ]
+  },
+  {
+    "id": "aether_rod",
+    "name": "Aether Rod",
+    "kind": "product",
+    "category": "tools",
+    "value": 57487,
+    "color": "#f3e2ff",
+    "toolFor": "fishing",
+    "toolEffects": [
+      {
+        "type": "yieldMult",
+        "skill": "fishing",
+        "add": 1.6
+      },
+      {
+        "type": "autoRateMult",
+        "skill": "fishing",
+        "add": 0.8
+      }
+    ]
+  },
+  {
+    "id": "aether_sword",
+    "name": "Aether Sword",
+    "kind": "product",
+    "category": "gear",
+    "value": 88940,
+    "color": "#f3e2ff",
+    "equip": {
+      "slot": "weapon",
+      "attack": 600
+    }
+  },
+  {
+    "id": "aether_mail",
+    "name": "Aether Mail",
+    "kind": "product",
+    "category": "gear",
+    "value": 170099,
+    "color": "#f3e2ff",
+    "equip": {
+      "slot": "armor",
+      "defense": 480,
+      "hp": 600
+    }
+  },
+  {
+    "id": "thornproof_boots",
+    "name": "Thornproof Boots",
+    "kind": "product",
+    "category": "gear",
+    "value": 40,
+    "color": "#8a5a3a",
+    "ward": "thorns"
+  },
+  {
+    "id": "barrow_lantern",
+    "name": "Barrow Lantern",
+    "kind": "product",
+    "category": "gear",
+    "value": 160,
+    "color": "#f0c060",
+    "ward": "chill"
+  },
+  {
+    "id": "ember_cloak",
+    "name": "Ember Cloak",
+    "kind": "product",
+    "category": "gear",
+    "value": 900,
+    "color": "#c84a2a",
+    "ward": "heat"
+  },
+  {
+    "id": "fur_gloves",
+    "name": "Fur-lined Gloves",
+    "kind": "product",
+    "category": "gear",
+    "value": 3200,
+    "color": "#b89a7a",
+    "ward": "cold"
+  },
+  {
+    "id": "star_glass_charm",
+    "name": "Star-glass Charm",
+    "kind": "product",
+    "category": "gear",
+    "value": 12000,
+    "color": "#e8f0ff",
+    "ward": "starsick"
+  },
+  {
+    "id": "warding_talisman",
+    "name": "Warding Talisman",
+    "kind": "product",
+    "category": "gear",
+    "value": 45000,
+    "color": "#9a6ad8",
+    "ward": "gloom"
+  },
+  {
+    "id": "wildwalker_boots",
+    "name": "Wildwalker Boots",
+    "kind": "product",
+    "category": "gear",
+    "value": 150000,
+    "color": "#4aa87a",
+    "ward": "tangle"
+  }
+]

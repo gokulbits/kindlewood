@@ -1,0 +1,171 @@
+[
+  {
+    "id": "quarry",
+    "name": "Quarry Path",
+    "desc": "Clear a path to the rocks. Unlocks Mining.",
+    "gold": 100,
+    "items": {
+      "pine_log": 25
+    },
+    "unlocksSkill": "mining",
+    "goldGrowth": 1,
+    "itemGrowth": 1,
+    "maxLevel": 1,
+    "effects": []
+  },
+  {
+    "id": "dock",
+    "name": "Fishing Dock",
+    "desc": "A little jetty on the pond. Unlocks Fishing.",
+    "gold": 350,
+    "items": {
+      "pine_plank": 12,
+      "copper_ore": 10
+    },
+    "unlocksSkill": "fishing",
+    "goldGrowth": 1,
+    "itemGrowth": 1,
+    "maxLevel": 1,
+    "effects": []
+  },
+  {
+    "id": "forge",
+    "name": "Forge",
+    "desc": "Furnace and anvil. Unlocks Smithing: bars, tools and gear.",
+    "gold": 1200,
+    "items": {
+      "copper_ore": 40,
+      "birch_plank": 8
+    },
+    "unlocksSkill": "smithing",
+    "goldGrowth": 1,
+    "itemGrowth": 1,
+    "maxLevel": 1,
+    "effects": []
+  },
+  {
+    "id": "training_yard",
+    "name": "Training Yard",
+    "desc": "A gate to the wilds. Unlocks Combat and its rare drops.",
+    "gold": 3500,
+    "items": {
+      "copper_sword": 1,
+      "oak_plank": 6
+    },
+    "unlocksSkill": "combat",
+    "goldGrowth": 1,
+    "itemGrowth": 1,
+    "maxLevel": 1,
+    "effects": []
+  },
+  {
+    "id": "sawmill",
+    "name": "Sawmill",
+    "desc": "Apprentices work 15% faster per level.",
+    "gold": 2500,
+    "items": {
+      "oak_plank": 10
+    },
+    "goldGrowth": 3,
+    "itemGrowth": 1.8,
+    "maxLevel": 10,
+    "effects": [
+      {
+        "type": "autoRateMult",
+        "skill": "joinery",
+        "add": 0.15
+      }
+    ]
+  },
+  {
+    "id": "smelter",
+    "name": "Smelter",
+    "desc": "Forge hands work 15% faster per level.",
+    "gold": 4000,
+    "items": {
+      "iron_bar": 5
+    },
+    "goldGrowth": 3,
+    "itemGrowth": 1.8,
+    "maxLevel": 10,
+    "effects": [
+      {
+        "type": "autoRateMult",
+        "skill": "smithing",
+        "add": 0.15
+      }
+    ]
+  },
+  {
+    "id": "lumber_shed",
+    "name": "Lumber Shed",
+    "desc": "+10% logs, ore and fish per level.",
+    "gold": 1800,
+    "items": {
+      "birch_plank": 10,
+      "copper_bar": 4
+    },
+    "goldGrowth": 3,
+    "itemGrowth": 1.8,
+    "maxLevel": 10,
+    "effects": [
+      {
+        "type": "yieldMult",
+        "skill": "forestry",
+        "add": 0.1
+      },
+      {
+        "type": "yieldMult",
+        "skill": "mining",
+        "add": 0.1
+      },
+      {
+        "type": "yieldMult",
+        "skill": "fishing",
+        "add": 0.1
+      }
+    ]
+  },
+  {
+    "id": "smokehouse",
+    "name": "Smokehouse",
+    "desc": "Food heals 20% more per level.",
+    "gold": 3000,
+    "items": {
+      "trout": 20,
+      "birch_plank": 5
+    },
+    "goldGrowth": 3,
+    "itemGrowth": 1.8,
+    "maxLevel": 10,
+    "effects": [
+      {
+        "type": "healMult",
+        "add": 0.2
+      }
+    ]
+  },
+  {
+    "id": "watchtower",
+    "name": "Watchtower",
+    "desc": "+10% attack and +5% rare drops per level.",
+    "gold": 8000,
+    "items": {
+      "barrow_bone": 3,
+      "iron_bar": 10
+    },
+    "goldGrowth": 3,
+    "itemGrowth": 1.8,
+    "maxLevel": 10,
+    "effects": [
+      {
+        "type": "attackMult",
+        "add": 0.1
+      },
+      {
+        "type": "dropMult",
+        "add": 0.05
+      }
+    ]
+  }
+]

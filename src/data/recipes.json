@@ -1,0 +1,974 @@
+[
+  {
+    "id": "pine_plank",
+    "skill": "joinery",
+    "level": 1,
+    "inputs": {
+      "pine_log": 2
+    },
+    "output": {
+      "item": "pine_plank",
+      "qty": 1
+    },
+    "xp": 8
+  },
+  {
+    "id": "birch_plank",
+    "skill": "joinery",
+    "level": 4,
+    "inputs": {
+      "birch_log": 2
+    },
+    "output": {
+      "item": "birch_plank",
+      "qty": 1
+    },
+    "xp": 11
+  },
+  {
+    "id": "pine_crate",
+    "skill": "joinery",
+    "level": 7,
+    "inputs": {
+      "pine_plank": 3
+    },
+    "output": {
+      "item": "pine_crate",
+      "qty": 1
+    },
+    "xp": 18
+  },
+  {
+    "id": "barrow_lantern",
+    "skill": "joinery",
+    "level": 8,
+    "inputs": {
+      "birch_plank": 3,
+      "briar_pelt": 2
+    },
+    "output": {
+      "item": "barrow_lantern",
+      "qty": 1
+    },
+    "xp": 40
+  },
+  {
+    "id": "oak_plank",
+    "skill": "joinery",
+    "level": 10,
+    "inputs": {
+      "oak_log": 2
+    },
+    "output": {
+      "item": "oak_plank",
+      "qty": 1
+    },
+    "xp": 16
+  },
+  {
+    "id": "oak_chair",
+    "skill": "joinery",
+    "level": 16,
+    "inputs": {
+      "oak_plank": 3,
+      "birch_plank": 1
+    },
+    "output": {
+      "item": "oak_chair",
+      "qty": 1
+    },
+    "xp": 60
+  },
+  {
+    "id": "maple_plank",
+    "skill": "joinery",
+    "level": 18,
+    "inputs": {
+      "maple_log": 2
+    },
+    "output": {
+      "item": "maple_plank",
+      "qty": 1
+    },
+    "xp": 21
+  },
+  {
+    "id": "maple_cabinet",
+    "skill": "joinery",
+    "level": 26,
+    "inputs": {
+      "maple_plank": 5,
+      "oak_plank": 2
+    },
+    "output": {
+      "item": "maple_cabinet",
+      "qty": 1
+    },
+    "xp": 130
+  },
+  {
+    "id": "ironbark_plank",
+    "skill": "joinery",
+    "level": 28,
+    "inputs": {
+      "ironbark_log": 2
+    },
+    "output": {
+      "item": "ironbark_plank",
+      "qty": 1
+    },
+    "xp": 27
+  },
+  {
+    "id": "ironbark_chest",
+    "skill": "joinery",
+    "level": 36,
+    "inputs": {
+      "ironbark_plank": 5,
+      "pine_crate": 1
+    },
+    "output": {
+      "item": "ironbark_chest",
+      "qty": 1
+    },
+    "xp": 170
+  },
+  {
+    "id": "emberwood_plank",
+    "skill": "joinery",
+    "level": 40,
+    "inputs": {
+      "emberwood_log": 2
+    },
+    "output": {
+      "item": "emberwood_plank",
+      "qty": 1
+    },
+    "xp": 33
+  },
+  {
+    "id": "ember_lantern",
+    "skill": "joinery",
+    "level": 47,
+    "inputs": {
+      "emberwood_plank": 5,
+      "ironbark_plank": 1
+    },
+    "output": {
+      "item": "ember_lantern",
+      "qty": 1
+    },
+    "xp": 210
+  },
+  {
+    "id": "frostpine_plank",
+    "skill": "joinery",
+    "level": 52,
+    "inputs": {
+      "frostpine_log": 2
+    },
+    "output": {
+      "item": "frostpine_plank",
+      "qty": 1
+    },
+    "xp": 41
+  },
+  {
+    "id": "warding_talisman",
+    "skill": "joinery",
+    "level": 55,
+    "inputs": {
+      "frostpine_plank": 3,
+      "star_dust": 1
+    },
+    "output": {
+      "item": "warding_talisman",
+      "qty": 1
+    },
+    "xp": 220
+  },
+  {
+    "id": "starwood_plank",
+    "skill": "joinery",
+    "level": 66,
+    "inputs": {
+      "starwood_log": 2
+    },
+    "output": {
+      "item": "starwood_plank",
+      "qty": 1
+    },
+    "xp": 50
+  },
+  {
+    "id": "wildwalker_boots",
+    "skill": "joinery",
+    "level": 70,
+    "inputs": {
+      "starwood_plank": 3,
+      "hollow_heart": 1
+    },
+    "output": {
+      "item": "wildwalker_boots",
+      "qty": 1
+    },
+    "xp": 300
+  },
+  {
+    "id": "star_harp",
+    "skill": "joinery",
+    "level": 74,
+    "inputs": {
+      "starwood_plank": 6,
+      "frostpine_plank": 2
+    },
+    "output": {
+      "item": "star_harp",
+      "qty": 1
+    },
+    "xp": 380
+  },
+  {
+    "id": "heartwood_plank",
+    "skill": "joinery",
+    "level": 82,
+    "inputs": {
+      "heartwood_log": 2
+    },
+    "output": {
+      "item": "heartwood_plank",
+      "qty": 1
+    },
+    "xp": 62
+  },
+  {
+    "id": "copper_bar",
+    "skill": "smithing",
+    "level": 1,
+    "inputs": {
+      "copper_ore": 2,
+      "fuel": 1
+    },
+    "output": {
+      "item": "copper_bar",
+      "qty": 1
+    },
+    "xp": 8
+  },
+  {
+    "id": "copper_hatchet",
+    "skill": "smithing",
+    "level": 3,
+    "inputs": {
+      "copper_bar": 2,
+      "pine_plank": 1
+    },
+    "output": {
+      "item": "copper_hatchet",
+      "qty": 1
+    },
+    "xp": 20
+  },
+  {
+    "id": "copper_pickaxe",
+    "skill": "smithing",
+    "level": 3,
+    "inputs": {
+      "copper_bar": 2,
+      "pine_plank": 1
+    },
+    "output": {
+      "item": "copper_pickaxe",
+      "qty": 1
+    },
+    "xp": 20
+  },
+  {
+    "id": "copper_rod",
+    "skill": "smithing",
+    "level": 3,
+    "inputs": {
+      "copper_bar": 1,
+      "pine_plank": 2
+    },
+    "output": {
+      "item": "copper_rod",
+      "qty": 1
+    },
+    "xp": 20
+  },
+  {
+    "id": "thornproof_boots",
+    "skill": "smithing",
+    "level": 3,
+    "inputs": {
+      "copper_bar": 2,
+      "pine_plank": 1
+    },
+    "output": {
+      "item": "thornproof_boots",
+      "qty": 1
+    },
+    "xp": 20
+  },
+  {
+    "id": "copper_sword",
+    "skill": "smithing",
+    "level": 5,
+    "inputs": {
+      "copper_bar": 4
+    },
+    "output": {
+      "item": "copper_sword",
+      "qty": 1
+    },
+    "xp": 28
+  },
+  {
+    "id": "copper_mail",
+    "skill": "smithing",
+    "level": 7,
+    "inputs": {
+      "copper_bar": 5
+    },
+    "output": {
+      "item": "copper_mail",
+      "qty": 1
+    },
+    "xp": 40
+  },
+  {
+    "id": "iron_bar",
+    "skill": "smithing",
+    "level": 10,
+    "inputs": {
+      "iron_ore": 2,
+      "fuel": 2
+    },
+    "output": {
+      "item": "iron_bar",
+      "qty": 1
+    },
+    "xp": 12
+  },
+  {
+    "id": "iron_hatchet",
+    "skill": "smithing",
+    "level": 12,
+    "inputs": {
+      "iron_bar": 2,
+      "birch_plank": 1
+    },
+    "output": {
+      "item": "iron_hatchet",
+      "qty": 1
+    },
+    "xp": 30
+  },
+  {
+    "id": "iron_pickaxe",
+    "skill": "smithing",
+    "level": 12,
+    "inputs": {
+      "iron_bar": 2,
+      "birch_plank": 1
+    },
+    "output": {
+      "item": "iron_pickaxe",
+      "qty": 1
+    },
+    "xp": 30
+  },
+  {
+    "id": "iron_rod",
+    "skill": "smithing",
+    "level": 12,
+    "inputs": {
+      "iron_bar": 1,
+      "birch_plank": 2
+    },
+    "output": {
+      "item": "iron_rod",
+      "qty": 1
+    },
+    "xp": 30
+  },
+  {
+    "id": "iron_sword",
+    "skill": "smithing",
+    "level": 14,
+    "inputs": {
+      "iron_bar": 3,
+      "birch_plank": 1
+    },
+    "output": {
+      "item": "iron_sword",
+      "qty": 1
+    },
+    "xp": 42
+  },
+  {
+    "id": "iron_mail",
+    "skill": "smithing",
+    "level": 16,
+    "inputs": {
+      "iron_bar": 5
+    },
+    "output": {
+      "item": "iron_mail",
+      "qty": 1
+    },
+    "xp": 60
+  },
+  {
+    "id": "silver_bar",
+    "skill": "smithing",
+    "level": 20,
+    "inputs": {
+      "silver_ore": 2,
+      "fuel": 2
+    },
+    "output": {
+      "item": "silver_bar",
+      "qty": 1
+    },
+    "xp": 17
+  },
+  {
+    "id": "ember_cloak",
+    "skill": "smithing",
+    "level": 20,
+    "inputs": {
+      "silver_bar": 2,
+      "barrow_bone": 2
+    },
+    "output": {
+      "item": "ember_cloak",
+      "qty": 1
+    },
+    "xp": 70
+  },
+  {
+    "id": "silver_hatchet",
+    "skill": "smithing",
+    "level": 22,
+    "inputs": {
+      "silver_bar": 2,
+      "oak_plank": 1
+    },
+    "output": {
+      "item": "silver_hatchet",
+      "qty": 1
+    },
+    "xp": 42
+  },
+  {
+    "id": "silver_pickaxe",
+    "skill": "smithing",
+    "level": 22,
+    "inputs": {
+      "silver_bar": 2,
+      "oak_plank": 1
+    },
+    "output": {
+      "item": "silver_pickaxe",
+      "qty": 1
+    },
+    "xp": 42
+  },
+  {
+    "id": "silver_rod",
+    "skill": "smithing",
+    "level": 22,
+    "inputs": {
+      "silver_bar": 1,
+      "oak_plank": 2
+    },
+    "output": {
+      "item": "silver_rod",
+      "qty": 1
+    },
+    "xp": 42
+  },
+  {
+    "id": "silver_sword",
+    "skill": "smithing",
+    "level": 24,
+    "inputs": {
+      "silver_bar": 3,
+      "oak_plank": 1
+    },
+    "output": {
+      "item": "silver_sword",
+      "qty": 1
+    },
+    "xp": 60
+  },
+  {
+    "id": "silver_mail",
+    "skill": "smithing",
+    "level": 26,
+    "inputs": {
+      "silver_bar": 5,
+      "briar_pelt": 2
+    },
+    "output": {
+      "item": "silver_mail",
+      "qty": 1
+    },
+    "xp": 85
+  },
+  {
+    "id": "cobalt_bar",
+    "skill": "smithing",
+    "level": 30,
+    "inputs": {
+      "cobalt_ore": 2,
+      "fuel": 3
+    },
+    "output": {
+      "item": "cobalt_bar",
+      "qty": 1
+    },
+    "xp": 23
+  },
+  {
+    "id": "cobalt_hatchet",
+    "skill": "smithing",
+    "level": 32,
+    "inputs": {
+      "cobalt_bar": 2,
+      "maple_plank": 1
+    },
+    "output": {
+      "item": "cobalt_hatchet",
+      "qty": 1
+    },
+    "xp": 58
+  },
+  {
+    "id": "cobalt_pickaxe",
+    "skill": "smithing",
+    "level": 32,
+    "inputs": {
+      "cobalt_bar": 2,
+      "maple_plank": 1
+    },
+    "output": {
+      "item": "cobalt_pickaxe",
+      "qty": 1
+    },
+    "xp": 58
+  },
+  {
+    "id": "cobalt_rod",
+    "skill": "smithing",
+    "level": 32,
+    "inputs": {
+      "cobalt_bar": 1,
+      "maple_plank": 2
+    },
+    "output": {
+      "item": "cobalt_rod",
+      "qty": 1
+    },
+    "xp": 58
+  },
+  {
+    "id": "fur_gloves",
+    "skill": "smithing",
+    "level": 32,
+    "inputs": {
+      "cobalt_bar": 2,
+      "ember_core": 2
+    },
+    "output": {
+      "item": "fur_gloves",
+      "qty": 1
+    },
+    "xp": 110
+  },
+  {
+    "id": "cobalt_sword",
+    "skill": "smithing",
+    "level": 34,
+    "inputs": {
+      "cobalt_bar": 3,
+      "maple_plank": 1,
+      "briar_pelt": 1
+    },
+    "output": {
+      "item": "cobalt_sword",
+      "qty": 1
+    },
+    "xp": 80
+  },
+  {
+    "id": "cobalt_mail",
+    "skill": "smithing",
+    "level": 36,
+    "inputs": {
+      "cobalt_bar": 5,
+      "barrow_bone": 2
+    },
+    "output": {
+      "item": "cobalt_mail",
+      "qty": 1
+    },
+    "xp": 115
+  },
+  {
+    "id": "glimmer_bar",
+    "skill": "smithing",
+    "level": 42,
+    "inputs": {
+      "glimmer_ore": 2,
+      "fuel": 3
+    },
+    "output": {
+      "item": "glimmer_bar",
+      "qty": 1
+    },
+    "xp": 30
+  },
+  {
+    "id": "glimmer_hatchet",
+    "skill": "smithing",
+    "level": 44,
+    "inputs": {
+      "glimmer_bar": 2,
+      "ironbark_plank": 1
+    },
+    "output": {
+      "item": "glimmer_hatchet",
+      "qty": 1
+    },
+    "xp": 75
+  },
+  {
+    "id": "glimmer_pickaxe",
+    "skill": "smithing",
+    "level": 44,
+    "inputs": {
+      "glimmer_bar": 2,
+      "ironbark_plank": 1
+    },
+    "output": {
+      "item": "glimmer_pickaxe",
+      "qty": 1
+    },
+    "xp": 75
+  },
+  {
+    "id": "glimmer_rod",
+    "skill": "smithing",
+    "level": 44,
+    "inputs": {
+      "glimmer_bar": 1,
+      "ironbark_plank": 2
+    },
+    "output": {
+      "item": "glimmer_rod",
+      "qty": 1
+    },
+    "xp": 75
+  },
+  {
+    "id": "star_glass_charm",
+    "skill": "smithing",
+    "level": 45,
+    "inputs": {
+      "glimmer_bar": 2,
+      "frost_shard": 1
+    },
+    "output": {
+      "item": "star_glass_charm",
+      "qty": 1
+    },
+    "xp": 160
+  },
+  {
+    "id": "glimmer_sword",
+    "skill": "smithing",
+    "level": 46,
+    "inputs": {
+      "glimmer_bar": 3,
+      "ironbark_plank": 1,
+      "barrow_bone": 1
+    },
+    "output": {
+      "item": "glimmer_sword",
+      "qty": 1
+    },
+    "xp": 105
+  },
+  {
+    "id": "glimmer_mail",
+    "skill": "smithing",
+    "level": 48,
+    "inputs": {
+      "glimmer_bar": 5,
+      "ember_core": 2
+    },
+    "output": {
+      "item": "glimmer_mail",
+      "qty": 1
+    },
+    "xp": 150
+  },
+  {
+    "id": "emberite_bar",
+    "skill": "smithing",
+    "level": 55,
+    "inputs": {
+      "emberite_ore": 2,
+      "fuel": 4
+    },
+    "output": {
+      "item": "emberite_bar",
+      "qty": 1
+    },
+    "xp": 38
+  },
+  {
+    "id": "emberite_hatchet",
+    "skill": "smithing",
+    "level": 57,
+    "inputs": {
+      "emberite_bar": 2,
+      "emberwood_plank": 1
+    },
+    "output": {
+      "item": "emberite_hatchet",
+      "qty": 1
+    },
+    "xp": 95
+  },
+  {
+    "id": "emberite_pickaxe",
+    "skill": "smithing",
+    "level": 57,
+    "inputs": {
+      "emberite_bar": 2,
+      "emberwood_plank": 1
+    },
+    "output": {
+      "item": "emberite_pickaxe",
+      "qty": 1
+    },
+    "xp": 95
+  },
+  {
+    "id": "emberite_rod",
+    "skill": "smithing",
+    "level": 57,
+    "inputs": {
+      "emberite_bar": 1,
+      "emberwood_plank": 2
+    },
+    "output": {
+      "item": "emberite_rod",
+      "qty": 1
+    },
+    "xp": 95
+  },
+  {
+    "id": "emberite_sword",
+    "skill": "smithing",
+    "level": 59,
+    "inputs": {
+      "emberite_bar": 3,
+      "emberwood_plank": 1,
+      "ember_core": 1
+    },
+    "output": {
+      "item": "emberite_sword",
+      "qty": 1
+    },
+    "xp": 133
+  },
+  {
+    "id": "emberite_mail",
+    "skill": "smithing",
+    "level": 61,
+    "inputs": {
+      "emberite_bar": 5,
+      "frost_shard": 2
+    },
+    "output": {
+      "item": "emberite_mail",
+      "qty": 1
+    },
+    "xp": 190
+  },
+  {
+    "id": "starmetal_bar",
+    "skill": "smithing",
+    "level": 68,
+    "inputs": {
+      "starmetal_ore": 2,
+      "fuel": 4
+    },
+    "output": {
+      "item": "starmetal_bar",
+      "qty": 1
+    },
+    "xp": 47
+  },
+  {
+    "id": "starmetal_hatchet",
+    "skill": "smithing",
+    "level": 70,
+    "inputs": {
+      "starmetal_bar": 2,
+      "starwood_plank": 1
+    },
+    "output": {
+      "item": "starmetal_hatchet",
+      "qty": 1
+    },
+    "xp": 118
+  },
+  {
+    "id": "starmetal_pickaxe",
+    "skill": "smithing",
+    "level": 70,
+    "inputs": {
+      "starmetal_bar": 2,
+      "starwood_plank": 1
+    },
+    "output": {
+      "item": "starmetal_pickaxe",
+      "qty": 1
+    },
+    "xp": 118
+  },
+  {
+    "id": "starmetal_rod",
+    "skill": "smithing",
+    "level": 70,
+    "inputs": {
+      "starmetal_bar": 1,
+      "starwood_plank": 2
+    },
+    "output": {
+      "item": "starmetal_rod",
+      "qty": 1
+    },
+    "xp": 118
+  },
+  {
+    "id": "starmetal_sword",
+    "skill": "smithing",
+    "level": 72,
+    "inputs": {
+      "starmetal_bar": 3,
+      "starwood_plank": 1,
+      "frost_shard": 1
+    },
+    "output": {
+      "item": "starmetal_sword",
+      "qty": 1
+    },
+    "xp": 164
+  },
+  {
+    "id": "starmetal_mail",
+    "skill": "smithing",
+    "level": 74,
+    "inputs": {
+      "starmetal_bar": 5,
+      "star_dust": 2
+    },
+    "output": {
+      "item": "starmetal_mail",
+      "qty": 1
+    },
+    "xp": 235
+  },
+  {
+    "id": "aether_bar",
+    "skill": "smithing",
+    "level": 82,
+    "inputs": {
+      "aether_ore": 2,
+      "fuel": 5
+    },
+    "output": {
+      "item": "aether_bar",
+      "qty": 1
+    },
+    "xp": 58
+  },
+  {
+    "id": "aether_hatchet",
+    "skill": "smithing",
+    "level": 84,
+    "inputs": {
+      "aether_bar": 2,
+      "heartwood_plank": 1
+    },
+    "output": {
+      "item": "aether_hatchet",
+      "qty": 1
+    },
+    "xp": 145
+  },
+  {
+    "id": "aether_pickaxe",
+    "skill": "smithing",
+    "level": 84,
+    "inputs": {
+      "aether_bar": 2,
+      "heartwood_plank": 1
+    },
+    "output": {
+      "item": "aether_pickaxe",
+      "qty": 1
+    },
+    "xp": 145
+  },
+  {
+    "id": "aether_rod",
+    "skill": "smithing",
+    "level": 84,
+    "inputs": {
+      "aether_bar": 1,
+      "heartwood_plank": 2
+    },
+    "output": {
+      "item": "aether_rod",
+      "qty": 1
+    },
+    "xp": 145
+  },
+  {
+    "id": "aether_sword",
+    "skill": "smithing",
+    "level": 86,
+    "inputs": {
+      "aether_bar": 3,
+      "heartwood_plank": 1,
+      "star_dust": 1
+    },
+    "output": {
+      "item": "aether_sword",
+      "qty": 1
+    },
+    "xp": 203
+  },
+  {
+    "id": "aether_mail",
+    "skill": "smithing",
+    "level": 88,
+    "inputs": {
+      "aether_bar": 5,
+      "hollow_heart": 2
+    },
+    "output": {
+      "item": "aether_mail",
+      "qty": 1
+    },
+    "xp": 290
+  }
+]

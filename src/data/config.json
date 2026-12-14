@@ -1,0 +1,21 @@
+{
+  "tickRate": 10,
+  "maxLevel": 99,
+  "maxXp": 500000000,
+  "offline": {
+    "baseCapHours": 8,
+    "minSecondsForSummary": 60
+  },
+  "autosaveSeconds": 30,
+  "autoActionXpFactor": 0.25,
+  "autoHoldSeconds": 20,
+  "startingGold": 0,
+  "xpCurveScale": 4,
+  "prestige": {
+    "revealGold": 100000,
+    "emberBaseGold": 100000,
+    "emberExponent": 0.5,
+    "globalPerEmber": 0.1,
+    "xpPerEmberDoubling": 0.25
+  }
+}
