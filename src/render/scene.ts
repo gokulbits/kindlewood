@@ -554,6 +554,103 @@ export class Scene {
   }
   private fishRipple = 0;
 
+  /**
+   * Porters walking goods along the production chain: logs to the workbench, ore to the forge,
+   * fish up to the fighter. They carry a load out and walk back empty-handed.
+   */
+  private drawPorters(s: GameState): void {
+    const ctx = this.ctx;
+    const st = (id: string) => skills.find((k) => k.id === id)!.station;
+    const routes: { from: string; to: string; item: string | undefined; path: { x: number; y: number }[] }[] = [];
+    const add = (from: string, to: string, via: { x: number; y: number }[], r0: number, r1: number) => {
+      if (!skillUnlocked(s, from) || !skillUnlocked(s, to) || helperCount(s, from) <= 0) return;
+      const a = st(from);
+      const b = st(to);
+      const first = via[0] ?? b;
+      const last = via[via.length - 1] ?? a;
+      const d0 = Math.hypot(first.x - a.x, first.y - a.y) || 1;
+      const d1 = Math.hypot(last.x - b.x, last.y - b.y) || 1;
+      const path = [
+        { x: a.x + ((first.x - a.x) / d0) * r0, y: a.y + ((first.y - a.y) / d0) * r0 },
+        ...via,
+        { x: b.x + ((last.x - b.x) / d1) * r1, y: b.y + ((last.y - b.y) / d1) * r1 },
+      ];
+      routes.push({ from, to, item: currentNode(s, from)?.item, path });
+    };
+    add("forestry", "joinery", [{ x: 600, y: 300 }], TREE_R + 20, 90);
+    add("mining", "smithing", [{ x: 600, y: 600 }], ROCK_R + 30, 120);
+    // round the campfire, not through it
+    add("fishing", "combat", [{ x: 720, y: 640 }, { x: 720, y: 300 }], 110, ARENA_R + 16);
+    for (const [ri, r] of routes.entries()) {
+      const legs: number[] = [];
+      let total = 0;
+      for (let i = 1; i < r.path.length; i++) {
+        const l = Math.hypot(r.path[i].x - r.path[i - 1].x, r.path[i].y - r.path[i - 1].y);
+        legs.push(l);
+        total += l;
+      }
+      const count = Math.min(3, 1 + Math.floor(helperCount(s, r.from) / 4));
+      const speed = 38;
+      const trip = (total * 2) / speed;
+      for (let k = 0; k < count; k++) {
+        // out loaded, back empty
+        const u = ((this.time / trip + k / count + ri * 0.13) % 1) * 2;
+        const out = u < 1;
+        let d = (out ? u : 2 - u) * total;
+        let i = 0;
+        while (i < legs.length - 1 && d > legs[i]) d -= legs[i++];
+        const p0 = r.path[i];
+        const p1 = r.path[i + 1];
+        const f = legs[i] ? d / legs[i] : 0;
+        let dir = Math.atan2(p1.y - p0.y, p1.x - p0.x);
+        if (!out) dir += Math.PI;
+        const step = Math.sin(this.time * 9 + k * 2);
+        const x = p0.x + (p1.x - p0.x) * f + Math.cos(dir + Math.PI / 2) * step * 1.2;
+        const y = p0.y + (p1.y - p0.y) * f + Math.sin(dir + Math.PI / 2) * step * 1.2;
+        this.atlas.draw(ctx, "softshadow", x + 3, y + 5, 0.32);
+        this.atlas.draw(ctx, "porter", x, y, 0.9, dir + step * 0.06);
+        // the load sits on the shoulder, out in front of the head
+        if (out && r.item) {
+          const lx = x + Math.cos(dir) * 5 + Math.cos(dir + Math.PI / 2) * 3;
+          const ly = y + Math.sin(dir) * 5 + Math.sin(dir + Math.PI / 2) * 3;
+          const frame = r.from === "fishing" ? `fish_${currentNode(s, "fishing")?.id}` : `chip_${r.item}`;
+          this.atlas.draw(ctx, frame, lx, ly, r.from === "fishing" ? 0.8 : 1.9, dir + Math.PI / 2);
+        }
+      }
+    }
+  }
+
+  /** Visitors with orders wait by the fire; one with an order you can fill has a "!" over them. */
+  private drawVisitors(s: GameState): void {
+    const ctx = this.ctx;
+    s.orders.open.forEach((o, i) => {
+      const { x, y } = Scene.visitorSpot(i);
+      const face = Math.atan2(CAMPFIRE.y - y, CAMPFIRE.x - x);
+      const bob = Math.sin(this.time * 1.6 + i * 2) * 0.05;
+      this.atlas.draw(ctx, "softshadow", x + 3, y + 5, 0.35);
+      this.atlas.draw(ctx, `visitor_${"abc"[o.id % 3]}`, x, y, 1, face + bob);
+      if (s.inventory[o.item]?.gte(o.qty)) {
+        const k = 1 + Math.sin(this.time * 4) * 0.1;
+        this.outlined("!", x, y - 22 - Math.abs(Math.sin(this.time * 3)) * 3, "#ffd24a", 16 * k);
+      }
+    });
+  }
+
+  static visitorSpot(i: number): { x: number; y: number } {
+    // upper left of the fire, clear of the woodpile and the side panel
+    const a = -2.5 + i * 0.5;
+    return { x: CAMPFIRE.x + Math.cos(a) * 72, y: CAMPFIRE.y + Math.sin(a) * 52 };
+  }
+
+  /** True when a tap lands on one of the waiting visitors. */
+  visitorHit(sx: number, sy: number, s: GameState): boolean {
+    const p = this.toWorld(sx, sy);
+    return s.orders.open.some((_, i) => {
+      const v = Scene.visitorSpot(i);
+      return Math.hypot(p.x - v.x, p.y - v.y) < 20;
+    });
+  }
+
   hit(sx: number, sy: number, s: GameState): Hit | null {
     const p = this.toWorld(sx, sy);
     for (const sk of skills) {
@@ -1022,6 +1119,8 @@ export class Scene {
       else this.drawStation(s, sk, mods);
     }
     this.drawFire(ctx, CAMPFIRE.x, CAMPFIRE.y, false);
+    this.drawPorters(s);
+    this.drawVisitors(s);
 
     for (const d of this.decor) {
       if (!visible(d.x, d.y, 100)) continue;

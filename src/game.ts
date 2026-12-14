@@ -320,6 +320,10 @@ export class Game {
       this.claimEvent();
       return true;
     }
+    if (this.scene.visitorHit(sx, sy, this.state)) {
+      this.openTab("orders");
+      return true;
+    }
     const hit = this.scene.hit(sx, sy, this.state);
     if (!hit) return false;
     this.state.focus = hit.skill;
