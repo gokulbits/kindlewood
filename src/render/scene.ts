@@ -2321,7 +2321,45 @@ export class Scene {
    * the terrain keeps catching them (thorns snag, frost settles, heat shimmers off them).
    */
   private hazardMark(s: GameState, id: string, name: string, warded: boolean, fx: number, fy: number, x: number, y: number, dt: number): void {
-    this.outlined(warded ? `${name} · warded` : name, x, y + ARENA_R * 0.9 + 14, warded ? "#9be39b" : "#ff9a7a", 11);
+    const ty = y + ARENA_R * 0.9 + 14;
+    const label = warded ? `${name} · warded` : name;
+    this.outlined(label, x, ty, warded ? "#9be39b" : "#ff9a7a", 11);
+    // a little shield ahead of the text: whole and green when covered, cracked and red when not
+    const ctx = this.ctx;
+    const k = 1 / Math.max(0.75, Math.min(1, this.zoom));
+    const sx = x - ctx.measureText(label).width / 2 - 9 * k;
+    ctx.save();
+    ctx.translate(sx, ty);
+    ctx.scale(k, k);
+    ctx.beginPath();
+    ctx.moveTo(0, -6.5);
+    ctx.lineTo(5.5, -4.5);
+    ctx.quadraticCurveTo(5.5, 3, 0, 6.5);
+    ctx.quadraticCurveTo(-5.5, 3, -5.5, -4.5);
+    ctx.closePath();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "rgba(0,0,0,0.55)";
+    ctx.stroke();
+    ctx.fillStyle = warded ? "#5fbf6a" : "#b8483a";
+    ctx.fill();
+    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = warded ? "#d8ffd0" : "#ffcfb8";
+    ctx.stroke();
+    ctx.beginPath();
+    if (warded) {
+      ctx.moveTo(-2.4, 0);
+      ctx.lineTo(-0.5, 2);
+      ctx.lineTo(2.8, -2);
+    } else {
+      ctx.moveTo(0.5, -6);
+      ctx.lineTo(-1.2, -1.5);
+      ctx.lineTo(1.4, 0.8);
+      ctx.lineTo(-0.6, 5.5);
+    }
+    ctx.lineWidth = 1.4;
+    ctx.strokeStyle = warded ? "#ffffff" : "#2a0a06";
+    ctx.stroke();
+    ctx.restore();
     if (warded || !s.settings.particles || this.particles.length > MAX_PARTICLES - 50) return;
     this.hazardAcc += dt;
     if (this.hazardAcc < 0.35) return;
