@@ -1,4 +1,6 @@
 import { Atlas, rnd, shade } from "./atlas";
+import { CAMP_EVENTS } from "../engine/camp";
+import type { CampEventKind } from "../engine/camp";
 import { WEAR_GLOW, WEAR_UNDER } from "./wear";
 import { blobPath, grain, mix } from "./paint";
 import { enemyFrame, enemyLook } from "./beasts";
@@ -7,7 +9,7 @@ import type { ArenaFloor, ArenaTheme } from "./arenaFloor";
 import type { EnemyLook } from "./beasts";
 import { fmt } from "../engine/num";
 import type { Decimal } from "../engine/num";
-import { buildingById, skillById, skills, upgrades, zoneById } from "../engine/content";
+import { buildingById, itemById, skillById, skills, upgrades, zoneById } from "../engine/content";
 import type { SkillDef, StationKind } from "../engine/content";
 import type { GameState } from "../engine/state";
 import { currentNode, currentRecipe, skillUnlocked } from "../engine/sim";
@@ -286,7 +288,7 @@ export class Scene {
   private rings: Ring[] = [];
   private shadows: { x: number; y: number; s: number; v: number }[] = [];
   private shake: Record<string, number> = {};
-  private time = 0;
+  time = 0;
   private lastSwing: Record<string, number[]> = {};
   private fpsFrames = 0;
   private fpsTime = 0;
@@ -401,6 +403,156 @@ export class Scene {
     this.cam.x += (this.camTarget.x - this.cam.x) * k;
     this.cam.y += (this.camTarget.y - this.cam.y) * k;
   }
+
+  /** Where each kind of camp event turns up. */
+  static eventSpot(kind: CampEventKind): { x: number; y: number } {
+    const at = (skill: string, dx: number, dy: number) => {
+      const st = skills.find((k) => k.id === skill)!.station;
+      return { x: st.x + dx, y: st.y + dy };
+    };
+    if (kind === "fallenTree") return at("forestry", -140, 100);
+    if (kind === "bigFish") return at("fishing", 60, 10);
+    if (kind === "oreGlint") return at("mining", 45, -40);
+    return { x: CAMPFIRE.x - 140, y: CAMPFIRE.y + 40 };
+  }
+
+  /** The current camp event, if one's waiting to be tapped (set by the game). */
+  campEvent: { kind: CampEventKind; item: string | null; born: number; until: number } | null = null;
+
+  eventHit(sx: number, sy: number): boolean {
+    if (!this.campEvent) return false;
+    const p = this.toWorld(sx, sy);
+    const at = Scene.eventSpot(this.campEvent.kind);
+    return Math.hypot(p.x - at.x, p.y - at.y) < 48;
+  }
+
+  /** Feedback when an event is tapped. */
+  eventClaimed(s: GameState, text: string, frame: string | null): void {
+    if (!this.campEvent) return;
+    const at = Scene.eventSpot(this.campEvent.kind);
+    this.rings.push({ x: at.x, y: at.y, life: 0, max: 0.8, color: "#ffe08a", radius: 70 });
+    if (s.settings.particles) {
+      this.burst(at.x, at.y, "spark", 16, 150, 180, 0.8, 1);
+      if (frame) this.burst(at.x, at.y, frame, 12, 170, 240, 1.1, 1.3);
+    }
+    this.float(text, at.x, at.y - 40, "#ffe08a", 18, 1.8);
+  }
+
+  private drawCampEvent(ctx: CanvasRenderingContext2D, s: GameState, dt: number): void {
+    const ev = this.campEvent!;
+    const { x, y } = Scene.eventSpot(ev.kind);
+    const t = this.time - ev.born;
+    const left = Math.max(0, ev.until - this.time);
+    // fade in, and out over the last couple of seconds
+    const a = Math.min(1, t * 2, left / 2);
+    if (a <= 0) return;
+    ctx.globalAlpha = a;
+    if (ev.kind === "fallenTree") {
+      const node = currentNode(s, "forestry");
+      const bark = itemById.get(node?.item ?? "")?.color ?? "#8a5a33";
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(-0.35);
+      ctx.fillStyle = "rgba(20,12,4,0.3)";
+      ctx.beginPath();
+      ctx.ellipse(4, 8, 52, 11, 0, 0, Math.PI * 2);
+      ctx.fill();
+      const g = ctx.createLinearGradient(0, -9, 0, 9);
+      g.addColorStop(0, shade(bark, 0.25));
+      g.addColorStop(0.5, bark);
+      g.addColorStop(1, shade(bark, -0.35));
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.roundRect(-46, -8, 80, 16, 6);
+      ctx.fill();
+      // torn stump end and the pale ring of the break
+      ctx.fillStyle = "#e2c48e";
+      ctx.beginPath();
+      ctx.ellipse(-46, 0, 4, 8, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      if (node) this.atlas.draw(ctx, `canopy_${node.id}`, x + Math.cos(-0.35) * 48, y + Math.sin(-0.35) * 48, 0.42, 0.6);
+    } else if (ev.kind === "bigFish") {
+      // a big dark shape circling under the surface
+      const ang = this.time * 1.3;
+      const fx = x + Math.cos(ang) * 22;
+      const fy = y + Math.sin(ang) * 12;
+      ctx.save();
+      ctx.translate(fx, fy);
+      ctx.rotate(ang + Math.PI / 2);
+      ctx.fillStyle = "rgba(15,35,55,0.55)";
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 22, 8, 0, 0, Math.PI * 2);
+      ctx.moveTo(-18, 0);
+      ctx.lineTo(-32, -9 + Math.sin(this.time * 9) * 2);
+      ctx.lineTo(-32, 9 + Math.sin(this.time * 9) * 2);
+      ctx.fill();
+      ctx.restore();
+      this.fishRipple += dt;
+      if (this.fishRipple > 0.7) {
+        this.fishRipple = 0;
+        this.rings.push({ x: fx, y: fy, life: 0, max: 1, color: "rgba(220,245,255,0.6)", radius: 26 });
+      }
+    } else if (ev.kind === "oreGlint") {
+      const ore = currentNode(s, "mining")?.item;
+      if (ore) this.atlas.draw(ctx, `chip_${ore}`, x, y, 2.6, 0.4);
+      // a four-point twinkle that keeps catching the light
+      const tw = 0.6 + Math.abs(Math.sin(this.time * 4)) * 0.6;
+      ctx.globalCompositeOperation = "lighter";
+      ctx.fillStyle = "rgba(255,245,200,0.9)";
+      ctx.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const r = i % 2 === 0 ? 16 * tw : 2.5;
+        const an = (i / 8) * Math.PI * 2 + this.time * 0.5;
+        if (i === 0) ctx.moveTo(x + Math.cos(an) * r, y - 6 + Math.sin(an) * r);
+        else ctx.lineTo(x + Math.cos(an) * r, y - 6 + Math.sin(an) * r);
+      }
+      ctx.fill();
+      ctx.globalCompositeOperation = "source-over";
+    } else {
+      // a trader's covered cart, with the trader beside it
+      ctx.fillStyle = "rgba(20,12,4,0.3)";
+      ctx.beginPath();
+      ctx.ellipse(x + 3, y + 6, 40, 20, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#3a2616";
+      for (const dy of [-17, 17]) ctx.fillRect(x - 18, y + dy - 3, 14, 6);
+      ctx.fillStyle = "#7a5230";
+      ctx.fillRect(x - 32, y - 14, 58, 28);
+      ctx.fillStyle = "#e8dcc0";
+      ctx.beginPath();
+      ctx.roundRect(x - 30, y - 13, 46, 26, 9);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(120,90,60,0.5)";
+      ctx.lineWidth = 1.5;
+      for (const dx of [-18, -6, 6]) {
+        ctx.beginPath();
+        ctx.moveTo(x + dx, y - 13);
+        ctx.lineTo(x + dx, y + 13);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = "#5a3a22";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(x + 26, y - 6);
+      ctx.lineTo(x + 44, y - 4);
+      ctx.moveTo(x + 26, y + 6);
+      ctx.lineTo(x + 44, y + 4);
+      ctx.stroke();
+      this.atlas.draw(ctx, "trader", x + 14, y + 30, 1, -Math.PI / 2);
+    }
+    // a soft ring that shrinks as the chance runs out
+    const k = left / CAMP_EVENTS.lasts;
+    ctx.strokeStyle = `rgba(255,230,150,${0.5 + Math.sin(this.time * 5) * 0.25})`;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(x, y, 44, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * k);
+    ctx.stroke();
+    const label = ev.kind === "trader" ? "A trader!" : ev.kind === "bigFish" ? "Big fish!" : ev.kind === "oreGlint" ? "A seam!" : "Windfall!";
+    this.outlined(label, x, y - 54, "#ffe08a", 13);
+    ctx.globalAlpha = 1;
+  }
+  private fishRipple = 0;
 
   hit(sx: number, sy: number, s: GameState): Hit | null {
     const p = this.toWorld(sx, sy);
@@ -895,6 +1047,7 @@ export class Scene {
       if (forge && skillUnlocked(s, forge.id)) this.glow(ctx, forge.station.x - 40, forge.station.y, 1.2);
     }
 
+    if (this.campEvent) this.drawCampEvent(ctx, s, dt);
     this.drawLabels(s);
     this.drawRings(ctx, dt);
     this.drawFloaters(ctx, dt);

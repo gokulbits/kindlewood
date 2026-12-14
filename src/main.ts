@@ -6,6 +6,7 @@ import { BuildPanel, SkillsPanel, StockPanel, UpgradesPanel } from "./ui/panels"
 import type { Panel } from "./ui/panels";
 import { SettingsPanel } from "./ui/settings";
 import { EmbersPanel } from "./ui/embers";
+import { DAYTIME, dayPart } from "./engine/daytime";
 import { OrdersPanel } from "./ui/orders";
 import { deliverable } from "./engine/orders";
 import { RelicsPanel } from "./ui/relics";
@@ -106,6 +107,18 @@ function checkReveal(): void {
   toast("Your camp has earned its first ember. Open the Embers tab to see what rekindling does.", "good", { label: "Show me", run: () => showTab("embers") }, 12000);
 }
 embersTab.addEventListener("click", () => embersTab.classList.remove("new"));
+
+// the part of the day, and what it favours
+const dayEl = document.getElementById("daypart")!;
+const DAY_LABEL = { dawn: "Dawn", day: "Daylight", dusk: "Dusk", night: "Night" };
+function syncDay(): void {
+  const part = dayPart(new Date().getHours());
+  dayEl.textContent = DAY_LABEL[part];
+  dayEl.title = DAYTIME[part].text;
+}
+syncDay();
+setInterval(syncDay, 30_000);
+dayEl.addEventListener("click", () => toast(dayEl.title, "good", undefined, 5000));
 
 // the Orders tab shows how many orders are ready to hand over
 const ordersTab = tabBar.querySelector('[data-tab="orders"]') as HTMLElement;

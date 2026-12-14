@@ -4,6 +4,7 @@ import type { Effect, EffectType, TrialRule } from "./content";
 import type { GameState } from "./state";
 import { equippedRelics, relicEffects } from "./relics";
 import { activeRules, trophyEffects } from "./trials";
+import { DAYTIME, dayPart } from "./daytime";
 import { achievementMult, boonFor, seasonFor } from "./achievements";
 import { perkEffects, seedMult } from "./grove";
 
@@ -61,6 +62,8 @@ export function computeMods(s: GameState): Mods {
   // the day's boon and the week's season follow the sim clock, so offline time uses them too
   for (const e of boonFor(s.lastTickAt).effects) mods.add(e);
   for (const e of seasonFor(s.lastTickAt).effects) mods.add(e);
+  // time of day only counts while someone's playing
+  if (s.clockHour !== null && s.clockHour !== undefined) for (const e of DAYTIME[dayPart(s.clockHour)].effects) mods.add(e);
   mods.flags = activeRules(s);
   // every ember ever earned boosts everything; research makes each one stronger
   const earned = s.prestige.embersEarned.toNumber();

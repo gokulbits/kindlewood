@@ -28,6 +28,8 @@ export interface OfflineSummary {
  */
 export function applyOffline(s: GameState, now: number): OfflineSummary {
   const awaySeconds = Math.max(0, (now - s.lastTickAt) / 1000);
+  // nobody was watching the sky while away
+  s.clockHour = null;
   const capHours = offlineCapHours(computeMods(s));
   // time already handed out while the clock was set ahead is paid back first
   const owed = Math.min(s.stats.clockDebt, awaySeconds);

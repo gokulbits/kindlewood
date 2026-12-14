@@ -1391,6 +1391,11 @@ export class Atlas {
     defs.push(["miner", 28, 28, paintPerson("#7a6a5a", "#3a2a1a")]);
     defs.push(["angler", 28, 28, paintPerson("#5a8a5a", "#8a6a3a")]);
     defs.push(["smith", 28, 28, paintPerson("#6a4a3a", "#1a1a1a")]);
+    defs.push(["trader", 28, 28, paintPerson("#8a3a5a", "#e0d0b0")]);
+    defs.push(["visitor_a", 28, 28, paintPerson("#4a7a8a", "#5a3a1a")]);
+    defs.push(["visitor_b", 28, 28, paintPerson("#9a7a3a", "#2a1a10")]);
+    defs.push(["visitor_c", 28, 28, paintPerson("#6a5a8a", "#c8c0b0")]);
+    defs.push(["porter", 28, 28, paintPerson("#7a6040", "#4a2a14")]);
     defs.push(["sword", 30, 10, paintSword]);
     defs.push(["pick", 24, 14, paintPick]);
     defs.push(["dock", 40, 90, paintJetty]);

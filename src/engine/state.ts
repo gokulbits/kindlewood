@@ -146,6 +146,8 @@ export interface GameState {
   grove: GroveState;
   /** visitors waiting on goods */
   orders: OrdersState;
+  /** the player's local hour while they're playing, null offline; not saved */
+  clockHour: number | null;
   /** skillId -> what auto is sticking with and for how many more seconds; not saved */
   autoHold: Record<string, { id: string; left: number }>;
 }
@@ -199,6 +201,7 @@ export function newGame(now: number = Date.now()): GameState {
     rng: (now ^ 0x9e3779b9) >>> 0,
     grove: newGrove(),
     orders: newOrders(),
+    clockHour: null,
     autoHold: {},
   };
   for (const sk of skills) {

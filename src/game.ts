@@ -9,10 +9,12 @@ import {
   buyUpgrade,
   clickCraft,
   clickGather,
+  currentNode,
   events,
   sellAll,
   sellItem,
 } from "./engine/sim";
+import { CAMP_EVENTS, acceptTrader, claimWindfall, possibleEvents, traderOffer } from "./engine/camp";
 import { clickAttack } from "./engine/combat";
 import { autoRekindle, buyResearch, rekindle, replant } from "./engine/prestige";
 import { buyPerk } from "./engine/grove";
@@ -96,13 +98,17 @@ export class Game {
       s.lastTickAt = now;
       return;
     }
+    // the hour counts while someone's here; offline catch-up clears it
+    s.clockHour = new Date(now).getHours();
     if (gapMs > AWAY_SUMMARY_S * 1000) {
       this.showAway(applyOffline(s, now));
+      s.clockHour = new Date(now).getHours();
     } else if (gapMs > 5000) {
       advanceBulk(s, gapMs / 1000);
       s.stats.playSeconds += gapMs / 1000;
       s.lastTickAt = now;
     } else {
+      this.tickCamp(gapMs / 1000);
       const ticks = Math.floor(gapMs / TICK_MS);
       for (let i = 0; i < ticks; i++) advance(s, TICK_MS / 1000);
       s.lastTickAt += ticks * TICK_MS;
@@ -257,8 +263,63 @@ export class Game {
 
   // ---------- player actions ----------
 
+  // ---------- camp events ----------
+
+  /** Seconds of watched play until the next camp event. */
+  private eventTimer = 90;
+
+  private tickCamp(dt: number): void {
+    const sc = this.scene;
+    if (!sc) return;
+    if (sc.campEvent) {
+      if (sc.time > sc.campEvent.until) sc.campEvent = null;
+      return;
+    }
+    if (document.hidden) return;
+    this.eventTimer -= dt;
+    if (this.eventTimer > 0) return;
+    this.eventTimer = CAMP_EVENTS.minGap + Math.random() * (CAMP_EVENTS.maxGap - CAMP_EVENTS.minGap);
+    const kinds = possibleEvents(this.state, new Date().getHours());
+    if (!kinds.length) return;
+    const kind = kinds[Math.floor(Math.random() * kinds.length)];
+    sc.campEvent = { kind, item: null, born: sc.time, until: sc.time + CAMP_EVENTS.lasts };
+  }
+
+  private claimEvent(): void {
+    const sc = this.scene;
+    const ev = sc.campEvent;
+    if (!ev) return;
+    const s = this.state;
+    const n = s.settings.notation;
+    if (ev.kind === "trader") {
+      const o = traderOffer(s);
+      if (!o) {
+        sc.campEvent = null;
+        return;
+      }
+      const name = itemById.get(o.item)?.name ?? o.item;
+      modal(
+        "A trader's cart",
+        `They'll take ${fmt(o.qty, n)} ${name} off your hands for ${fmt(o.gold, n)} gold, ${CAMP_EVENTS.traderMult}× what the market pays.`,
+        [
+          { label: "Sell", kind: "primary", run: () => { const g = acceptTrader(this.state); if (g) sc.eventClaimed(this.state, `+${fmt(g, n)} gold`, "coin"); sc.campEvent = null; this.drainEvents(); } },
+          { label: "No thanks", run: () => { sc.campEvent = null; } },
+        ],
+      );
+      return;
+    }
+    const r = claimWindfall(s, ev.kind);
+    if (r) sc.eventClaimed(s, `+${fmt(r.qty, n)} ${itemById.get(r.item)?.name ?? r.item}`, ev.kind === "bigFish" ? `fish_${currentNode(s, "fishing")?.id}` : `chip_${r.item}`);
+    sc.campEvent = null;
+    this.drainEvents();
+  }
+
   /** Tap on the map at screen coords. Returns false if nothing was there (so the map can be dragged). */
   tap(sx: number, sy: number): boolean {
+    if (this.scene.eventHit(sx, sy)) {
+      this.claimEvent();
+      return true;
+    }
     const hit = this.scene.hit(sx, sy, this.state);
     if (!hit) return false;
     this.state.focus = hit.skill;

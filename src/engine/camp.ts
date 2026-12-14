@@ -1,0 +1,91 @@
+// Little things that happen round the camp while you're watching: a tree comes down, a big fish
+// shows in the pond, ore glints in the rocks at night, a trader's cart pulls in. Each lasts a
+// short while and pays out when tapped. They only happen in active play, never offline.
+import { D } from "./num";
+import type { Decimal } from "./num";
+import { itemById } from "./content";
+import type { GameState } from "./state";
+import { autoRate, clickPower, computeMods, yieldMult } from "./modifiers";
+import { addGold, addXp, currentNode, events, itemPrice, skillUnlocked } from "./sim";
+import { isNight } from "./daytime";
+
+export type CampEventKind = "fallenTree" | "bigFish" | "oreGlint" | "trader";
+
+export const CAMP_EVENTS = {
+  /** seconds an event waits to be tapped */
+  lasts: 40,
+  /** seconds of active play between events */
+  minGap: 180,
+  maxGap: 420,
+  /** a windfall is worth this many taps on the station plus this many seconds of helpers */
+  taps: 30,
+  helperSeconds: 60,
+  /** the trader pays this times market price */
+  traderMult: 3,
+  /** ...for up to this many seconds of the camp's output of that item, at least a few */
+  traderQty: 25,
+};
+
+const SKILL: Record<Exclude<CampEventKind, "trader">, string> = { fallenTree: "forestry", bigFish: "fishing", oreGlint: "mining" };
+
+/** Which events could happen right now. */
+export function possibleEvents(s: GameState, hour: number): CampEventKind[] {
+  const out: CampEventKind[] = [];
+  if (skillUnlocked(s, "forestry")) out.push("fallenTree");
+  if (skillUnlocked(s, "fishing")) out.push("bigFish");
+  // ore only catches the light after dark, by lantern and starlight
+  if (skillUnlocked(s, "mining") && isNight(hour)) out.push("oreGlint");
+  if (traderOffer(s)) out.push("trader");
+  return out;
+}
+
+/** What a windfall from a gathering station is worth. */
+export function windfall(s: GameState, kind: Exclude<CampEventKind, "trader">): { item: string; qty: Decimal; xp: number } | null {
+  const skill = SKILL[kind];
+  if (!skillUnlocked(s, skill)) return null;
+  const node = currentNode(s, skill);
+  if (!node) return null;
+  const m = computeMods(s);
+  const per = yieldMult(m, skill);
+  const qty = D(per * (clickPower(m, skill) * CAMP_EVENTS.taps + autoRate(m, skill) * CAMP_EVENTS.helperSeconds));
+  // the night glint is a seam: twice the ore
+  return { item: node.item, qty: kind === "oreGlint" ? qty.mul(2) : qty, xp: node.xp * CAMP_EVENTS.taps * 0.5 };
+}
+
+export function claimWindfall(s: GameState, kind: Exclude<CampEventKind, "trader">): { item: string; qty: Decimal } | null {
+  const w = windfall(s, kind);
+  if (!w) return null;
+  s.inventory[w.item] = (s.inventory[w.item] ?? D(0)).add(w.qty);
+  const node = currentNode(s, SKILL[kind]);
+  if (node?.byproduct) s.inventory[node.byproduct.item] = (s.inventory[node.byproduct.item] ?? D(0)).add(w.qty.mul(node.byproduct.qty));
+  addXp(s, SKILL[kind], w.xp);
+  return { item: w.item, qty: w.qty };
+}
+
+/** The trader wants the most valuable made thing you've got a fair stack of. */
+export function traderOffer(s: GameState): { item: string; qty: Decimal; gold: Decimal } | null {
+  const m = computeMods(s);
+  let best: { item: string; qty: Decimal; value: Decimal } | null = null;
+  for (const [id, have] of Object.entries(s.inventory)) {
+    const def = itemById.get(id);
+    if (!def || def.kind !== "product" || def.category === "tools" || def.category === "gear") continue;
+    if (have.lt(3)) continue;
+    const qty = Decimal_min(have.floor(), D(Math.max(3, CAMP_EVENTS.traderQty)));
+    const value = itemPrice(s, m, id).mul(qty);
+    if (!best || value.gt(best.value)) best = { item: id, qty, value };
+  }
+  return best ? { item: best.item, qty: best.qty, gold: best.value.mul(CAMP_EVENTS.traderMult) } : null;
+}
+
+export function acceptTrader(s: GameState): Decimal | null {
+  const o = traderOffer(s);
+  if (!o) return null;
+  s.inventory[o.item] = s.inventory[o.item].sub(o.qty);
+  addGold(s, o.gold);
+  events.push({ type: "sold", item: o.item, qty: o.qty, gold: o.gold, auto: false });
+  return o.gold;
+}
+
+function Decimal_min(a: Decimal, b: Decimal): Decimal {
+  return a.lt(b) ? a : b;
+}

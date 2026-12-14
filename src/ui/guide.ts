@@ -75,6 +75,15 @@ const SECTIONS: Section[] = [
     ],
   },
   {
+    id: "camp",
+    title: "Camp life",
+    points: [
+      "Visitors bring orders: a batch of something your camp makes. They pay three times the market price plus XP. Open the Orders tab to hand them over. Auto-sell holds back what they need, and auto crafting works toward it.",
+      "Now and then something turns up on the map: a fallen tree, a big fish in the pond, a seam glinting in the rocks at night, or a trader's cart. Tap it before the ring around it runs out.",
+      "The camp keeps your clock. Dawn is good for fishing, daylight for crafting, dusk for woodcutting and night for mining. The top bar shows which part of the day it is. These only count while you're playing.",
+    ],
+  },
+  {
     id: "goals",
     title: "Goals",
     points: [
