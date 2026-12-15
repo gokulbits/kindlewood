@@ -48,6 +48,18 @@ describe("auto graphics", () => {
     expect(g.tier).toBe(0);
   });
 
+  it("settles one below a level it can't hold, even when that level is very slow", () => {
+    const g = new Governor(1);
+    expect(run(g, 16.7, 35)).toEqual([2]);
+    // High crawls, but Balanced was fine, so back to Balanced rather than Low
+    // slow frames only until it reacts, since Balanced runs fine again
+    let q: Quality | null = null;
+    for (let i = 0; i < 200 && q === null; i++) q = g.frame(60);
+    expect(q).toBe(1);
+    expect(g.ceiling).toBe(1);
+    expect(run(g, 16.7, 120)).toEqual([]);
+  });
+
   it("starts no higher than a remembered ceiling", () => {
     const g = new Governor(2, 0);
     expect(g.tier).toBe(0);

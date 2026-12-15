@@ -1,5 +1,5 @@
 import "./styles.css";
-import { graphics } from "./render/quality";
+import { TIERS, graphics } from "./render/quality";
 import type { Quality } from "./render/quality";
 import { Game } from "./game";
 import { Scene } from "./render/scene";
@@ -429,7 +429,7 @@ let lastUi = 0;
 // the graphics level follows the player's pick, or what this device manages
 function applyGraphics(q: Quality): void {
   scene.setQuality(q);
-  document.documentElement.classList.toggle("gfx-low", q === 0);
+  document.documentElement.classList.toggle("gfx-noblur", !TIERS[q].blur);
 }
 applyGraphics(graphics.level);
 graphics.onChange(applyGraphics);

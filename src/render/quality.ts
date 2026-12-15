@@ -6,6 +6,28 @@ export type Quality = 0 | 1 | 2;
 export type Pick = "auto" | Quality;
 export const QUALITY_NAMES: Record<Quality, string> = { 0: "Low", 1: "Balanced", 2: "High" };
 
+export interface Tier {
+  /** highest device pixel ratio the map renders at */
+  dpr: number;
+  /** seconds between repaints of station art that moves a little (crops, reeds, banners) */
+  sway: number;
+  /** seconds between repaints of workers and fish */
+  crew: number;
+  /** art layers allowed to repaint in one frame, so repaints spread out */
+  budget: number;
+  /** smoke and cloud shadows */
+  fx: boolean;
+  /** the frosted blur behind the panel, which the GPU redoes whenever the map moves */
+  blur: boolean;
+}
+
+/** What each level does. High draws everything live, so its layer settings go unused. */
+export const TIERS: Record<Quality, Tier> = {
+  0: { dpr: 1, sway: 1, crew: 1 / 15, budget: 1, fx: false, blur: false },
+  1: { dpr: 1.5, sway: 1 / 6, crew: 1 / 24, budget: 2, fx: true, blur: true },
+  2: { dpr: 2, sway: 0, crew: 0, budget: 0, fx: true, blur: true },
+};
+
 /** Frames slower than this on average (about 52 fps) mean step down. */
 const SLOW_MS = 19;
 /** Frames this slow (about 33 fps) skip straight to Low. */
@@ -59,8 +81,13 @@ export class Governor {
     const avg = this.ms / this.n;
     this.ms = this.n = 0;
     if (avg > SLOW_MS && this.tier > 0) {
-      if (this.climbed && this.age < FAILED_CLIMB_MS) this.ceiling = (this.tier - 1) as Quality;
-      return this.set(avg > AWFUL_MS ? 0 : ((this.tier - 1) as Quality));
+      const down = (this.tier - 1) as Quality;
+      // a climb that didn't hold goes back to the level that did, however slow it got
+      if (this.climbed && this.age < FAILED_CLIMB_MS) {
+        this.ceiling = down;
+        return this.set(down);
+      }
+      return this.set(avg > AWFUL_MS ? 0 : down);
     }
     if (avg < QUICK_MS && this.tier < this.ceiling && this.age > CLIMB_AFTER_MS) {
       const next = this.set((this.tier + 1) as Quality);

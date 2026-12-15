@@ -5,11 +5,14 @@ import type { Atlas } from "./atlas";
 import { shade } from "./atlas";
 import type { Plot } from "../engine/farm";
 import { cropDef } from "../engine/farm";
+import type { Sprites } from "./sprites";
 
 export interface Pen {
   ctx: CanvasRenderingContext2D;
   atlas: Atlas;
   time: number;
+  /** when set, small repeated bits (plants, clumps) are drawn from cached pictures */
+  sprites?: Sprites;
 }
 
 export const FIELD = { w: 150, h: 105 };
@@ -111,9 +114,22 @@ function fence(p: Pen, x: number, y: number, w: number, h: number): void {
 function plant(p: Pen, x: number, y: number, color: string, g: number, seed: number, ripePop: number): void {
   const { ctx } = p;
   const sway = Math.sin(p.time * 1.6 + seed) * 0.08;
+  if (p.sprites) {
+    // growth and the ripe bounce in steps, and a handful of leaf turns, keep the set small
+    const gq = g >= 1 ? 1 : Math.min(0.95, Math.round(g * 20) / 20);
+    const pop = Math.round(ripePop * 3) / 3;
+    const turn = seed % 8;
+    p.sprites.draw(ctx, `plant|${color}|${gq}|${turn}|${pop}`, 14, x, y, sway, (c) => paintPlant(c, color, gq, turn, pop));
+    return;
+  }
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(sway);
+  paintPlant(ctx, color, g, seed, ripePop);
+  ctx.restore();
+}
+
+function paintPlant(ctx: CanvasRenderingContext2D, color: string, g: number, seed: number, ripePop: number): void {
   if (g < 0.2) {
     // two little seed leaves
     for (const s of [-1, 1]) {
@@ -123,7 +139,6 @@ function plant(p: Pen, x: number, y: number, color: string, g: number, seed: num
       ctx.fill();
       ink(ctx, 0.9);
     }
-    ctx.restore();
     return;
   }
   const leaf = 3 + Math.min(1, g / 0.6) * 3.2;
@@ -147,7 +162,6 @@ function plant(p: Pen, x: number, y: number, color: string, g: number, seed: num
     ctx.arc(-r * 0.35, -r * 0.35, r * 0.32, 0, Math.PI * 2);
     ctx.fill();
   }
-  ctx.restore();
 }
 
 function sparkle(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, a: number): void {
@@ -162,6 +176,12 @@ function sparkle(ctx: CanvasRenderingContext2D, x: number, y: number, s: number,
 }
 
 export function drawField(p: Pen, x: number, y: number, plots: Plot[]): void {
+  drawFieldBase(p, x, y, plots);
+  drawCrops(p, x, y, plots);
+}
+
+/** The field without its crops: earth, beds, furrows, growth bars and the fence. */
+export function drawFieldBase(p: Pen, x: number, y: number, plots: Plot[]): void {
   const { ctx } = p;
   const n = Math.max(4, plots.length);
   const rows = Math.ceil(n / 4);
@@ -215,15 +235,7 @@ export function drawField(p: Pen, x: number, y: number, plots: Plot[]): void {
     const def = cropDef(plot?.crop ?? null);
     if (!def || !plot) continue;
     const g = Math.min(1, plot.grown);
-    // a ripe crop gives a little bounce now and then so it catches the eye
-    const pop = g >= 1 ? Math.max(0, Math.sin(p.time * 3 + i * 1.7)) ** 8 : 0;
-    for (let f = -1; f <= 1; f++) for (let k = 0; k < 4; k++) plant(p, s.x - 18 + k * 12, s.y + f * 10 - 1, def.color, g, i * 7 + k + f * 3, pop);
-    if (g >= 1) {
-      for (let k = 0; k < 2; k++) {
-        const u = (p.time * 0.7 + i * 0.37 + k * 0.5) % 1;
-        sparkle(ctx, s.x - 20 + ((i * 13 + k * 29) % 40), s.y - 12 + ((i * 7 + k * 17) % 24), 2 + Math.sin(u * Math.PI) * 3, Math.sin(u * Math.PI));
-      }
-    } else {
+    if (g < 1) {
       // growth pill under the plot
       const bx = s.x - 16;
       const by = s.y + PLOT_H / 2 + 4;
@@ -241,6 +253,28 @@ export function drawField(p: Pen, x: number, y: number, plots: Plot[]): void {
     }
   }
   fence(p, x, y, w, h);
+}
+
+/** The plants in each bed, swaying, and a sparkle over ripe ones. */
+export function drawCrops(p: Pen, x: number, y: number, plots: Plot[]): void {
+  const { ctx } = p;
+  const n = Math.max(4, plots.length);
+  for (let i = 0; i < n; i++) {
+    const plot = plots[i];
+    const def = cropDef(plot?.crop ?? null);
+    if (!def || !plot) continue;
+    const s = plotSpot(i, n, x, y);
+    const g = Math.min(1, plot.grown);
+    // a ripe crop gives a little bounce now and then so it catches the eye
+    const pop = g >= 1 ? Math.max(0, Math.sin(p.time * 3 + i * 1.7)) ** 8 : 0;
+    for (let f = -1; f <= 1; f++) for (let k = 0; k < 4; k++) plant(p, s.x - 18 + k * 12, s.y + f * 10 - 1, def.color, g, i * 7 + k + f * 3, pop);
+    if (g >= 1) {
+      for (let k = 0; k < 2; k++) {
+        const u = (p.time * 0.7 + i * 0.37 + k * 0.5) % 1;
+        sparkle(ctx, s.x - 20 + ((i * 13 + k * 29) % 40), s.y - 12 + ((i * 7 + k * 17) % 24), 2 + Math.sin(u * Math.PI) * 3, Math.sin(u * Math.PI));
+      }
+    }
+  }
 }
 
 /**
@@ -341,9 +375,22 @@ export function drawMeadow(p: Pen, x: number, y: number, color: string, level: n
     const c = clumpSpot(i, x, y);
     const sway = Math.sin(p.time * 1.3 + i) * 0.1;
     dropShadow(ctx, c.x, c.y, 10, 7, 0.22);
+    if (p.sprites) {
+      p.sprites.draw(ctx, `clump|${color}|${i}`, 14, c.x, c.y, sway, (g) => paintClump(g, color, i));
+      continue;
+    }
     ctx.save();
     ctx.translate(c.x, c.y);
     ctx.rotate(sway);
+    paintClump(ctx, color, i);
+    ctx.restore();
+  }
+  dryingRack(p, x, y, color);
+}
+
+/** A herb clump at 0,0: a ring of leaves with the herb's berries in the middle. */
+function paintClump(ctx: CanvasRenderingContext2D, color: string, i: number): void {
+  {
     for (let k = 0; k < 6; k++) {
       const b = (k / 6) * Math.PI * 2 + i;
       ctx.beginPath();
@@ -364,8 +411,11 @@ export function drawMeadow(p: Pen, x: number, y: number, color: string, level: n
     ctx.beginPath();
     ctx.arc(-1.5, -1.5, 1.4, 0, Math.PI * 2);
     ctx.fill();
-    ctx.restore();
   }
+}
+
+function dryingRack(p: Pen, x: number, y: number, color: string): void {
+  const { ctx } = p;
   // drying rack with bundles swinging a little
   const rx = x + MEADOW.w * 0.62;
   const ry = y - MEADOW.h * 0.55;

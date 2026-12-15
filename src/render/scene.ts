@@ -1,7 +1,9 @@
 import { Atlas, METALS, rnd, shade } from "./atlas";
-import { CAULDRON, FIELD, HEARTH, MEADOW, drawBrewers, drawCauldron, drawCooks, drawFarmhands, drawField, drawHearth, drawHerbalists, drawMeadow } from "./homestead";
+import { CAULDRON, FIELD, HEARTH, MEADOW, drawBrewers, drawCauldron, drawCooks, drawCrops, drawFarmhands, drawField, drawFieldBase, drawHearth, drawHerbalists, drawMeadow } from "./homestead";
 import { dockExtension, drawBanners, drawBoat, drawChimney, drawCrucibles, drawDockExtension, drawDummies, drawFishRack, drawMineCart, drawPlankStack, drawToolRack, drawWoodpile, upgradeStage } from "./growth";
 import type { Pen } from "./homestead";
+import { TIERS } from "./quality";
+import { Sprites } from "./sprites";
 import type { Quality } from "./quality";
 import { CAMP_EVENTS } from "../engine/camp";
 import type { CampEventKind } from "../engine/camp";
@@ -238,11 +240,6 @@ const GROUND = { x0: BOUNDS.x0 - 320, y0: BOUNDS.y0 - 280, x1: BOUNDS.x1 + 320, 
 const GROUND_RES = typeof innerWidth === "number" && innerWidth > 820 ? 1.25 : 1;
 
 // station footprints (world units)
-/** Seconds between repaints of a moving layer, by quality (High doesn't use layers). */
-const LAYER_EVERY = [1, 1 / 6, 0];
-/** Seconds between repaints of the station crews below High: they still walk and swing, just in fewer steps. */
-const CREW_EVERY = [1 / 15, 1 / 24, 0];
-
 /** still: repaint about once a second. sway: art that moves a little. crew: workers and fish. */
 type LayerKind = "still" | "sway" | "crew";
 
@@ -257,6 +254,7 @@ interface Layer {
   at: number;
   /** kept so QA can check nothing spills past the box */
   draw: (p: Pen) => void;
+  key?: string;
 }
 
 const TREE_R = 90;
@@ -363,6 +361,8 @@ export class Scene {
   lowFx = false;
   /** see quality.ts: 2 draws everything live, 1 and 0 bake station art into layers */
   quality: Quality = 2;
+  readonly tiers = TIERS;
+  private sprites = new Sprites();
   private layers = new Map<string, Layer>();
   /** layer repaints still allowed this frame, so they spread out instead of landing together */
   private layerBudget = 0;
@@ -403,7 +403,7 @@ export class Scene {
 
   resize(): void {
     const r = this.canvas.getBoundingClientRect();
-    this.dpr = Math.min([1, 1.5, 2][this.quality], window.devicePixelRatio || 1);
+    this.dpr = Math.min(TIERS[this.quality].dpr, window.devicePixelRatio || 1);
     this.W = Math.max(1, r.width);
     this.H = Math.max(1, r.height);
     this.canvas.width = Math.round(this.W * this.dpr);
@@ -417,9 +417,10 @@ export class Scene {
   setQuality(q: Quality): void {
     if (q === this.quality) return;
     this.quality = q;
-    this.lowFx = q === 0;
+    this.lowFx = !TIERS[q].fx;
     this.layers.clear();
     this.labels.clear();
+    this.sprites.clear();
     this.resize();
   }
 
@@ -429,22 +430,24 @@ export class Scene {
    * quality's rate; anything else about once a second, to pick up upgrades. At High it's
    * just drawn straight.
    */
-  private layer(id: string, x0: number, y0: number, x1: number, y1: number, kind: LayerKind, draw: (p: Pen) => void): void {
+  private layer(id: string, x0: number, y0: number, x1: number, y1: number, kind: LayerKind, draw: (p: Pen) => void, key?: string): void {
     if (this.quality === 2) return draw(this.pen);
     const scale = Math.min(3, Math.ceil(this.zoom * this.dpr * 4) / 4);
     const w = x1 - x0;
     const h = y1 - y0;
     let l = this.layers.get(id);
     const moved = !l || l.x0 !== x0 || l.y0 !== y0 || l.w !== w || l.h !== h;
-    const every = kind === "still" ? 1 : kind === "sway" ? LAYER_EVERY[this.quality] : CREW_EVERY[this.quality];
-    const due = moved || l!.scale !== scale || this.time - l!.at >= every;
+    const tier = TIERS[this.quality];
+    // still art with a key only repaints when the key changes; without one, now and then to catch upgrades
+    const every = kind === "still" ? (key === undefined ? 2 : Infinity) : kind === "sway" ? tier.sway : tier.crew;
+    const due = moved || l!.scale !== scale || l!.key !== key || this.time - l!.at >= every;
     // crews are cheap to repaint, so only the heavier art waits its turn
     const budgeted = kind !== "crew";
     if (moved || (due && (!budgeted || this.layerBudget > 0))) {
       if (budgeted) this.layerBudget--;
       if (!l) {
         const canvas = document.createElement("canvas");
-        l = { canvas, ctx: canvas.getContext("2d")!, x0, y0, w, h, scale: 0, at: 0, draw };
+        l = { canvas, ctx: canvas.getContext("2d")!, x0, y0, w, h, scale: 0, at: 0, draw, key };
         this.layers.set(id, l);
       }
       const cw = Math.ceil(w * scale);
@@ -459,12 +462,13 @@ export class Scene {
       l.ctx.setTransform(scale, 0, 0, scale, -x0 * scale, -y0 * scale);
       l.ctx.globalAlpha = 1;
       l.ctx.globalCompositeOperation = "source-over";
-      Object.assign(l, { x0, y0, w, h, scale, at: this.time, draw });
+      Object.assign(l, { x0, y0, w, h, scale, at: this.time, draw, key });
       // scene methods draw to this.ctx, so point it at the layer while they run
       const main = this.ctx;
       this.ctx = l.ctx;
       try {
-        draw({ ctx: l.ctx, atlas: this.atlas, time: this.time });
+        this.sprites.scale = scale;
+        draw({ ctx: l.ctx, atlas: this.atlas, time: this.time, sprites: this.sprites });
       } finally {
         this.ctx = main;
       }
@@ -1404,7 +1408,7 @@ export class Scene {
     this.follow(s, dt);
     this.fireBoost = 1 + Math.min(0.8, Math.log2(1 + s.prestige.embersEarned.toNumber()) * 0.06);
 
-    this.layerBudget = this.quality === 1 ? 2 : 1;
+    this.layerBudget = TIERS[this.quality].budget;
     const z = this.zoom;
     ctx.setTransform(this.dpr * z, 0, 0, this.dpr * z, this.dpr * (this.W / 2 - this.cam.x * z), this.dpr * (this.H / 2 - this.cam.y * z));
     const pad = 120;
@@ -1686,7 +1690,14 @@ export class Scene {
 
   private drawFarm(s: GameState, sk: SkillDef): void {
     const { x, y } = sk.station;
-    this.layer(`${sk.id}:field`, x - FIELD.w - 20, y - 150, x + FIELD.w + 20, y + 150, "sway", (p) => drawField(p, x, y, s.farm.plots));
+    const plots = s.farm.plots;
+    if (this.quality === 2) drawField(this.pen, x, y, plots);
+    else {
+      // beds and fence only change as crops grow, so they repaint on that
+      const beds = plots.map((p) => `${p.crop}${p.grown >= 1 ? "!" : Math.floor(p.grown * 32)}`).join(",");
+      this.layer(`${sk.id}:field`, x - FIELD.w - 20, y - 150, x + FIELD.w + 20, y + 150, "still", (p) => drawFieldBase(p, x, y, plots), beds);
+      this.layer(`${sk.id}:crops`, x - FIELD.w, y - 140, x + FIELD.w, y + 140, "sway", (p) => drawCrops(p, x, y, plots));
+    }
     const hands = Math.min(helperCount(s, sk.id), MAX_VISIBLE_HELPERS);
     const hoe = toolColor(s, sk.id, "#9aa0a6");
     this.layer(`${sk.id}:crew`, x - FIELD.w - 40, y - 160, x + FIELD.w + 40, y + 160, "crew", (p) => drawFarmhands(p, x, y, s.farm.plots, hands, hoe));
@@ -2122,6 +2133,67 @@ export class Scene {
     ctx.restore();
   }
 
+  /** A lily pad at 0,0 with its shadow, notch turned by `rot`; a flower on some. */
+  private static paintLily(ctx: CanvasRenderingContext2D, rad: number, rot: number, flower: boolean): void {
+    ctx.fillStyle = "rgba(10,40,40,0.3)";
+    ctx.beginPath();
+    ctx.moveTo(2, 2.5);
+    ctx.arc(2, 2.5, rad, rot + 0.35, rot + Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#3f7d3a";
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.arc(0, 0, rad, rot + 0.35, rot + Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#5f9e48";
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.arc(-1, -1, rad * 0.75, rot + 0.45, rot + Math.PI * 2 - 0.1);
+    ctx.fill();
+    if (flower) {
+      ctx.fillStyle = "#f6d8e6";
+      ctx.beginPath();
+      ctx.arc(rad * 0.2, -rad * 0.1, 2.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#f2c94c";
+      ctx.beginPath();
+      ctx.arc(rad * 0.2, -rad * 0.1, 1, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  /** One clump of reeds and cattails around 0,0, standing still. */
+  private static paintReeds(ctx: CanvasRenderingContext2D, ci: number): void {
+    const rr = rnd(30 + ci);
+    ctx.lineCap = "round";
+    for (let j = 0; j < 14; j++) {
+      const ox = (rr() - 0.5) * 22;
+      const oy = (rr() - 0.5) * 14;
+      const len = 9 + rr() * 9;
+      const lean = -0.9 + (rr() - 0.5) * 0.9;
+      const tx = ox + Math.cos(lean) * len * 0.5;
+      const ty = oy + Math.sin(lean) * len;
+      ctx.strokeStyle = "rgba(20,30,10,0.3)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(ox + 1.5, oy + 2);
+      ctx.lineTo(tx + 3, ty + 4);
+      ctx.stroke();
+      ctx.strokeStyle = j % 3 ? "#6f9a3c" : "#8db04e";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(ox, oy);
+      ctx.lineTo(tx, ty);
+      ctx.stroke();
+      if (j % 4 === 0) {
+        ctx.fillStyle = "#6b4226";
+        ctx.beginPath();
+        ctx.ellipse(tx, ty, 1.6, 3.2, lean + Math.PI / 2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+
   /** Lily pads, reeds and the jetty: the pond's still dressing, drawn over the fish. */
   private pondDressing(p: Pen, s: GameState, x: number, y: number): void {
     const ctx = p.ctx;
@@ -2134,7 +2206,13 @@ export class Scene {
       const lx = x + Math.cos(a) * POND_RX * k;
       const ly = y + Math.sin(a) * POND_RY * k;
       const rad = 6 + r() * 5;
-      const rot = r() * 6 + Math.sin(t * 0.6 + i) * 0.08;
+      const turn = r() * 6;
+      const rot = turn + Math.sin(t * 0.6 + i) * 0.08;
+      if (p.sprites) {
+        // each pad's turn is baked in so its shadow keeps falling the same way; only the nod rotates
+        p.sprites.draw(ctx, `lily|${i}`, rad + 6, lx, ly, rot - turn, (g) => Scene.paintLily(g, rad, turn, i % 3 === 0));
+        continue;
+      }
       ctx.fillStyle = "rgba(10,40,40,0.3)";
       ctx.beginPath();
       ctx.moveTo(lx + 2, ly + 2.5);
@@ -2169,6 +2247,12 @@ export class Scene {
       const k = Scene.shore(a) * 0.98;
       const bx = x + Math.cos(a) * POND_RX * k;
       const by = y + Math.sin(a) * POND_RY * k;
+      if (p.sprites) {
+        // the whole clump leans together, near enough to each stem bending on its own
+        const lean = Math.sin(t * 1.3 + bx * 0.05) * 0.12;
+        p.sprites.draw(ctx, `reeds|${ci}`, 34, bx, by, lean, (g) => Scene.paintReeds(g, ci));
+        continue;
+      }
       const rr = rnd(30 + ci);
       for (let j = 0; j < 14; j++) {
         const ox = bx + (rr() - 0.5) * 22;

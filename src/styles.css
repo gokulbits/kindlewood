@@ -592,5 +592,5 @@ textarea.code { width: 100%; font: 12px/1.45 var(--mono); resize: vertical; marg
 .boost b { font-variant-numeric: tabular-nums; color: #9fe0b0; font-weight: 600; }
 .stock-btns { display: inline-flex; gap: 4px; }
 
-/* Low graphics: the blur behind the panel has to be redone every frame the map moves, so drop it */
-.gfx-low #panel, .gfx-low .sheet-handle, .gfx-low .toast { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--glass-deep); }
+/* lighter graphics: the blur behind the panel has to be redone every frame the map moves, so drop it */
+.gfx-noblur #panel, .gfx-noblur .sheet-handle, .gfx-noblur .toast { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--glass-deep); }
