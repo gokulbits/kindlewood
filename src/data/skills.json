@@ -935,7 +935,7 @@
         "name": "Wheat",
         "level": 1,
         "item": "wheat",
-        "xp": 5,
+        "xp": 6,
         "color": "#e4c25a",
         "grow": 40,
         "yield": 6
@@ -945,7 +945,7 @@
         "name": "Carrot",
         "level": 6,
         "item": "carrot",
-        "xp": 7,
+        "xp": 9,
         "color": "#ee8a2e",
         "grow": 60,
         "yield": 6
@@ -955,7 +955,7 @@
         "name": "Potato",
         "level": 12,
         "item": "potato",
-        "xp": 10,
+        "xp": 13,
         "color": "#b98d55",
         "grow": 90,
         "yield": 6
@@ -965,7 +965,7 @@
         "name": "Pumpkin",
         "level": 20,
         "item": "pumpkin",
-        "xp": 13,
+        "xp": 17,
         "color": "#e9762b",
         "grow": 130,
         "yield": 6
@@ -975,7 +975,7 @@
         "name": "Sunberry",
         "level": 30,
         "item": "sunberry",
-        "xp": 17,
+        "xp": 22,
         "color": "#f4d03f",
         "grow": 180,
         "yield": 6
@@ -985,7 +985,7 @@
         "name": "Emberpepper",
         "level": 42,
         "item": "emberpepper",
-        "xp": 21,
+        "xp": 27,
         "color": "#d8342a",
         "grow": 240,
         "yield": 6
@@ -995,7 +995,7 @@
         "name": "Frostmelon",
         "level": 55,
         "item": "frostmelon",
-        "xp": 26,
+        "xp": 34,
         "color": "#9fd8e8",
         "grow": 320,
         "yield": 6
@@ -1005,7 +1005,7 @@
         "name": "Starbean",
         "level": 70,
         "item": "starbean",
-        "xp": 32,
+        "xp": 42,
         "color": "#a58cf0",
         "grow": 420,
         "yield": 6
@@ -1015,7 +1015,7 @@
         "name": "Heartroot",
         "level": 85,
         "item": "heartroot",
-        "xp": 40,
+        "xp": 52,
         "color": "#c93a5a",
         "grow": 540,
         "yield": 6
@@ -1226,7 +1226,7 @@
   {
     "id": "herbalism",
     "name": "Herbalism",
-    "hint": "Pick herbs in the meadow. The Brewery turns them into potions.",
+    "hint": "Pick herbs in the meadow, two to a bunch. The Brewery turns them into potions.",
     "kind": "gathering",
     "verb": "Pick",
     "color": "#7fcf6a",
@@ -1245,72 +1245,81 @@
         "name": "Mint",
         "level": 1,
         "item": "mint",
-        "xp": 5,
-        "color": "#5fd08a"
+        "xp": 6,
+        "color": "#5fd08a",
+        "yield": 2
       },
       {
         "id": "sage",
         "name": "Sage",
         "level": 6,
         "item": "sage",
-        "xp": 7,
-        "color": "#9bb59a"
+        "xp": 9,
+        "color": "#9bb59a",
+        "yield": 2
       },
       {
         "id": "lavender",
         "name": "Lavender",
         "level": 12,
         "item": "lavender",
-        "xp": 10,
-        "color": "#a487e0"
+        "xp": 13,
+        "color": "#a487e0",
+        "yield": 2
       },
       {
         "id": "moonpetal",
         "name": "Moonpetal",
         "level": 20,
         "item": "moonpetal",
-        "xp": 13,
-        "color": "#dfe6ff"
+        "xp": 17,
+        "color": "#dfe6ff",
+        "yield": 2
       },
       {
         "id": "emberroot",
         "name": "Emberroot",
         "level": 30,
         "item": "emberroot",
-        "xp": 17,
-        "color": "#e2602a"
+        "xp": 22,
+        "color": "#e2602a",
+        "yield": 2
       },
       {
         "id": "frostcap",
         "name": "Frostcap",
         "level": 42,
         "item": "frostcap",
-        "xp": 21,
-        "color": "#8fd0f0"
+        "xp": 27,
+        "color": "#8fd0f0",
+        "yield": 2
       },
       {
         "id": "glowshroom",
         "name": "Glowshroom",
         "level": 55,
         "item": "glowshroom",
-        "xp": 26,
-        "color": "#b8f05a"
+        "xp": 34,
+        "color": "#b8f05a",
+        "yield": 2
       },
       {
         "id": "starbloom",
         "name": "Starbloom",
         "level": 70,
         "item": "starbloom",
-        "xp": 32,
-        "color": "#c6a0ff"
+        "xp": 42,
+        "color": "#c6a0ff",
+        "yield": 2
       },
       {
         "id": "heartvine",
         "name": "Heartvine",
         "level": 85,
         "item": "heartvine",
-        "xp": 40,
-        "color": "#e0406a"
+        "xp": 52,
+        "color": "#e0406a",
+        "yield": 2
       }
     ],
     "unlocks": [

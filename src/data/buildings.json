@@ -119,8 +119,8 @@
     "name": "More Fields",
     "gold": 1500,
     "items": {
-      "wheat": 40,
-      "pine_plank": 10
+      "pine_plank": 15,
+      "copper_bar": 4
     },
     "goldGrowth": 3,
     "itemGrowth": 1.8,

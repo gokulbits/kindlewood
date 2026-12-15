@@ -3,7 +3,7 @@ import { D } from "../src/engine/num";
 import { newGame } from "../src/engine/state";
 import type { GameState } from "../src/engine/state";
 import { advance, advanceBulk, clickGather } from "../src/engine/sim";
-import { computeMods } from "../src/engine/modifiers";
+import { autoRate, clickPower, computeMods, yieldMult } from "../src/engine/modifiers";
 import { clickAttack, combatStatus } from "../src/engine/combat";
 import { plotCount, ripePlots } from "../src/engine/farm";
 import { MAX_DOSES, useItem } from "../src/engine/buffs";
@@ -12,6 +12,8 @@ import { chestReady, claimTask, dayKey, openChest, taskProgress, tickDaily } fro
 import { migrate } from "../src/save/migrations";
 import { sanitizeSave, serialize } from "../src/save/schema";
 import { levelForXp, levelProgress, xpTable } from "../src/engine/xp";
+
+const clickPowerOf = (s: GameState) => clickPower(computeMods(s), "herbalism") * yieldMult(computeMods(s), "herbalism");
 
 function homestead(): GameState {
   const s = newGame(0);
@@ -49,6 +51,20 @@ describe("farming", () => {
     s.buildings.fields = 3;
     advance(s, 0.1);
     expect(s.farm.plots.length).toBe(7);
+  });
+});
+
+describe("herbs", () => {
+  it("come up two to a pick, by hand and from herbalists", () => {
+    const s = homestead();
+    const r = clickGather(s, "herbalism");
+    expect(r?.item).toBe("mint");
+    expect(r?.qty.toNumber()).toBeCloseTo(2 * clickPowerOf(s), 6);
+    s.upgrades.herbalist = 1;
+    const before = s.inventory.mint?.toNumber() ?? 0;
+    advance(s, 10);
+    const per = autoRate(computeMods(s), "herbalism") * 10 * 2;
+    expect((s.inventory.mint?.toNumber() ?? 0) - before).toBeGreaterThan(per * 0.5);
   });
 });
 

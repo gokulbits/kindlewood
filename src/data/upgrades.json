@@ -256,7 +256,7 @@
   {
     "id": "gathering_basket",
     "name": "Gathering Basket",
-    "baseCost": 2500,
+    "baseCost": 1200,
     "costGrowth": 1.55,
     "requires": {
       "skill": "herbalism",
@@ -273,7 +273,7 @@
   {
     "id": "herbalist",
     "name": "Hire a Herbalist",
-    "baseCost": 7000,
+    "baseCost": 3000,
     "costGrowth": 3.2,
     "slotSkill": "herbalism",
     "requires": {

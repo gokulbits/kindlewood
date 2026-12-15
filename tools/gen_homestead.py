@@ -75,23 +75,23 @@ MEALS = [
 ]
 
 POTIONS = [
-    ("mint_tonic", "Mint Tonic", 1, {"mint": 3}, 7, 6, "#6fe0a0", 3 * MIN,
+    ("mint_tonic", "Mint Tonic", 1, {"mint": 2}, 7, 6, "#6fe0a0", 3 * MIN,
      [{"type": "xpMult", "add": 0.15}]),
-    ("sage_draught", "Sage Draught", 6, {"sage": 3, "wheat": 2}, 20, 9, "#a6c79e", 3 * MIN,
+    ("sage_draught", "Sage Draught", 6, {"sage": 2, "wheat": 2}, 20, 9, "#a6c79e", 3 * MIN,
      [{"type": "yieldMult", "add": 0.2}]),
-    ("lavender_calm", "Lavender Calm", 12, {"lavender": 3, "carrot": 2}, 50, 14, "#b293ee", 5 * MIN,
+    ("lavender_calm", "Lavender Calm", 12, {"lavender": 2, "carrot": 2}, 50, 14, "#b293ee", 5 * MIN,
      [{"type": "autoRateMult", "add": 0.25}]),
-    ("moonpetal_elixir", "Moonpetal Elixir", 20, {"moonpetal": 3, "potato": 2}, 130, 22, "#e6ecff", 5 * MIN,
+    ("moonpetal_elixir", "Moonpetal Elixir", 20, {"moonpetal": 2, "potato": 2}, 130, 22, "#e6ecff", 5 * MIN,
      [{"type": "sellMult", "add": 0.25}]),
-    ("ember_brew", "Ember Brew", 30, {"emberroot": 3, "pumpkin": 1}, 380, 34, "#f0703a", 5 * MIN,
+    ("ember_brew", "Ember Brew", 30, {"emberroot": 2, "pumpkin": 1}, 380, 34, "#f0703a", 5 * MIN,
      [{"type": "attackMult", "add": 0.3}]),
-    ("frost_tonic", "Frost Tonic", 42, {"frostcap": 3, "sunberry": 2}, 1100, 50, "#9ad8f4", 5 * MIN,
+    ("frost_tonic", "Frost Tonic", 42, {"frostcap": 2, "sunberry": 2}, 1100, 50, "#9ad8f4", 5 * MIN,
      [{"type": "yieldMult", "add": 0.4}]),
-    ("glow_draught", "Glow Draught", 55, {"glowshroom": 3, "emberpepper": 1}, 3300, 72, "#c4f46a", 5 * MIN,
+    ("glow_draught", "Glow Draught", 55, {"glowshroom": 2, "emberpepper": 1}, 3300, 72, "#c4f46a", 5 * MIN,
      [{"type": "xpMult", "add": 0.5}]),
-    ("star_elixir", "Star Elixir", 70, {"starbloom": 3, "frostmelon": 1}, 10000, 100, "#cfaeff", 5 * MIN,
+    ("star_elixir", "Star Elixir", 70, {"starbloom": 2, "frostmelon": 1}, 10000, 100, "#cfaeff", 5 * MIN,
      [{"type": "sellMult", "add": 0.75}]),
-    ("heartvine_philter", "Heartvine Philter", 85, {"heartvine": 3, "starbean": 1}, 30000, 140, "#ea4f78", 5 * MIN,
+    ("heartvine_philter", "Heartvine Philter", 85, {"heartvine": 2, "starbean": 1}, 30000, 140, "#ea4f78", 5 * MIN,
      [{"type": "globalMult", "add": 0.3}]),
 ]
 
@@ -171,19 +171,21 @@ def main():
         "nodes": [], "unlocks": gather_unlocks("farming", "farmhand", "farmhands", "Crops grow"), "synergy": [],
     }
     for lvl, xp, (cid, name, col, val, grow) in zip(LEVELS, NODE_XP, CROPS):
-        farming["nodes"].append({"id": cid, "name": name, "level": lvl, "item": cid, "xp": xp, "color": col, "grow": grow, "yield": 6})
+        # crops make up for their growing time with a bit more XP a harvest
+        farming["nodes"].append({"id": cid, "name": name, "level": lvl, "item": cid, "xp": round(xp * 1.3), "color": col, "grow": grow, "yield": 6})
         items.append({"id": cid, "name": name, "kind": "resource", "category": "crops", "value": val, "color": col})
 
     herbalism = {
         "id": "herbalism", "name": "Herbalism",
-        "hint": "Pick herbs in the meadow. The Brewery turns them into potions.",
+        "hint": "Pick herbs in the meadow, two to a bunch. The Brewery turns them into potions.",
         "kind": "gathering", "verb": "Pick", "color": "#7fcf6a", "workerName": "Herbalist",
         "requires": {"building": "herb_garden"},
         "station": {"kind": "meadow", "x": 0, "y": 40},
         "nodes": [], "unlocks": gather_unlocks("herbalism", "herbalist", "herbalists", "Herbalists work"), "synergy": [],
     }
+    # herbs come up two to a pick, and pay a little more XP, so the meadow keeps pace with the brewery
     for lvl, xp, (hid, name, col, val) in zip(LEVELS, NODE_XP, HERBS):
-        herbalism["nodes"].append({"id": hid, "name": name, "level": lvl, "item": hid, "xp": xp, "color": col})
+        herbalism["nodes"].append({"id": hid, "name": name, "level": lvl, "item": hid, "xp": round(xp * 1.3), "color": col, "yield": 2})
         items.append({"id": hid, "name": name, "kind": "resource", "category": "herbs", "value": val, "color": col})
 
     cooking = {
@@ -212,7 +214,7 @@ def main():
     for (pid, name, lvl, ins, val, xp, col, secs, eff) in POTIONS:
         items.append({"id": pid, "name": name, "kind": "product", "category": "potions", "value": val, "color": col,
                       "buff": {"seconds": secs, "effects": eff}})
-        recipes.append({"id": pid, "skill": "brewing", "level": lvl, "inputs": ins, "output": {"item": pid, "qty": 1}, "xp": xp})
+        recipes.append({"id": pid, "skill": "brewing", "level": lvl, "inputs": ins, "output": {"item": pid, "qty": 1}, "xp": round(xp * 1.25)})
 
     # keep combat last so the skill strip reads gather, make, fight
     combat = [s for s in skills if s["id"] == "combat"]
@@ -232,9 +234,9 @@ def main():
                          "effects": [{"type": "clickPower", "skill": "cooking", "add": 1}]},
         "kitchen_hand": {"name": "Hire a Cook", "baseCost": 3000, "costGrowth": 3.2, "slotSkill": "cooking",
                          "requires": {"skill": "cooking", "level": 1}, "effects": [{"type": "autoRate", "skill": "cooking", "add": 0.2}]},
-        "gathering_basket": {"name": "Gathering Basket", "baseCost": 2500, "costGrowth": 1.55, "requires": {"skill": "herbalism", "level": 1},
+        "gathering_basket": {"name": "Gathering Basket", "baseCost": 1200, "costGrowth": 1.55, "requires": {"skill": "herbalism", "level": 1},
                              "effects": [{"type": "clickPower", "skill": "herbalism", "add": 1}]},
-        "herbalist": {"name": "Hire a Herbalist", "baseCost": 7000, "costGrowth": 3.2, "slotSkill": "herbalism",
+        "herbalist": {"name": "Hire a Herbalist", "baseCost": 3000, "costGrowth": 3.2, "slotSkill": "herbalism",
                       "requires": {"skill": "herbalism", "level": 1}, "effects": [{"type": "autoRate", "skill": "herbalism", "add": 0.2}]},
         "long_ladle": {"name": "Long Ladle", "baseCost": 6000, "costGrowth": 1.55, "requires": {"skill": "brewing", "level": 1},
                        "effects": [{"type": "clickPower", "skill": "brewing", "add": 1}]},
@@ -255,7 +257,8 @@ def main():
          "unlocksSkill": "herbalism", "goldGrowth": 1, "itemGrowth": 1, "maxLevel": 1, "effects": []},
         {"id": "brewhouse", "name": "Brewery", "gold": 9000, "items": {"iron_bar": 8, "mint": 30},
          "unlocksSkill": "brewing", "goldGrowth": 1, "itemGrowth": 1, "maxLevel": 1, "effects": []},
-        {"id": "fields", "name": "More Fields", "gold": 1500, "items": {"wheat": 40, "pine_plank": 10},
+        # planks and bars rather than wheat: once better crops open nobody's growing wheat any more
+        {"id": "fields", "name": "More Fields", "gold": 1500, "items": {"pine_plank": 15, "copper_bar": 4},
          "goldGrowth": 3, "itemGrowth": 1.8, "maxLevel": 8, "effects": [{"type": "farmPlots", "add": 1}]},
         {"id": "trail_lodge", "name": "Trail Lodge", "gold": 6000, "items": {"oak_plank": 20, "iron_bar": 6},
          "goldGrowth": 4, "itemGrowth": 2, "maxLevel": 2, "effects": [{"type": "expeditionSlots", "add": 1}]},

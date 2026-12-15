@@ -1114,124 +1114,124 @@
     "skill": "brewing",
     "level": 1,
     "inputs": {
-      "mint": 3
+      "mint": 2
     },
     "output": {
       "item": "mint_tonic",
       "qty": 1
     },
-    "xp": 6
+    "xp": 8
   },
   {
     "id": "sage_draught",
     "skill": "brewing",
     "level": 6,
     "inputs": {
-      "sage": 3,
+      "sage": 2,
       "wheat": 2
     },
     "output": {
       "item": "sage_draught",
       "qty": 1
     },
-    "xp": 9
+    "xp": 11
   },
   {
     "id": "lavender_calm",
     "skill": "brewing",
     "level": 12,
     "inputs": {
-      "lavender": 3,
+      "lavender": 2,
       "carrot": 2
     },
     "output": {
       "item": "lavender_calm",
       "qty": 1
     },
-    "xp": 14
+    "xp": 18
   },
   {
     "id": "moonpetal_elixir",
     "skill": "brewing",
     "level": 20,
     "inputs": {
-      "moonpetal": 3,
+      "moonpetal": 2,
       "potato": 2
     },
     "output": {
       "item": "moonpetal_elixir",
       "qty": 1
     },
-    "xp": 22
+    "xp": 28
   },
   {
     "id": "ember_brew",
     "skill": "brewing",
     "level": 30,
     "inputs": {
-      "emberroot": 3,
+      "emberroot": 2,
       "pumpkin": 1
     },
     "output": {
       "item": "ember_brew",
       "qty": 1
     },
-    "xp": 34
+    "xp": 42
   },
   {
     "id": "frost_tonic",
     "skill": "brewing",
     "level": 42,
     "inputs": {
-      "frostcap": 3,
+      "frostcap": 2,
       "sunberry": 2
     },
     "output": {
       "item": "frost_tonic",
       "qty": 1
     },
-    "xp": 50
+    "xp": 62
   },
   {
     "id": "glow_draught",
     "skill": "brewing",
     "level": 55,
     "inputs": {
-      "glowshroom": 3,
+      "glowshroom": 2,
       "emberpepper": 1
     },
     "output": {
       "item": "glow_draught",
       "qty": 1
     },
-    "xp": 72
+    "xp": 90
   },
   {
     "id": "star_elixir",
     "skill": "brewing",
     "level": 70,
     "inputs": {
-      "starbloom": 3,
+      "starbloom": 2,
       "frostmelon": 1
     },
     "output": {
       "item": "star_elixir",
       "qty": 1
     },
-    "xp": 100
+    "xp": 125
   },
   {
     "id": "heartvine_philter",
     "skill": "brewing",
     "level": 85,
     "inputs": {
-      "heartvine": 3,
+      "heartvine": 2,
       "starbean": 1
     },
     "output": {
       "item": "heartvine_philter",
       "qty": 1
     },
-    "xp": 140
+    "xp": 175
   }
 ]

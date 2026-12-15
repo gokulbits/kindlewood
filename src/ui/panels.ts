@@ -318,7 +318,7 @@ export class SkillsPanel extends KeyedPanel {
             ? `${plots} plots · ${def.workerName}s harvest about ${fmt(per * 60, n)} ${itemName(node?.item ?? "")}/min`
             : `${plots} plots · ${ripe ? `${ripe} ripe, tap the field to harvest` : "tap the field to tend the crops"}. Hire farmhands to harvest for you.`;
       } else
-        helperText = rate > 0 ? `${def.workerName}s: ${fmt(rate * yieldMult(m, def.id), n)} ${itemName(node?.item ?? "")}/s` : `No ${def.workerName.toLowerCase()}s yet, so it's all you.`;
+        helperText = rate > 0 ? `${def.workerName}s: ${fmt(rate * yieldMult(m, def.id) * (node?.yield ?? 1), n)} ${itemName(node?.item ?? "")}/s` : `No ${def.workerName.toLowerCase()}s yet, so it's all you.`;
       const goal = s.selection[def.id] === "auto" ? autoGoal(s, node?.item) : null;
       if (goal) helperText += ` · Auto: ${itemName(node!.item)} for the ${goal}`;
       const tool = bestOwned(s, toolsBySkill.get(def.id) ?? []);

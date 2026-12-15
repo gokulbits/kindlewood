@@ -328,7 +328,8 @@ export function clickGather(s: GameState, skillId: string): GatherResult | null 
     s.stats.clicks++;
     return { item: r.item, qty: r.qty, xp: r.xp, tended: r.tended };
   }
-  const qty = D(clickPower(m, skillId) * yieldMult(m, skillId));
+  // herbs come up in bunches; for crops `yield` is the harvest, handled above
+  const qty = D(clickPower(m, skillId) * yieldMult(m, skillId) * (node.yield ?? 1));
   const xp = node.xp * xpMult(m, skillId);
   addItem(s, node.item, qty);
   if (node.byproduct) addItem(s, node.byproduct.item, qty.mul(node.byproduct.qty));
@@ -562,7 +563,7 @@ export function advance(s: GameState, dt: number): void {
     const node = currentNode(s, sk.id, plan);
     if (!node) continue;
     const actions = rate * dt;
-    const got = D(actions * yieldMult(m, sk.id));
+    const got = D(actions * yieldMult(m, sk.id) * (node.yield ?? 1));
     addItem(s, node.item, got);
     if (node.byproduct) addItem(s, node.byproduct.item, got.mul(node.byproduct.qty));
     addXp(s, sk.id, actions * node.xp * xpMult(m, sk.id) * factor);
