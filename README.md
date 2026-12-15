@@ -14,7 +14,7 @@ Then burn it all down for embers and build it back stronger.
 ![Platform](https://img.shields.io/badge/platform-browser%20%C2%B7%20desktop%20%C2%B7%20mobile-2ea44f)
 ![License: MIT](https://img.shields.io/badge/license-MIT-yellow)
 
-<img src="docs/screenshots/camp.jpg" alt="The camp from above: the Emberwood tree, workbench, forge and rocks around the campfire, with the Skills panel open" width="800">
+<img src="docs/screenshots/camp.jpg" alt="The camp from above: the Frostpine tree, workbench, forge and rocks around the campfire, with the side panel open and its pull tab on the left edge" width="800">
 
 [Features](#features) · [Screenshots](#screenshots) · [How to play](#how-to-play) · [Controls](#controls) · [Run it](#run-it-locally) · [Development](#development)
 
@@ -47,12 +47,19 @@ There's no account and no server. The game runs entirely in your browser, saves 
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/combat.jpg" alt="The fighter battling a Bramble Boar in the Briar Thicket arena"><br><sub><b>Combat:</b> the fighter clears zones on their own. Every zone has a hazard to gear up for.</sub></td>
-    <td width="50%"><img src="docs/screenshots/away.jpg" alt="The While you were away summary with gold, skill levels and items gathered"><br><sub><b>While you were away:</b> what the camp did, skill by skill.</sub></td>
+    <td colspan="2"><img src="docs/screenshots/map.jpg" alt="The whole camp with the side panel hidden: every station around the campfire, and the pull tab on the right edge"><br><sub><b>Hide the panel</b> with the pull tab on its edge and the whole camp fills the screen.</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/farm.jpg" alt="Farmhands tending a fenced pumpkin field"><br><sub><b>The homestead:</b> farmhands plant, tend and harvest on their own clock.</sub></td>
-    <td width="50%" align="center"><img src="docs/screenshots/phone.jpg" alt="Kindlewood on a phone, with the panel as a bottom sheet" width="220"><br><sub><b>On a phone:</b> the panel is a sheet you can swipe down out of the way.</sub></td>
+    <td width="50%"><img src="docs/screenshots/combat.jpg" alt="The fighter battling a Briar Wolf in the Briar Thicket arena, with the Combat panel open"><br><sub><b>Combat:</b> the fighter clears zones on their own. Every zone has a hazard to gear up for.</sub></td>
+    <td width="50%"><img src="docs/screenshots/farm.jpg" alt="Farmhands tending a fenced field of fresh sprouts, with the Farming panel open"><br><sub><b>The homestead:</b> farmhands plant, tend and harvest on their own clock.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/away.jpg" alt="The While you were away summary with gold, skill levels and items gathered"><br><sub><b>While you were away:</b> what the camp did, skill by skill.</sub></td>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/phone.jpg" alt="Kindlewood on a phone, with the panel open as a bottom sheet under the pond" width="150">
+      <img src="docs/screenshots/phone-map.jpg" alt="Kindlewood on a phone with the sheet tucked down to its tab row, showing the whole camp" width="150"><br>
+      <sub><b>On a phone:</b> swipe the sheet down to its tabs to see the whole camp.</sub>
+    </td>
   </tr>
 </table>
 
