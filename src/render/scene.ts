@@ -1469,6 +1469,7 @@ export class Scene {
       ctx.globalAlpha = 0.2;
       this.drawFire(ctx, CAMPFIRE.x, CAMPFIRE.y, true);
       ctx.globalAlpha = 1;
+      this.nightGlows(ctx, s);
     }
     this.gpu.placeGlow();
 
@@ -1548,6 +1549,20 @@ export class Scene {
     }
     if (sealLevel(s, "lanterns") > 0) for (const p of this.lanternSpots(s)) L(p.x + 8, p.y - 25, 95 * flick, 0xffc878, 0.9);
     if (sealLevel(s, "statue") > 0) L(STATUE.x + 12, STATUE.y - 59, 80, 0xd8e8ff, 0.7);
+  }
+
+  /** Halos on the lamps themselves, so each one reads as lit even inside the campfire's light. */
+  private nightGlows(ctx: CanvasRenderingContext2D, s: GameState): void {
+    ctx.globalAlpha = 0.7 * Math.min(1, this.dark / 0.55);
+    const forge = skills.find((k) => k.station.kind === "forge");
+    if (forge && skillUnlocked(s, forge.id)) this.glow(ctx, forge.station.x - 40, forge.station.y, 1.2);
+    for (const w of WORKS) {
+      const l = workLight(w.id, w.x, w.y, s.works[w.id]?.stage ?? 0);
+      if (l) this.glow(ctx, l.x, l.y, l.sc);
+    }
+    if (sealLevel(s, "lanterns") > 0) for (const p of this.lanternSpots(s)) this.glow(ctx, p.x + 8, p.y - 25, 0.35);
+    if (sealLevel(s, "statue") > 0) this.glow(ctx, STATUE.x + 12, STATUE.y - 59, 0.3);
+    ctx.globalAlpha = 1;
   }
 
   private glow(ctx: CanvasRenderingContext2D, x: number, y: number, sc: number): void {
