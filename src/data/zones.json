@@ -63,7 +63,7 @@
       "color": "#7a9a4a",
       "hp": 17,
       "attack": 2.7,
-      "xp": 4,
+      "xp": 14,
       "gold": 2,
       "enemies": [
         "Thornback Hare",
@@ -85,7 +85,7 @@
       "color": "#6a8a7a",
       "hp": 84,
       "attack": 11.2,
-      "xp": 12,
+      "xp": 28,
       "gold": 10,
       "enemies": [
         "Barrow Rat",
