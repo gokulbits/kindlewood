@@ -11,8 +11,46 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <title>Kindlewood</title>
+    <!-- inline so the splash shows before the bundle (and its CSS) arrives -->
+    <style>
+      html, body { margin: 0; height: 100%; background: #0d0b09; }
+      html:not(.ready) #app, html:not(.ready) #toasts { visibility: hidden; }
+      #boot {
+        position: fixed; inset: 0; z-index: 9999; display: grid; place-content: center; justify-items: center; gap: 22px;
+        background: radial-gradient(ellipse at 50% 46%, #2a1a0e 0%, #0d0b09 62%);
+        font: 600 15px/1 "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+        transition: opacity 0.45s ease;
+      }
+      html.ready #boot { opacity: 0; pointer-events: none; }
+      .boot-fire { position: relative; width: 64px; height: 64px; }
+      .boot-fire i {
+        position: absolute; left: 50%; bottom: 10px; border-radius: 50% 50% 46% 46% / 62% 62% 38% 38%;
+        transform-origin: 50% 100%; animation: boot-flick 0.9s ease-in-out infinite alternate;
+      }
+      .boot-fire i:nth-child(1) { width: 34px; height: 46px; margin-left: -17px; background: #e2581f; }
+      .boot-fire i:nth-child(2) { width: 22px; height: 32px; margin-left: -11px; background: #ffa53a; animation-delay: -0.3s; }
+      .boot-fire i:nth-child(3) { width: 11px; height: 17px; margin-left: -5.5px; background: #ffe6a8; animation-delay: -0.6s; }
+      .boot-fire::before {
+        content: ""; position: absolute; left: 50%; bottom: -14px; width: 120px; height: 60px; margin-left: -60px; border-radius: 50%;
+        background: radial-gradient(closest-side, rgba(255, 150, 50, 0.32), transparent); animation: boot-glow 1.6s ease-in-out infinite alternate;
+      }
+      .boot-fire::after {
+        content: ""; position: absolute; left: 8px; right: 8px; bottom: 4px; height: 9px; border-radius: 5px;
+        background: #5a3a22; box-shadow: inset 0 2px 0 #7a5233, 0 0 0 2px #1e140c;
+      }
+      .boot-name { color: #ffd38a; font-variant: all-small-caps; letter-spacing: 0.32em; text-shadow: 0 0 12px rgba(255, 170, 60, 0.45); }
+      .boot-note { color: #6f6453; font-size: 12px; font-weight: 400; letter-spacing: 0.04em; }
+      @keyframes boot-flick { from { transform: scale(1, 1) rotate(-2deg); } to { transform: scale(0.92, 1.1) rotate(2deg); } }
+      @keyframes boot-glow { from { opacity: 0.7; } to { opacity: 1; } }
+      @media (prefers-reduced-motion: reduce) { .boot-fire i, .boot-fire::before { animation: none; } }
+    </style>
   </head>
   <body>
+    <div id="boot" aria-label="Loading Kindlewood" role="status">
+      <div class="boot-fire" aria-hidden="true"><i></i><i></i><i></i></div>
+      <div class="boot-name">Kindlewood</div>
+      <div class="boot-note">Lighting the campfire…</div>
+    </div>
     <div id="app">
       <header id="hud">
         <div class="brand">Kindlewood</div>

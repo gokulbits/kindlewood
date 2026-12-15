@@ -365,10 +365,20 @@ function frame(t: number): void {
       lastUi = t;
       panels[active].panel.update();
     }
+    if (!booted) reveal();
   }
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
+
+// the splash in index.html stays up until the camp has drawn once
+let booted = false;
+function reveal(): void {
+  booted = true;
+  document.documentElement.classList.add("ready");
+  const boot = document.getElementById("boot");
+  if (boot) setTimeout(() => boot.remove(), 600);
+}
 
 // rAF stops in hidden tabs; keep the sim and autosave honest from timestamps
 setInterval(() => {
