@@ -327,7 +327,7 @@ ro.observe(canvas);
 ro.observe(panelEl);
 fitScene();
 
-// ---------- phone sheet: tuck the panel down to its tabs to see the whole map ----------
+// ---------- hiding the panel: down to its tabs on phones, off to the side on wider screens ----------
 
 const SHEET_KEY = "kindlewood.sheet";
 const sheetMode = matchMedia("(max-width: 820px)");
@@ -335,13 +335,12 @@ const handle = h("button", { class: "sheet-handle", type: "button" }) as HTMLBut
 panelEl.prepend(handle);
 let sheetOpen = localStorage.getItem(SHEET_KEY) !== "down";
 
-/** True when the panel is tucked away (phones only; on wider screens it's always open). */
+/** True when the panel is tucked away. */
 function sheetDown(): boolean {
-  return sheetMode.matches && !sheetOpen;
+  return !sheetOpen;
 }
 
 function setSheet(open: boolean): void {
-  if (!sheetMode.matches) return;
   const changed = open !== sheetOpen;
   sheetOpen = open;
   localStorage.setItem(SHEET_KEY, open ? "up" : "down");
@@ -361,7 +360,7 @@ function applySheet(): void {
   panelEl.style.setProperty("--peek", `${handle.offsetHeight + tabBar.offsetHeight}px`);
 }
 
-/** Tab taps open a tucked sheet; tapping the open tab again tucks it. */
+/** Tab taps open a tucked sheet; on phones, tapping the open tab again tucks it. */
 function pickTab(id: string): void {
   if (sheetMode.matches && sheetOpen && id === active) return setSheet(false);
   showTab(id);
@@ -377,7 +376,12 @@ sheetMode.addEventListener("change", () => {
   fitScene();
 });
 
-// tap the handle to toggle, or drag it: the sheet follows the finger and settles on release
+// a plain click toggles on wide screens (and from the keyboard anywhere); phones also get the drag below
+handle.addEventListener("click", (e) => {
+  if (!sheetMode.matches || e.detail === 0) setSheet(!sheetOpen);
+});
+
+// on phones, tap the handle to toggle or drag it: the sheet follows the finger and settles on release
 let sheetDrag: { y: number; dy: number; h: number } | null = null;
 handle.addEventListener("pointerdown", (e) => {
   if (!sheetMode.matches) return;

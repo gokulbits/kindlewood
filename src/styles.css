@@ -115,8 +115,24 @@ main { flex: 1; position: relative; min-height: 0; }
 .tab[hidden] { display: none; }
 .tab.new::before { content: ""; position: absolute; top: 7px; right: 4px; width: 5px; height: 5px; border-radius: 50%; background: var(--ember); box-shadow: 0 0 6px var(--ember); }
 
-/* phones only: the grab handle that tucks the sheet away */
-.sheet-handle { display: none; }
+/* the panel can be hidden: on wide screens it slides off to the right and leaves a pull tab on the edge */
+#panel { transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1); }
+#panel.down { transform: translateX(calc(100% + 13px)); }
+#panel.down #tab-content { visibility: hidden; }
+.sheet-handle {
+  position: absolute; left: -24px; top: 50%; width: 24px; height: 60px; margin-top: -30px; padding: 0;
+  display: grid; place-items: center; cursor: pointer; color: var(--muted);
+  background: var(--glass); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  border: 1px solid var(--hair); border-right: 0; border-radius: 9px 0 0 9px;
+  transition: color 0.15s;
+}
+/* a chevron: points right to push the panel away, left to pull it back */
+.sheet-handle::before {
+  content: ""; width: 7px; height: 7px; border: solid currentColor; border-width: 1.5px 1.5px 0 0;
+  transform: translateX(-1px) rotate(45deg); transition: transform 0.3s;
+}
+#panel.down .sheet-handle::before { transform: translateX(1px) rotate(-135deg); }
+.sheet-handle:hover, .sheet-handle:focus-visible { color: var(--amber-hot); outline: none; }
 
 #tab-content { flex: 1; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--hair) transparent; }
 .panel-body { padding: 6px 16px 20px; display: flex; flex-direction: column; }
@@ -474,13 +490,14 @@ textarea.code { width: 100%; font: 12px/1.45 var(--mono); resize: vertical; marg
   /* tucked: only the handle and the tab row stay up */
   #panel.down { transform: translateY(calc(100% - var(--peek, 62px))); }
   #panel.dragging { transition: none; }
-  #panel.down #tab-content { visibility: hidden; }
+  /* phones: a grab bar across the top of the sheet instead of the side tab */
   .sheet-handle {
-    display: flex; justify-content: center; align-items: center; flex: 0 0 auto; width: 100%; height: 22px;
-    padding: 0; background: none; border: 0; cursor: grab; touch-action: none;
+    position: static; display: flex; justify-content: center; align-items: center; flex: 0 0 auto; width: 100%; height: 22px;
+    margin: 0; padding: 0; background: none; border: 0; border-radius: 0; cursor: grab; touch-action: none;
+    -webkit-backdrop-filter: none; backdrop-filter: none;
   }
-  .sheet-handle::before {
-    content: ""; width: 40px; height: 4px; border-radius: 2px; background: rgba(232, 186, 110, 0.45);
+  .sheet-handle::before, #panel.down .sheet-handle::before {
+    width: 40px; height: 4px; border: 0; border-radius: 2px; transform: none; background: rgba(232, 186, 110, 0.45);
     transition: background 0.15s, width 0.15s;
   }
   .sheet-handle:hover::before, .sheet-handle:focus-visible::before, #panel.dragging .sheet-handle::before { background: var(--amber); width: 48px; }

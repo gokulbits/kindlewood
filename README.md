@@ -41,7 +41,7 @@ There's no account and no server. The game runs entirely in your browser, saves 
   - **Rekindle** the camp for embers and spend them on a 256-node research tree.
   - Later, **Replant** for heartseeds and permanent Grove perks.
   - Six **Trials** and 91 achievements add more on top.
-- **Plays anywhere:** a full layout on desktop and a bottom sheet on phones that tucks away to show the whole map. It installs as an app and runs with no connection.
+- **Plays anywhere:** a side panel on desktop and a bottom sheet on phones, and either one tucks away to show the whole map. It installs as an app and runs with no connection.
 
 ## Screenshots
 
@@ -80,7 +80,7 @@ New players get a How to play guide on their first visit. The **?** button in th
 | Dodge a boss | Click the arena during its red wind-up | Tap the arena |
 | Grab a camp event | Click it before its ring runs out | Tap it |
 | Close a dialog | `Esc` | Tap outside it |
-| Hide or show the panel | (always open on wide screens) | Tap or swipe the handle on top of the panel, or tap the open tab |
+| Hide or show the panel | Click the tab on the panel's left edge | Tap or swipe the handle on top of the panel, or tap the open tab |
 
 ## Run it locally
 
