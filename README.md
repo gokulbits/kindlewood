@@ -12,6 +12,7 @@ Then burn it all down for embers and build it back stronger.
 ![Canvas 2D](https://img.shields.io/badge/Canvas-2D-E34F26)
 ![PWA](https://img.shields.io/badge/PWA-installable%20%C2%B7%20offline-5A0FC8?logo=pwa&logoColor=white)
 ![Platform](https://img.shields.io/badge/platform-browser%20%C2%B7%20desktop%20%C2%B7%20mobile-2ea44f)
+![License: MIT](https://img.shields.io/badge/license-MIT-yellow)
 
 <img src="docs/screenshots/camp.jpg" alt="The camp from above: the Emberwood tree, workbench, forge and rocks around the campfire, with the Skills panel open" width="800">
 
@@ -151,4 +152,4 @@ New trees, recipes, zones and perks are JSON edits and need no code. Before chan
 
 ## License
 
-No license has been chosen yet, so all rights are reserved by the author for now.
+Kindlewood is released under the [MIT License](LICENSE).
