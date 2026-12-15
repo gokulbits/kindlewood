@@ -1963,14 +1963,31 @@ export class Scene {
       fighting = status === "fighting";
       // the bars only move when a blow lands, and a kill waits for the fighter's next hit
       const hp = this.hp;
-      if (hp.zone !== zone.id || !fighting || hp.sync) {
-        if (hp.pendingKill) this.finishKill(s);
+      if (hp.zone !== zone.id || !fighting) {
+        // left the zone or stopped: no time for a death, just reset
+        if (hp.pendingKill || hp.dying > 0) this.finishKill(s, false);
         hp.zone = zone.id;
-        hp.enemy = 1 - p;
+        hp.enemy = hp.shown = 1 - p;
+        hp.player = playerFrac;
+        hp.sync = false;
+      } else if (hp.sync) {
+        // a kill during a death waits its turn, or rapid taps would keep one foe dying forever
+        if (hp.pendingKill && hp.dying <= 0) this.startDeath();
+        else if (hp.dying <= 0) hp.enemy = 1 - p;
         hp.player = playerFrac;
         hp.sync = false;
       }
-      if (!hp.pendingKill) {
+      // a foe only goes once its bar is empty and it has fallen
+      if (hp.dying > 0) {
+        hp.dying -= dt;
+        if (hp.dying <= 0) {
+          this.finishKill(s, true);
+          hp.enemy = hp.shown = 1 - s.combat.progress;
+        }
+      }
+      hp.shown += (hp.enemy - hp.shown) * Math.min(1, dt * 12);
+      if (Math.abs(hp.enemy - hp.shown) < 0.002) hp.shown = hp.enemy;
+      if (!hp.pendingKill && hp.dying <= 0) {
         hp.name = foe.name;
         hp.look = foe.look;
         hp.boss = foe.boss;
@@ -1982,11 +1999,12 @@ export class Scene {
       const size = look.size * 1.1 * (boss ? 1.5 : 1);
       const gap = ex - px;
       // fighter's swing
-      if (fighting && phase < 0.42) pose = fighterPose(FIGHTER_MOVES[(round * 7 + 3) % FIGHTER_MOVES.length], phase / 0.42);
+      if (fighting && phase < 0.42 && this.hp.dying <= 0) pose = fighterPose(FIGHTER_MOVES[(round * 7 + 3) % FIGHTER_MOVES.length], phase / 0.42);
       // enemy's attack
       let e: EnemyPose = { dx: 0, dz: 0, sx: 1, sy: 1, rot: 0 };
       const v = phase >= 0.5 && phase < 0.92 ? (phase - 0.5) / 0.42 : -1;
-      if (fighting && v >= 0) e = enemyPose(look.attack, v, gap);
+      const dying = hp.dying > 0;
+      if (fighting && v >= 0 && !dying) e = enemyPose(look.attack, v, gap);
       // idle life: breathing, and spirits hover
       const breathe = 1 + Math.sin(this.time * 2.2) * 0.025;
       if (look.plan === "spirit") e.dz += 6 + Math.sin(this.time * 1.8) * 4;
@@ -1995,13 +2013,14 @@ export class Scene {
       const was = this.arenaPhase;
       this.arenaPhase = phase;
       const passed = (at: number) => fighting && was < at && phase >= at;
-      if (passed(0.42 * 0.5)) {
+      if (passed(0.42 * 0.5) && !dying) {
         this.landPlayerHit(s, pose.move, ex - 10 * size, ey);
-        if (hp.pendingKill) this.finishKill(s);
-        hp.enemy = 1 - s.combat.progress;
+        // the engine already counted the kill: this is the blow that finishes it
+        if (hp.pendingKill) this.startDeath();
+        else hp.enemy = 1 - s.combat.progress;
       }
       const impactAt = 0.5 + 0.42 * (look.attack === "cast" ? 0.62 : 0.55);
-      if (passed(impactAt) || (look.attack === "bite" && passed(0.5 + 0.42 * 0.3))) {
+      if (!dying && (passed(impactAt) || (look.attack === "bite" && passed(0.5 + 0.42 * 0.3)))) {
         this.landEnemyHit(s, look, px, py, ex - 26 * size, ey);
         hp.player = playerFrac;
       }
@@ -2010,9 +2029,22 @@ export class Scene {
       const ely = ey;
       // shadow stays on the ground while it leaps or hovers
       this.atlas.draw(ctx, "softshadow", elx + 6, ely + 8, size * 0.62 * pop * (1 - Math.min(0.4, e.dz * 0.012)));
-      ctx.globalAlpha = look.plan === "spirit" ? 0.92 : 1;
-      if (boss) this.bossAura(ctx, elx, ely, size);
-      this.drawEnemySprite(ctx, enemyFrame(lookName), elx, ely - e.dz, size * pop * breathe * (1 + e.dz * 0.006), e);
+      const d = dying ? 1 - hp.dying / Scene.DEATH_T : 0;
+      ctx.globalAlpha = (look.plan === "spirit" ? 0.92 : 1) * (dying ? Math.min(1, (1 - d) * 2.2) : 1);
+      if (boss && !dying) this.bossAura(ctx, elx, ely, size);
+      if (dying) {
+        // topples away from the fighter and shrinks a little as it goes
+        e.rot = -easeOut(Math.min(1, d * 1.6)) * 1.2;
+        e.dz = 0;
+      }
+      this.drawEnemySprite(ctx, enemyFrame(lookName), elx + d * 10, ely, size * pop * (dying ? 1 - d * 0.25 : breathe * (1 + e.dz * 0.006)), e);
+      if (dying && d < 0.25) {
+        // white flash on the killing blow
+        ctx.globalCompositeOperation = "lighter";
+        ctx.globalAlpha = (0.25 - d) * 3;
+        this.atlas.draw(ctx, "glow", elx, ely, 0.45 * size);
+        ctx.globalCompositeOperation = "source-over";
+      }
       ctx.globalAlpha = 1;
       if (this.impact.enemy > 0.6) {
         // a pale flash where the blow landed
@@ -2023,11 +2055,15 @@ export class Scene {
         ctx.globalCompositeOperation = "source-over";
       }
       // spells and breath travel between them
-      if (fighting && v >= 0) this.drawEnemyEffect(ctx, look, v, elx - 22 * size, ely - e.dz, px + 4, py);
+      if (fighting && v >= 0 && !dying) this.drawEnemyEffect(ctx, look, v, elx - 22 * size, ely - e.dz, px + 4, py);
       const top = ey - 30 * size - 6;
-      this.bar(ex, top, boss ? 84 : 56, hp.enemy, boss ? "#d8402a" : "#e0505a");
-      this.outlined(boss ? `Boss: ${name}` : name, ex, top - 12, boss ? "#ffd24a" : "#ffffff", boss ? 13 : 11);
-      if (boss && fighting) this.bossSwing(s, px, py, elx, ely, size);
+      if (!dying || d < 0.7) {
+        ctx.globalAlpha = dying ? 1 - d / 0.7 : 1;
+        this.bar(ex, top, boss ? 84 : 56, hp.shown, boss ? "#d8402a" : "#e0505a");
+        this.outlined(boss ? `Boss: ${name}` : name, ex, top - 12, boss ? "#ffd24a" : "#ffffff", boss ? 13 : 11);
+        ctx.globalAlpha = 1;
+      }
+      if (boss && fighting && !dying) this.bossSwing(s, px, py, elx, ely, size);
       else this.bossWarn = false;
       const msg = status === "outmatched" ? "Too strong! Level up or forge better gear" : status === "resting" ? "Out of food: resting between fights" : "";
       if (msg) this.outlined(msg, x, y - ARENA_R + 18, "#ffcf8a", 13);
@@ -2086,9 +2122,33 @@ export class Scene {
   private arenaAt = 0;
   private arenaPhase = 0;
   /** what the HP bars show, which only catches up with the fight when a blow lands */
-  private hp: { zone: string | null; enemy: number; player: number; name: string | null; look: string | null; boss: boolean; pendingKill: boolean; sync: boolean } = {
-    zone: null, enemy: 1, player: 1, name: null, look: null, boss: false, pendingKill: false, sync: false,
-  };
+  private hp: {
+    zone: string | null;
+    enemy: number;
+    /** the bar as drawn, sliding toward enemy */
+    shown: number;
+    player: number;
+    name: string | null;
+    look: string | null;
+    boss: boolean;
+    pendingKill: boolean;
+    sync: boolean;
+    /** seconds left of the death; the next foe waits for it */
+    dying: number;
+  } = { zone: null, enemy: 1, shown: 1, player: 1, name: null, look: null, boss: false, pendingKill: false, sync: false, dying: 0 };
+  private static readonly DEATH_T = 0.75;
+
+  /** The killing blow: empty the bar and let the foe fall before the next one comes. */
+  private startDeath(): void {
+    this.hp.pendingKill = false;
+    this.hp.enemy = 0;
+    this.hp.dying = Scene.DEATH_T;
+    this.impact.enemy = 1;
+    if (this.bossFell) {
+      this.bossFall(this.bossFell.s, this.bossFell.name);
+      this.bossFell = null;
+    }
+  }
   private floors = new Map<ArenaTheme, ArenaFloor>();
   private floorCur: ArenaTheme | null = null;
   private floorPrev: ArenaTheme | null = null;
@@ -2124,14 +2184,20 @@ export class Scene {
     layer(this.floorCur, this.floorMix);
   }
 
-  /** The kill the engine already counted, shown now that the blow has landed. */
-  private finishKill(s: GameState): void {
-    this.hp.pendingKill = false;
+  /** Clears the fallen foe so the next one can step in. */
+  private finishKill(s: GameState, fell: boolean): void {
+    // after a fall, a kill counted meanwhile stays queued for the next foe
+    if (!fell) this.hp.pendingKill = false;
+    this.hp.dying = 0;
+    if (this.bossFell) {
+      this.bossFall(this.bossFell.s, this.bossFell.name);
+      this.bossFell = null;
+    }
     this.hp.name = null;
     this.hp.look = null;
-    const { ex, ey } = this.arenaSpots();
     this.enemyPop = 0;
-    if (s.settings.particles) this.burst(ex, ey, "poof", 8, 60, 60, 0.7, 1, 0);
+    const { ex, ey } = this.arenaSpots();
+    if (fell && s.settings.particles) this.burst(ex, ey, "poof", 10, 70, 60, 0.8, 1.1, 0);
   }
   private impact = { player: 0, enemy: 0 };
 
@@ -2202,7 +2268,13 @@ export class Scene {
   }
   private lastBossT = 0;
 
+  /** A boss the engine has beaten; its fall plays on the killing blow. */
   bossDown(s: GameState, name: string): void {
+    this.bossFell = { s, name };
+  }
+  private bossFell: { s: GameState; name: string } | null = null;
+
+  private bossFall(s: GameState, name: string): void {
     const { ex, ey } = this.arenaSpots();
     this.rings.push({ x: ex, y: ey, life: 0, max: 1, color: "#ffd24a", radius: 120 });
     this.rings.push({ x: ex, y: ey, life: -0.2, max: 1, color: "#fff", radius: 80 });
