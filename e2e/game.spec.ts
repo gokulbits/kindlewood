@@ -7,8 +7,9 @@ const kw = <T>(page: Page, fn: (k: KW) => T) => page.evaluate(`(${fn.toString()}
 
 async function start(page: Page) {
   await page.goto("/");
-  await expect(page.locator("#scene")).toBeVisible();
-  await page.waitForFunction(() => !!(window as any).kindlewood);
+  // the ground bake and WebGL setup take a while in headless Edge
+  await expect(page.locator("#scene")).toBeVisible({ timeout: 20_000 });
+  await page.waitForFunction(() => !!(window as any).kindlewood, null, { timeout: 20_000 });
 }
 
 async function closeModals(page: Page) {

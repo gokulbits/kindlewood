@@ -1,5 +1,6 @@
 import "./styles.css";
 import { TIERS, graphics } from "./render/quality";
+import { Stage } from "./render/gpu/stage";
 import type { Quality } from "./render/quality";
 import { Game } from "./game";
 import { Scene } from "./render/scene";
@@ -32,7 +33,7 @@ import { guideOnFirstVisit, openGuide } from "./ui/guide";
 
 const game = new Game();
 const canvas = document.getElementById("scene") as HTMLCanvasElement;
-const scene = new Scene(canvas);
+const scene = new Scene(canvas, await Stage.create(canvas));
 game.attachScene(scene);
 
 const params = new URLSearchParams(location.search);
@@ -436,6 +437,7 @@ graphics.onChange(applyGraphics);
 // the first few seconds include loading and baking, so don't judge those
 graphics.governor.pause(3000);
 
+let drawFailed = false;
 function frame(t: number): void {
   const rawMs = t - lastFrame;
   // the first frame's timestamp can land before lastFrame was set; never run time backwards
@@ -444,7 +446,13 @@ function frame(t: number): void {
   if (!document.hidden) graphics.frame(rawMs);
   game.step();
   if (!document.hidden) {
-    scene.render(game.state, dt);
+    try {
+      scene.render(game.state, dt);
+    } catch (e) {
+      // a drawing bug shouldn't stop the game; say it once and keep going
+      if (!drawFailed) console.error(e);
+      drawFailed = true;
+    }
     updateHud(dt);
     if (t - lastUi > 100 && !sheetDown()) {
       lastUi = t;

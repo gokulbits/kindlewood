@@ -1,9 +1,11 @@
 import { Atlas, METALS, rnd, shade } from "./atlas";
-import { CAULDRON, FIELD, HEARTH, MEADOW, drawBrewers, drawCauldron, drawCooks, drawCrops, drawFarmhands, drawField, drawFieldBase, drawHearth, drawHerbalists, drawMeadow } from "./homestead";
+import { CAULDRON, FIELD, HEARTH, MEADOW, drawBrewers, drawCauldron, drawCooks, drawCrops, drawFarmhands, drawFieldBase, drawHearth, drawHerbalists, drawMeadow } from "./homestead";
 import { dockExtension, drawBanners, drawBoat, drawChimney, drawCrucibles, drawDockExtension, drawDummies, drawFishRack, drawMineCart, drawPlankStack, drawToolRack, drawWoodpile, upgradeStage } from "./growth";
 import type { Pen } from "./homestead";
 import { TIERS } from "./quality";
 import { Sprites } from "./sprites";
+import { RecPath } from "./gpu/recpath";
+import type { Stage } from "./gpu/stage";
 import type { Quality } from "./quality";
 import { CAMP_EVENTS } from "../engine/camp";
 import type { CampEventKind } from "../engine/camp";
@@ -243,19 +245,6 @@ const GROUND_RES = typeof innerWidth === "number" && innerWidth > 820 ? 1.25 : 1
 /** still: repaint about once a second. sway: art that moves a little. crew: workers and fish. */
 type LayerKind = "still" | "sway" | "crew";
 
-interface Layer {
-  canvas: HTMLCanvasElement;
-  ctx: CanvasRenderingContext2D;
-  x0: number;
-  y0: number;
-  w: number;
-  h: number;
-  scale: number;
-  at: number;
-  /** kept so QA can check nothing spills past the box */
-  draw: (p: Pen) => void;
-  key?: string;
-}
 
 const TREE_R = 90;
 const ROCK_R = 80;
@@ -345,8 +334,6 @@ export class Scene {
   private camTarget = { x: 300, y: 260 };
   private focus = "";
   private ground: HTMLCanvasElement | null = null;
-  /** below High: the ground with the forest, locked-site grass and camp props baked in */
-  private backdrop: { img: HTMLCanvasElement; key: string } | null = null;
   /** plain grass laid over a locked station's clearing and path, so the spot looks untouched */
   private covers = new Map<string, { img: HTMLCanvasElement; dirt: HTMLCanvasElement; x: number; y: number; w: number; h: number }>();
   /** `site` trees stand on a station's spot and come down once any of those stations is built */
@@ -359,11 +346,10 @@ export class Scene {
   time = 0;
   /** set when the device struggles: drops cloud shadows and chimney smoke */
   lowFx = false;
-  /** see quality.ts: 2 draws everything live, 1 and 0 bake station art into layers */
+  /** see quality.ts: how sharp the map is and how often moving station art rebuilds */
   quality: Quality = 2;
   readonly tiers = TIERS;
   private sprites = new Sprites();
-  private layers = new Map<string, Layer>();
   /** layer repaints still allowed this frame, so they spread out instead of landing together */
   private layerBudget = 0;
   private lastSwing: Record<string, number[]> = {};
@@ -378,9 +364,12 @@ export class Scene {
   fps = 0;
   debug = false;
 
-  constructor(private canvas: HTMLCanvasElement) {
-    // the map covers the whole canvas, so the browser can skip blending it with the page
-    this.ctx = canvas.getContext("2d", { alpha: false })!;
+  constructor(
+    private canvas: HTMLCanvasElement,
+    private gpu: Stage,
+  ) {
+    // the art still speaks Canvas 2D; this context turns it into GPU geometry
+    this.ctx = gpu.live.ctx as unknown as CanvasRenderingContext2D;
     for (let i = 0; i < 4; i++)
       this.shadows.push({ x: BOUNDS.x0 + Math.random() * 1600, y: BOUNDS.y0 + i * 380, s: 1.2 + Math.random() * 0.8, v: 6 + Math.random() * 6 });
     this.bakeGround();
@@ -406,8 +395,7 @@ export class Scene {
     this.dpr = Math.min(TIERS[this.quality].dpr, window.devicePixelRatio || 1);
     this.W = Math.max(1, r.width);
     this.H = Math.max(1, r.height);
-    this.canvas.width = Math.round(this.W * this.dpr);
-    this.canvas.height = Math.round(this.H * this.dpr);
+    this.gpu.resize(this.W, this.H, this.dpr);
     this.baseZoom = clamp(Math.min((this.W - this.inset.right) / VIEW_W, (this.H - this.inset.bottom) / VIEW_H), 0.4, 2.2);
     this.zoom = this.baseZoom * this.userZoom;
     this.clampCam(this.cam);
@@ -418,66 +406,54 @@ export class Scene {
     if (q === this.quality) return;
     this.quality = q;
     this.lowFx = !TIERS[q].fx;
-    this.layers.clear();
-    this.labels.clear();
+    this.gpu.dropLayers();
     this.sprites.clear();
     this.resize();
   }
 
+  /** For QA: the retained layers by id. */
+  get layers(): Stage["layers"] {
+    return this.gpu.layers;
+  }
+
   /**
-   * Draw a station's still art (it can still move a little) from a cached image of the world
-   * box x0,y0 to x1,y1, repainting it a few times a second. `live` art repaints at the
-   * quality's rate; anything else about once a second, to pick up upgrades. At High it's
-   * just drawn straight.
+   * Station art kept on the GPU between frames. `still` art rebuilds when its key changes (or
+   * every couple of seconds without one, to pick up upgrades); `sway` and `crew` art rebuild at
+   * the graphics level's rates, since it moves. The box is only for debugging.
    */
   private layer(id: string, x0: number, y0: number, x1: number, y1: number, kind: LayerKind, draw: (p: Pen) => void, key?: string): void {
-    if (this.quality === 2) return draw(this.pen);
-    const scale = Math.min(3, Math.ceil(this.zoom * this.dpr * 4) / 4);
-    const w = x1 - x0;
-    const h = y1 - y0;
-    let l = this.layers.get(id);
-    const moved = !l || l.x0 !== x0 || l.y0 !== y0 || l.w !== w || l.h !== h;
+    const l = this.gpu.layer(id);
     const tier = TIERS[this.quality];
-    // still art with a key only repaints when the key changes; without one, now and then to catch upgrades
     const every = kind === "still" ? (key === undefined ? 2 : Infinity) : kind === "sway" ? tier.sway : tier.crew;
-    const due = moved || l!.scale !== scale || l!.key !== key || this.time - l!.at >= every;
-    // crews are cheap to repaint, so only the heavier art waits its turn
+    const detail = this.gpu.layerDetail();
+    // zoomed well past what it was built for: rebuild so curves and text stay crisp
+    const soft = detail > l.builtDetail * 1.4;
+    const must = !l.built || l.key !== key;
+    const due = must || soft || this.time - l.at >= every;
+    // only the heavier art waits its turn; crews are small
     const budgeted = kind !== "crew";
-    if (moved || (due && (!budgeted || this.layerBudget > 0))) {
-      if (budgeted) this.layerBudget--;
-      if (!l) {
-        const canvas = document.createElement("canvas");
-        l = { canvas, ctx: canvas.getContext("2d")!, x0, y0, w, h, scale: 0, at: 0, draw, key };
-        this.layers.set(id, l);
-      }
-      const cw = Math.ceil(w * scale);
-      const ch = Math.ceil(h * scale);
-      if (l.canvas.width !== cw || l.canvas.height !== ch) {
-        l.canvas.width = cw;
-        l.canvas.height = ch;
-      } else {
-        l.ctx.setTransform(1, 0, 0, 1, 0, 0);
-        l.ctx.clearRect(0, 0, cw, ch);
-      }
-      l.ctx.setTransform(scale, 0, 0, scale, -x0 * scale, -y0 * scale);
-      l.ctx.globalAlpha = 1;
-      l.ctx.globalCompositeOperation = "source-over";
-      Object.assign(l, { x0, y0, w, h, scale, at: this.time, draw, key });
-      // scene methods draw to this.ctx, so point it at the layer while they run
+    if (must || (due && (!budgeted || this.layerBudget > 0))) {
+      if (budgeted && !must) this.layerBudget--;
+      l.run.begin();
       const main = this.ctx;
-      this.ctx = l.ctx;
+      this.ctx = l.run.ctx as unknown as CanvasRenderingContext2D;
       try {
-        this.sprites.scale = scale;
-        draw({ ctx: l.ctx, atlas: this.atlas, time: this.time, sprites: this.sprites });
+        this.sprites.scale = Math.min(4, Math.ceil(detail * 2) / 2);
+        draw({ ctx: this.ctx, atlas: this.atlas, time: this.time, sprites: this.sprites });
       } finally {
         this.ctx = main;
+        l.run.end();
       }
+      l.at = this.time;
+      l.key = key;
+      l.builtDetail = detail;
+      l.built = true;
     }
-    this.ctx.drawImage(l!.canvas, x0, y0, w, h);
+    this.gpu.placeLayer(l);
     if (this.debug) {
       this.ctx.strokeStyle = "#f0f";
       this.ctx.lineWidth = 1;
-      this.ctx.strokeRect(x0, y0, w, h);
+      this.ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
     }
   }
 
@@ -1410,7 +1386,8 @@ export class Scene {
 
     this.layerBudget = TIERS[this.quality].budget;
     const z = this.zoom;
-    ctx.setTransform(this.dpr * z, 0, 0, this.dpr * z, this.dpr * (this.W / 2 - this.cam.x * z), this.dpr * (this.H / 2 - this.cam.y * z));
+    this.gpu.beginFrame();
+    this.gpu.setCamera(z, this.cam.x, this.cam.y, this.W, this.H);
     const pad = 120;
     const view = {
       x0: this.cam.x - this.W / 2 / z - pad,
@@ -1420,15 +1397,23 @@ export class Scene {
     };
     const visible = (x: number, y: number, r = 0) => x + r > view.x0 && x - r < view.x1 && y + r > view.y0 && y - r < view.y1;
 
-    ctx.fillStyle = "#5f9e3c";
-    ctx.fillRect(view.x0, view.y0, view.x1 - view.x0, view.y1 - view.y0);
-    const baked = this.quality < 2 ? this.bakedBackdrop(s) : null;
-    if (baked) ctx.drawImage(baked, GROUND.x0, GROUND.y0, GROUND.x1 - GROUND.x0, GROUND.y1 - GROUND.y0);
-    else {
-      if (this.ground) ctx.drawImage(this.ground, GROUND.x0, GROUND.y0, GROUND.x1 - GROUND.x0, GROUND.y1 - GROUND.y0);
-      this.drawCovers(ctx, s, visible);
-      this.drawGround(ctx);
-    }
+    // ground, the grass over unbuilt sites and the camp props only change as stations open
+    const sites = skills.map((sk) => (skillUnlocked(s, sk.id) ? 1 : 0)).join("");
+    const all = () => true;
+    this.layer(
+      "ground",
+      GROUND.x0,
+      GROUND.y0,
+      GROUND.x1,
+      GROUND.y1,
+      "still",
+      (p) => {
+        if (this.ground) p.ctx.drawImage(this.ground, GROUND.x0, GROUND.y0, GROUND.x1 - GROUND.x0, GROUND.y1 - GROUND.y0);
+        this.drawCovers(p.ctx, s, all);
+        this.drawGround(p.ctx);
+      },
+      sites,
+    );
 
     const mods = computeMods(s);
     for (const sk of skills) {
@@ -1444,7 +1429,8 @@ export class Scene {
     this.drawWorks(s, visible);
     this.drawSealDecor(s);
 
-    if (!baked) this.drawDecor(ctx, s, visible);
+    // the forest stands over everything on the ground; trees go as sites and works clear them
+    this.layer("decor", GROUND.x0, GROUND.y0, GROUND.x1, GROUND.y1, "still", (p) => this.drawDecor(p.ctx, s, all), sites + Object.keys(s.works).sort().join(","));
 
     this.drawSmoke(ctx, dt);
 
@@ -1475,17 +1461,7 @@ export class Scene {
     this.drawRings(ctx, dt);
     this.drawFloaters(ctx, dt);
 
-    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    if (this.debug) {
-      ctx.textAlign = "left";
-      ctx.textBaseline = "alphabetic";
-      ctx.font = "12px monospace";
-      ctx.fillStyle = "#000a";
-      ctx.fillRect(54, 4, 150, 34);
-      ctx.fillStyle = "#0f0";
-      ctx.fillText(`fps ${this.fps.toFixed(0)}`, 60, 18);
-      ctx.fillText(`particles ${this.particles.length}`, 60, 32);
-    }
+    this.gpu.endFrame();
   }
 
   /** Grass over locked stations, then built ones' dirt back on top where a neighbour's grass overlaps. */
@@ -1507,29 +1483,6 @@ export class Scene {
       this.atlas.draw(ctx, "softshadow", d.x + 14 * d.sc, d.y + 18 * d.sc, d.sc * 2.15);
       this.atlas.draw(ctx, d.frame, d.x, d.y, d.sc, d.rot);
     }
-  }
-
-  /**
-   * The ground with everything that only changes when a station or great work opens baked in:
-   * hundreds of trees become one image. The trees end up under the stations rather than over
-   * them, which nobody notices from this far up.
-   */
-  private bakedBackdrop(s: GameState): HTMLCanvasElement | null {
-    if (!this.ground) return null;
-    const key = skills.map((sk) => (skillUnlocked(s, sk.id) ? 1 : 0)).join("") + Object.keys(s.works).sort().join(",");
-    if (this.backdrop?.key === key) return this.backdrop.img;
-    const img = this.backdrop?.img ?? document.createElement("canvas");
-    img.width = this.ground.width;
-    img.height = this.ground.height;
-    const g = img.getContext("2d")!;
-    g.drawImage(this.ground, 0, 0);
-    g.setTransform(GROUND_RES, 0, 0, GROUND_RES, -GROUND.x0 * GROUND_RES, -GROUND.y0 * GROUND_RES);
-    const all = () => true;
-    this.drawCovers(g, s, all);
-    this.drawGround(g);
-    this.drawDecor(g, s, all);
-    this.backdrop = { img, key };
-    return img;
   }
 
   private drawGround(ctx: CanvasRenderingContext2D): void {
@@ -1691,13 +1644,10 @@ export class Scene {
   private drawFarm(s: GameState, sk: SkillDef): void {
     const { x, y } = sk.station;
     const plots = s.farm.plots;
-    if (this.quality === 2) drawField(this.pen, x, y, plots);
-    else {
-      // beds and fence only change as crops grow, so they repaint on that
-      const beds = plots.map((p) => `${p.crop}${p.grown >= 1 ? "!" : Math.floor(p.grown * 32)}`).join(",");
-      this.layer(`${sk.id}:field`, x - FIELD.w - 20, y - 150, x + FIELD.w + 20, y + 150, "still", (p) => drawFieldBase(p, x, y, plots), beds);
-      this.layer(`${sk.id}:crops`, x - FIELD.w, y - 140, x + FIELD.w, y + 140, "sway", (p) => drawCrops(p, x, y, plots));
-    }
+    // beds and fence only change as crops grow, so they rebuild on that
+    const beds = plots.map((p) => `${p.crop}${p.grown >= 1 ? "!" : Math.floor(p.grown * 32)}`).join(",");
+    this.layer(`${sk.id}:field`, x - FIELD.w - 20, y - 150, x + FIELD.w + 20, y + 150, "still", (p) => drawFieldBase(p, x, y, plots), beds);
+    this.layer(`${sk.id}:crops`, x - FIELD.w, y - 140, x + FIELD.w, y + 140, "sway", (p) => drawCrops(p, x, y, plots));
     const hands = Math.min(helperCount(s, sk.id), MAX_VISIBLE_HELPERS);
     const hoe = toolColor(s, sk.id, "#9aa0a6");
     this.layer(`${sk.id}:crew`, x - FIELD.w - 40, y - 160, x + FIELD.w + 40, y + 160, "crew", (p) => drawFarmhands(p, x, y, s.farm.plots, hands, hoe));
@@ -1984,7 +1934,7 @@ export class Scene {
   }
 
   private static pondPath(cx: number, cy: number, grow: number, extra = 0, seed = 0): Path2D {
-    const p = new Path2D();
+    const p = new RecPath();
     const r = rnd(seed);
     const N = 72;
     for (let i = 0; i <= N; i++) {
@@ -3237,44 +3187,10 @@ export class Scene {
   }
 
   /** Text is costly to draw, so below High each label is drawn once into a little image. */
-  private labels = new Map<string, { img: HTMLCanvasElement; w: number; h: number; used: number }>();
 
   private outlined(text: string, x: number, y: number, color: string, size: number): void {
     const ctx = this.ctx;
     const px = Math.round(size / Math.max(0.75, Math.min(1, this.zoom)));
-    if (this.quality < 2) {
-      const scale = Math.min(3, Math.ceil(this.zoom * this.dpr * 4) / 4);
-      const key = `${text}|${color}|${px}|${scale}`;
-      let l = this.labels.get(key);
-      if (!l) {
-        if (this.labels.size > 400) {
-          // drop the ones not drawn lately, like countdowns that have moved on
-          for (const [k, v] of this.labels) if (this.time - v.used > 2) this.labels.delete(k);
-        }
-        const img = document.createElement("canvas");
-        const g = img.getContext("2d")!;
-        const font = `700 ${px}px system-ui, sans-serif`;
-        g.font = font;
-        const w = Math.ceil(g.measureText(text).width) + 6;
-        const h = Math.ceil(px * 1.5) + 4;
-        img.width = Math.ceil(w * scale);
-        img.height = Math.ceil(h * scale);
-        g.scale(scale, scale);
-        g.font = font;
-        g.textAlign = "center";
-        g.textBaseline = "middle";
-        g.lineWidth = 3;
-        g.strokeStyle = "rgba(0,0,0,0.55)";
-        g.strokeText(text, w / 2, h / 2);
-        g.fillStyle = color;
-        g.fillText(text, w / 2, h / 2);
-        l = { img, w, h, used: 0 };
-        this.labels.set(key, l);
-      }
-      l.used = this.time;
-      ctx.drawImage(l.img, x - l.w / 2, y - l.h / 2, l.w, l.h);
-      return;
-    }
     ctx.font = `700 ${px}px system-ui, sans-serif`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";

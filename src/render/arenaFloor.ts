@@ -1,5 +1,6 @@
 // Ground for the fighting ring, one look per zone: painted once into a canvas and faded in
 // over the camp's dirt, plus a little weather drawn live on top.
+import { RecPath } from "./gpu/recpath";
 import type { ZoneDef } from "../engine/content";
 import { blobPath, grain } from "./paint";
 
@@ -211,7 +212,7 @@ function paintBarrows(g: G, R: number, r: Rng): void {
 }
 
 function cracks(r: Rng, R: number, n: number): Path2D {
-  const p = new Path2D();
+  const p = new RecPath();
   for (let i = 0; i < n; i++) {
     let [x, y] = inDisc(r, R * 0.95);
     let a = r() * Math.PI * 2;
@@ -448,7 +449,7 @@ function paintSpire(g: G, R: number, r: Rng): Path2D {
   // dust and rubble in the gaps
   pebbles(g, r, R, 25, "#3a3444", "#6a6278", 1.8);
   // a rune circle; its glow is drawn live
-  const runes = new Path2D();
+  const runes = new RecPath();
   runes.arc(0, 0, 58, 0, Math.PI * 2);
   runes.moveTo(52, 0);
   runes.arc(0, 0, 52, 0, Math.PI * 2);

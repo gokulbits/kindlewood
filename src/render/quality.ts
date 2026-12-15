@@ -21,11 +21,11 @@ export interface Tier {
   blur: boolean;
 }
 
-/** What each level does. High draws everything live, so its layer settings go unused. */
+/** What each level does. Station art lives on the GPU; these say how often the moving parts rebuild. */
 export const TIERS: Record<Quality, Tier> = {
-  0: { dpr: 1, sway: 1, crew: 1 / 15, budget: 1, fx: false, blur: false },
-  1: { dpr: 1.5, sway: 1 / 6, crew: 1 / 24, budget: 2, fx: true, blur: true },
-  2: { dpr: 2, sway: 0, crew: 0, budget: 0, fx: true, blur: true },
+  0: { dpr: 1, sway: 1 / 4, crew: 1 / 20, budget: 1, fx: false, blur: false },
+  1: { dpr: 1.5, sway: 1 / 10, crew: 1 / 30, budget: 2, fx: true, blur: false },
+  2: { dpr: 2, sway: 1 / 15, crew: 1 / 30, budget: 3, fx: true, blur: true },
 };
 
 /** Frames slower than this on average (about 52 fps) mean step down. */

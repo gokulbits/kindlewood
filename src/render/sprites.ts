@@ -1,3 +1,5 @@
+import { busy, forget } from "./gpu/textures";
+
 // Little pictures drawn once and reused: a crop plant, a herb clump, a lily pad. Drawing one of
 // these is a single image copy instead of a dozen shapes, which is what slower GPUs choke on.
 
@@ -40,12 +42,17 @@ export class Sprites {
   }
 
   clear(): void {
+    for (const s of this.cache.values()) forget(s.img);
     this.cache.clear();
   }
 
   /** Forget the least recently drawn half, e.g. growth stages long gone. */
   private prune(): void {
     const order = [...this.cache.entries()].sort((a, b) => a[1].used - b[1].used);
-    for (const [k] of order.slice(0, order.length / 2)) this.cache.delete(k);
+    for (const [k, s] of order.slice(0, order.length / 2)) {
+      if (busy(s.img)) continue;
+      forget(s.img);
+      this.cache.delete(k);
+    }
   }
 }

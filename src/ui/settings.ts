@@ -158,7 +158,7 @@ export class SettingsPanel implements Panel {
     this.gfxAuto.textContent = `Auto (${QUALITY_NAMES[graphics.governor.tier]})`;
     this.gfxNote.textContent =
       graphics.pick === "auto"
-        ? "Auto picks the level that keeps the map smooth on this device. Balanced and Low repaint station art a few times a second instead of every frame."
+        ? "Auto picks the level that keeps the map smooth on this device. Lower levels drop the glass blur behind this panel, draw at a lower resolution and update station art less often."
         : "Kept for this device only, not in your save.";
   }
 
