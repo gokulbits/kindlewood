@@ -88,7 +88,7 @@ export function playIdle(s: GameState, seconds: number, every: number): void {
 }
 
 describe.skipIf(!process.env.BALANCE)("balance", () => {
-  it("prints a curve", { timeout: 600_000 }, () => {
+  it("prints a curve", { timeout: 1_200_000 }, () => {
     const s = newGame(0);
     const log: string[] = [];
     playActive(s, 3600, (t) => {
@@ -110,7 +110,7 @@ describe.skipIf(!process.env.BALANCE)("balance", () => {
     void D;
   });
 
-  it("prints a prestige curve", { timeout: 900_000 }, () => {
+  it("prints a prestige curve", { timeout: 1_800_000 }, () => {
     const s = newGame(0);
     const log: string[] = [];
     let now = 0;
@@ -146,7 +146,7 @@ describe.skipIf(!process.env.BALANCE)("balance", () => {
     console.log(log.join("\n"));
   });
 
-  it("prints a replant curve", { timeout: 3_600_000 }, () => {
+  it("prints a replant curve", { timeout: 7_200_000 }, () => {
     const days = Number(process.env.DAYS ?? 21);
     const s = newGame(0);
     let now = 0;

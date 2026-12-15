@@ -65,7 +65,7 @@ The save is JSON, sealed (scrambled and signed) in localStorage. [SAVE_FORMAT.md
 
 ## Balance
 
-- **Do** keep these targets: Forestry about 18 at 1 hour, about 45 after a day, about 77 after a week, and 99 in about a month. The homestead skills can trail a little. Players should have a prestige goal within the first hour. The first replant should come within about 5 days, then one every 2–3 days.
+- **Do** keep these targets: Forestry about 18 at 1 hour, about 45 after a day, about 77 after a week, and 99 in about a month. The homestead skills can trail a little. Players should have a prestige goal within the first hour. The first rekindle should come at about 1 hour, then one every 10 hours or so. The first replant should come at about a week, the next ones roughly 5–6 days apart.
 - **Do** remember that numbers changed in JSON apply to every existing player on their next load. If a change would take away something a player earned, refund it or protect it with a migration.
 - **Don't** make a bonus feed itself (attack scaling attack, XP scaling XP). Those ran away in the sim. Embers are deliberately kept off attack and linear XP.
 - **Don't** remove the helper slot cap. Without it, helpers took a skill to 99 in minutes.
