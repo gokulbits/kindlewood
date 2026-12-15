@@ -2,6 +2,7 @@ import { Atlas, METALS, rnd, shade } from "./atlas";
 import { CAULDRON, FIELD, HEARTH, MEADOW, drawBrewers, drawCauldron, drawCooks, drawFarmhands, drawField, drawHearth, drawHerbalists, drawMeadow } from "./homestead";
 import { dockExtension, drawBanners, drawBoat, drawChimney, drawCrucibles, drawDockExtension, drawDummies, drawFishRack, drawMineCart, drawPlankStack, drawToolRack, drawWoodpile, upgradeStage } from "./growth";
 import type { Pen } from "./homestead";
+import type { Quality } from "./quality";
 import { CAMP_EVENTS } from "../engine/camp";
 import type { CampEventKind } from "../engine/camp";
 import { WEAR_GLOW, WEAR_UNDER } from "./wear";
@@ -237,6 +238,27 @@ const GROUND = { x0: BOUNDS.x0 - 320, y0: BOUNDS.y0 - 280, x1: BOUNDS.x1 + 320, 
 const GROUND_RES = typeof innerWidth === "number" && innerWidth > 820 ? 1.25 : 1;
 
 // station footprints (world units)
+/** Seconds between repaints of a moving layer, by quality (High doesn't use layers). */
+const LAYER_EVERY = [1, 1 / 6, 0];
+/** Seconds between repaints of the station crews below High: they still walk and swing, just in fewer steps. */
+const CREW_EVERY = [1 / 15, 1 / 24, 0];
+
+/** still: repaint about once a second. sway: art that moves a little. crew: workers and fish. */
+type LayerKind = "still" | "sway" | "crew";
+
+interface Layer {
+  canvas: HTMLCanvasElement;
+  ctx: CanvasRenderingContext2D;
+  x0: number;
+  y0: number;
+  w: number;
+  h: number;
+  scale: number;
+  at: number;
+  /** kept so QA can check nothing spills past the box */
+  draw: (p: Pen) => void;
+}
+
 const TREE_R = 90;
 const ROCK_R = 80;
 const POND_RX = 140;
@@ -325,6 +347,8 @@ export class Scene {
   private camTarget = { x: 300, y: 260 };
   private focus = "";
   private ground: HTMLCanvasElement | null = null;
+  /** below High: the ground with the forest, locked-site grass and camp props baked in */
+  private backdrop: { img: HTMLCanvasElement; key: string } | null = null;
   /** plain grass laid over a locked station's clearing and path, so the spot looks untouched */
   private covers = new Map<string, { img: HTMLCanvasElement; dirt: HTMLCanvasElement; x: number; y: number; w: number; h: number }>();
   /** `site` trees stand on a station's spot and come down once any of those stations is built */
@@ -337,6 +361,11 @@ export class Scene {
   time = 0;
   /** set when the device struggles: drops cloud shadows and chimney smoke */
   lowFx = false;
+  /** see quality.ts: 2 draws everything live, 1 and 0 bake station art into layers */
+  quality: Quality = 2;
+  private layers = new Map<string, Layer>();
+  /** layer repaints still allowed this frame, so they spread out instead of landing together */
+  private layerBudget = 0;
   private lastSwing: Record<string, number[]> = {};
   private fpsFrames = 0;
   private fpsTime = 0;
@@ -350,7 +379,8 @@ export class Scene {
   debug = false;
 
   constructor(private canvas: HTMLCanvasElement) {
-    this.ctx = canvas.getContext("2d")!;
+    // the map covers the whole canvas, so the browser can skip blending it with the page
+    this.ctx = canvas.getContext("2d", { alpha: false })!;
     for (let i = 0; i < 4; i++)
       this.shadows.push({ x: BOUNDS.x0 + Math.random() * 1600, y: BOUNDS.y0 + i * 380, s: 1.2 + Math.random() * 0.8, v: 6 + Math.random() * 6 });
     this.bakeGround();
@@ -373,7 +403,7 @@ export class Scene {
 
   resize(): void {
     const r = this.canvas.getBoundingClientRect();
-    this.dpr = Math.min(2, window.devicePixelRatio || 1);
+    this.dpr = Math.min([1, 1.5, 2][this.quality], window.devicePixelRatio || 1);
     this.W = Math.max(1, r.width);
     this.H = Math.max(1, r.height);
     this.canvas.width = Math.round(this.W * this.dpr);
@@ -382,6 +412,69 @@ export class Scene {
     this.zoom = this.baseZoom * this.userZoom;
     this.clampCam(this.cam);
     this.clampCam(this.camTarget);
+  }
+
+  setQuality(q: Quality): void {
+    if (q === this.quality) return;
+    this.quality = q;
+    this.lowFx = q === 0;
+    this.layers.clear();
+    this.labels.clear();
+    this.resize();
+  }
+
+  /**
+   * Draw a station's still art (it can still move a little) from a cached image of the world
+   * box x0,y0 to x1,y1, repainting it a few times a second. `live` art repaints at the
+   * quality's rate; anything else about once a second, to pick up upgrades. At High it's
+   * just drawn straight.
+   */
+  private layer(id: string, x0: number, y0: number, x1: number, y1: number, kind: LayerKind, draw: (p: Pen) => void): void {
+    if (this.quality === 2) return draw(this.pen);
+    const scale = Math.min(3, Math.ceil(this.zoom * this.dpr * 4) / 4);
+    const w = x1 - x0;
+    const h = y1 - y0;
+    let l = this.layers.get(id);
+    const moved = !l || l.x0 !== x0 || l.y0 !== y0 || l.w !== w || l.h !== h;
+    const every = kind === "still" ? 1 : kind === "sway" ? LAYER_EVERY[this.quality] : CREW_EVERY[this.quality];
+    const due = moved || l!.scale !== scale || this.time - l!.at >= every;
+    // crews are cheap to repaint, so only the heavier art waits its turn
+    const budgeted = kind !== "crew";
+    if (moved || (due && (!budgeted || this.layerBudget > 0))) {
+      if (budgeted) this.layerBudget--;
+      if (!l) {
+        const canvas = document.createElement("canvas");
+        l = { canvas, ctx: canvas.getContext("2d")!, x0, y0, w, h, scale: 0, at: 0, draw };
+        this.layers.set(id, l);
+      }
+      const cw = Math.ceil(w * scale);
+      const ch = Math.ceil(h * scale);
+      if (l.canvas.width !== cw || l.canvas.height !== ch) {
+        l.canvas.width = cw;
+        l.canvas.height = ch;
+      } else {
+        l.ctx.setTransform(1, 0, 0, 1, 0, 0);
+        l.ctx.clearRect(0, 0, cw, ch);
+      }
+      l.ctx.setTransform(scale, 0, 0, scale, -x0 * scale, -y0 * scale);
+      l.ctx.globalAlpha = 1;
+      l.ctx.globalCompositeOperation = "source-over";
+      Object.assign(l, { x0, y0, w, h, scale, at: this.time, draw });
+      // scene methods draw to this.ctx, so point it at the layer while they run
+      const main = this.ctx;
+      this.ctx = l.ctx;
+      try {
+        draw({ ctx: l.ctx, atlas: this.atlas, time: this.time });
+      } finally {
+        this.ctx = main;
+      }
+    }
+    this.ctx.drawImage(l!.canvas, x0, y0, w, h);
+    if (this.debug) {
+      this.ctx.strokeStyle = "#f0f";
+      this.ctx.lineWidth = 1;
+      this.ctx.strokeRect(x0, y0, w, h);
+    }
   }
 
   /** Zoom that fits the camp; the player's zoom multiplies this. */
@@ -722,7 +815,8 @@ export class Scene {
     for (const w of WORKS) {
       const p = s.works[w.id];
       if (!p || !visible(w.x, w.y - 60, 220)) continue;
-      drawWork(this.ctx, w.id, w.x, w.y, p.stage, this.time);
+      const stage = p.stage;
+      this.layer(`work:${w.id}`, w.x - 210, w.y - 240, w.x + 210, w.y + 110, "sway", (q) => drawWork(q.ctx, w.id, w.x, w.y, stage, q.time));
     }
   }
 
@@ -741,11 +835,16 @@ export class Scene {
   }
 
   private drawSealDecor(s: GameState): void {
-    const ctx = this.ctx;
-    if (sealLevel(s, "lanterns") > 0) for (const p of this.lanternSpots(s)) drawLantern(ctx, p.x, p.y, this.time);
-    if (sealLevel(s, "banners") > 0)
-      BANNERS.forEach((a, i) => drawBanner(ctx, CAMPFIRE.x + Math.cos(a) * 150, CAMPFIRE.y + Math.sin(a) * 150 * 0.9, this.time, i % 2 ? "#3d6aa8" : "#b8402e"));
-    if (sealLevel(s, "statue") > 0) drawStatue(ctx, STATUE.x, STATUE.y);
+    const lanterns = sealLevel(s, "lanterns") > 0 ? this.lanternSpots(s) : [];
+    const banners = sealLevel(s, "banners") > 0;
+    const statue = sealLevel(s, "statue") > 0;
+    if (!lanterns.length && !banners && !statue) return;
+    const R = 300;
+    this.layer("seals", CAMPFIRE.x - R, CAMPFIRE.y - R, CAMPFIRE.x + R, CAMPFIRE.y + R, "sway", ({ ctx, time }) => {
+      for (const p of lanterns) drawLantern(ctx, p.x, p.y, time);
+      if (banners) BANNERS.forEach((a, i) => drawBanner(ctx, CAMPFIRE.x + Math.cos(a) * 150, CAMPFIRE.y + Math.sin(a) * 150 * 0.9, time, i % 2 ? "#3d6aa8" : "#b8402e"));
+      if (statue) drawStatue(ctx, STATUE.x, STATUE.y);
+    });
   }
 
   hit(sx: number, sy: number, s: GameState): Hit | null {
@@ -1305,6 +1404,7 @@ export class Scene {
     this.follow(s, dt);
     this.fireBoost = 1 + Math.min(0.8, Math.log2(1 + s.prestige.embersEarned.toNumber()) * 0.06);
 
+    this.layerBudget = this.quality === 1 ? 2 : 1;
     const z = this.zoom;
     ctx.setTransform(this.dpr * z, 0, 0, this.dpr * z, this.dpr * (this.W / 2 - this.cam.x * z), this.dpr * (this.H / 2 - this.cam.y * z));
     const pad = 120;
@@ -1318,19 +1418,13 @@ export class Scene {
 
     ctx.fillStyle = "#5f9e3c";
     ctx.fillRect(view.x0, view.y0, view.x1 - view.x0, view.y1 - view.y0);
-    if (this.ground) ctx.drawImage(this.ground, GROUND.x0, GROUND.y0, GROUND.x1 - GROUND.x0, GROUND.y1 - GROUND.y0);
-    // grass over locked stations, then built ones' dirt back on top where a neighbour's grass overlaps
-    const covered = skills.filter((sk) => !skillUnlocked(s, sk.id));
-    if (covered.length) {
-      for (const pass of [false, true]) {
-        for (const sk of skills) {
-          const c = this.covers.get(sk.id);
-          if (!c || covered.includes(sk) === pass || !visible(c.x + c.w / 2, c.y + c.h / 2, Math.max(c.w, c.h) / 2)) continue;
-          ctx.drawImage(pass ? c.dirt : c.img, c.x, c.y, c.w, c.h);
-        }
-      }
+    const baked = this.quality < 2 ? this.bakedBackdrop(s) : null;
+    if (baked) ctx.drawImage(baked, GROUND.x0, GROUND.y0, GROUND.x1 - GROUND.x0, GROUND.y1 - GROUND.y0);
+    else {
+      if (this.ground) ctx.drawImage(this.ground, GROUND.x0, GROUND.y0, GROUND.x1 - GROUND.x0, GROUND.y1 - GROUND.y0);
+      this.drawCovers(ctx, s, visible);
+      this.drawGround(ctx);
     }
-    this.drawGround(ctx);
 
     const mods = computeMods(s);
     for (const sk of skills) {
@@ -1346,11 +1440,7 @@ export class Scene {
     this.drawWorks(s, visible);
     this.drawSealDecor(s);
 
-    for (const d of this.decor) {
-      if (!visible(d.x, d.y, 100) || d.site?.some((id) => skillUnlocked(s, id)) || (d.work && s.works[d.work])) continue;
-      this.atlas.draw(ctx, "softshadow", d.x + 14 * d.sc, d.y + 18 * d.sc, d.sc * 2.15);
-      this.atlas.draw(ctx, d.frame, d.x, d.y, d.sc, d.rot);
-    }
+    if (!baked) this.drawDecor(ctx, s, visible);
 
     this.drawSmoke(ctx, dt);
 
@@ -1392,6 +1482,50 @@ export class Scene {
       ctx.fillText(`fps ${this.fps.toFixed(0)}`, 60, 18);
       ctx.fillText(`particles ${this.particles.length}`, 60, 32);
     }
+  }
+
+  /** Grass over locked stations, then built ones' dirt back on top where a neighbour's grass overlaps. */
+  private drawCovers(ctx: CanvasRenderingContext2D, s: GameState, visible: (x: number, y: number, r: number) => boolean): void {
+    const covered = skills.filter((sk) => !skillUnlocked(s, sk.id));
+    if (!covered.length) return;
+    for (const pass of [false, true]) {
+      for (const sk of skills) {
+        const c = this.covers.get(sk.id);
+        if (!c || covered.includes(sk) === pass || !visible(c.x + c.w / 2, c.y + c.h / 2, Math.max(c.w, c.h) / 2)) continue;
+        ctx.drawImage(pass ? c.dirt : c.img, c.x, c.y, c.w, c.h);
+      }
+    }
+  }
+
+  private drawDecor(ctx: CanvasRenderingContext2D, s: GameState, visible: (x: number, y: number, r: number) => boolean): void {
+    for (const d of this.decor) {
+      if (!visible(d.x, d.y, 100) || d.site?.some((id) => skillUnlocked(s, id)) || (d.work && s.works[d.work])) continue;
+      this.atlas.draw(ctx, "softshadow", d.x + 14 * d.sc, d.y + 18 * d.sc, d.sc * 2.15);
+      this.atlas.draw(ctx, d.frame, d.x, d.y, d.sc, d.rot);
+    }
+  }
+
+  /**
+   * The ground with everything that only changes when a station or great work opens baked in:
+   * hundreds of trees become one image. The trees end up under the stations rather than over
+   * them, which nobody notices from this far up.
+   */
+  private bakedBackdrop(s: GameState): HTMLCanvasElement | null {
+    if (!this.ground) return null;
+    const key = skills.map((sk) => (skillUnlocked(s, sk.id) ? 1 : 0)).join("") + Object.keys(s.works).sort().join(",");
+    if (this.backdrop?.key === key) return this.backdrop.img;
+    const img = this.backdrop?.img ?? document.createElement("canvas");
+    img.width = this.ground.width;
+    img.height = this.ground.height;
+    const g = img.getContext("2d")!;
+    g.drawImage(this.ground, 0, 0);
+    g.setTransform(GROUND_RES, 0, 0, GROUND_RES, -GROUND.x0 * GROUND_RES, -GROUND.y0 * GROUND_RES);
+    const all = () => true;
+    this.drawCovers(g, s, all);
+    this.drawGround(g);
+    this.drawDecor(g, s, all);
+    this.backdrop = { img, key };
+    return img;
   }
 
   private drawGround(ctx: CanvasRenderingContext2D): void {
@@ -1489,33 +1623,52 @@ export class Scene {
   private drawStation(s: GameState, sk: SkillDef, mods: Mods): void {
     const { x, y } = sk.station;
     const pen = this.pen;
+    const id = sk.id;
     switch (sk.station.kind) {
-      case "tree":
-        drawWoodpile(pen, s, x + 122, y + 66, itemById.get(currentNode(s, sk.id)?.item ?? "")?.color ?? "#7a5230");
+      case "tree": {
+        const bark = itemById.get(currentNode(s, id)?.item ?? "")?.color ?? "#7a5230";
+        this.layer(`${id}:pile`, x + 122 - 70, y + 66 - 70, x + 122 + 70, y + 66 + 70, "still", (p) => drawWoodpile(p, s, x + 122, y + 66, bark));
         return this.drawTree(s, sk);
-      case "rock":
-        drawMineCart(pen, upgradeStage(s, ["sturdy_pick", "miner"]), x - 122, y - 6, currentNode(s, sk.id)?.color ?? "#c8794a", tierColor(s, sk.id));
+      }
+      case "rock": {
+        const stage = upgradeStage(s, ["sturdy_pick", "miner"]);
+        const ore = currentNode(s, id)?.color ?? "#c8794a";
+        const metal = tierColor(s, id);
+        this.layer(`${id}:cart`, x - 122 - 50, y - 6 - 90, x - 122 + 50, y - 6 + 90, stage >= 2 ? "sway" : "still", (p) => drawMineCart(p, stage, x - 122, y - 6, ore, metal));
         return this.drawRock(s, sk);
-      case "pond":
-        drawFishRack(pen, s, x + 118, y - POND_RY - 8, currentNode(s, sk.id)?.color ?? "#d9a441");
+      }
+      case "pond": {
+        const fish = currentNode(s, id)?.color ?? "#d9a441";
+        this.layer(`${id}:rack`, x + 118 - 70, y - POND_RY - 8 - 70, x + 118 + 70, y - POND_RY - 8 + 40, "sway", (p) => drawFishRack(p, s, x + 118, y - POND_RY - 8, fish));
         return this.drawPond(s, sk);
+      }
       case "bench": {
-        const r = currentRecipe(s, sk.id);
+        const r = currentRecipe(s, id);
         const wood = itemById.get(r ? Object.keys(r.inputs)[0] : "")?.color ?? "#c9a26e";
-        drawToolRack(pen, s, x - BENCH_W / 2 - 46, y - 14, toolColor(s, sk.id, "#9aa0a6"));
-        drawPlankStack(pen, s, x + BENCH_W / 2 + 46, y, wood);
+        const metal = toolColor(s, id, "#9aa0a6");
+        const rx = x - BENCH_W / 2 - 46;
+        const px = x + BENCH_W / 2 + 46;
+        this.layer(`${id}:rack`, rx - 40, y - 14 - 60, rx + 40, y - 14 + 80, "still", (p) => drawToolRack(p, s, rx, y - 14, metal));
+        this.layer(`${id}:planks`, px - 45, y - 60, px + 45, y + 60, "still", (p) => drawPlankStack(p, s, px, y, wood));
         return this.drawBench(s, sk);
       }
-      case "forge":
-        drawCrucibles(pen, s, x - 70, y + 50, toolColor(s, sk.id, "#ff9a40"));
+      case "forge": {
+        const metal = toolColor(s, id, "#ff9a40");
+        this.layer(`${id}:crucibles`, x - 70 - 25, y + 50 - 25, x - 70 + 70, y + 50 + 25, "sway", (p) => drawCrucibles(p, s, x - 70, y + 50, metal));
         this.drawForge(s, sk);
         drawChimney(pen, s, x - 84, y - 34, this.lowFx);
         return;
-      case "arena":
+      }
+      case "arena": {
         this.drawArena(s, sk, mods);
-        drawDummies(pen, upgradeStage(s, ["sparring"]), x, y, ARENA_R);
-        drawBanners(pen, s, x, y, ARENA_R + 8, "#b0452f");
+        const stage = upgradeStage(s, ["sparring"]);
+        const R = ARENA_R + 80;
+        this.layer(`${id}:rim`, x - R, y - R, x + R, y + R, "sway", (p) => {
+          drawDummies(p, stage, x, y, ARENA_R);
+          drawBanners(p, s, x, y, ARENA_R + 8, "#b0452f");
+        });
         return;
+      }
       case "field":
         return this.drawFarm(s, sk);
       case "meadow":
@@ -1533,33 +1686,44 @@ export class Scene {
 
   private drawFarm(s: GameState, sk: SkillDef): void {
     const { x, y } = sk.station;
-    drawField(this.pen, x, y, s.farm.plots);
-    drawFarmhands(this.pen, x, y, s.farm.plots, Math.min(helperCount(s, sk.id), MAX_VISIBLE_HELPERS), toolColor(s, sk.id, "#9aa0a6"));
+    this.layer(`${sk.id}:field`, x - FIELD.w - 20, y - 150, x + FIELD.w + 20, y + 150, "sway", (p) => drawField(p, x, y, s.farm.plots));
+    const hands = Math.min(helperCount(s, sk.id), MAX_VISIBLE_HELPERS);
+    const hoe = toolColor(s, sk.id, "#9aa0a6");
+    this.layer(`${sk.id}:crew`, x - FIELD.w - 40, y - 160, x + FIELD.w + 40, y + 160, "crew", (p) => drawFarmhands(p, x, y, s.farm.plots, hands, hoe));
   }
 
   private drawHerbs(s: GameState, sk: SkillDef): void {
     const { x, y } = sk.station;
     const node = currentNode(s, sk.id);
     const herb = itemById.get(node?.item ?? "")?.color ?? node?.color ?? "#5fd08a";
-    drawMeadow(this.pen, x, y, herb, s.skills[sk.id]?.level ?? 1);
-    drawHerbalists(this.pen, x, y, Math.min(helperCount(s, sk.id), MAX_VISIBLE_HELPERS), toolColor(s, sk.id, "#c8ccd0"), herb);
+    const lvl = s.skills[sk.id]?.level ?? 1;
+    this.layer(`${sk.id}:meadow`, x - MEADOW.w - 50, y - MEADOW.h - 50, x + MEADOW.w + 50, y + MEADOW.h + 50, "sway", (p) => drawMeadow(p, x, y, herb, lvl));
+    const pickers = Math.min(helperCount(s, sk.id), MAX_VISIBLE_HELPERS);
+    const shears = toolColor(s, sk.id, "#c8ccd0");
+    this.layer(`${sk.id}:crew`, x - MEADOW.w - 60, y - MEADOW.h - 60, x + MEADOW.w + 60, y + MEADOW.h + 60, "crew", (p) => drawHerbalists(p, x, y, pickers, shears, herb));
   }
 
   private drawKitchen(s: GameState, sk: SkillDef): void {
     const { x, y } = sk.station;
     const r = currentRecipe(s, sk.id);
     const veg = Object.keys(r?.inputs ?? {}).map((id) => itemById.get(id)?.color ?? "#e08a3a");
-    drawHearth(this.pen, x, y, itemById.get(r?.output.item ?? "")?.color ?? "#c9773a", (s.skills[sk.id]?.level ?? 1) >= 10, veg);
-    drawCooks(this.pen, x, y, Math.min(helperCount(s, sk.id), MAX_VISIBLE_HELPERS), toolColor(s, sk.id, "#d0d4d8"), veg, (s.skills[sk.id]?.level ?? 1) >= 10);
+    const dish = itemById.get(r?.output.item ?? "")?.color ?? "#c9773a";
+    const big = (s.skills[sk.id]?.level ?? 1) >= 10;
+    this.layer(`${sk.id}:hearth`, x - HEARTH.w - 70, y - HEARTH.h - 70, x + HEARTH.w + 70, y + HEARTH.h + 70, "sway", (p) => drawHearth(p, x, y, dish, big, veg));
+    const cooks = Math.min(helperCount(s, sk.id), MAX_VISIBLE_HELPERS);
+    const knife = toolColor(s, sk.id, "#d0d4d8");
+    this.layer(`${sk.id}:crew`, x - HEARTH.w - 80, y - HEARTH.h - 80, x + HEARTH.w + 80, y + HEARTH.h + 80, "crew", (p) => drawCooks(p, x, y, cooks, knife, veg, big));
   }
 
   private drawBrewery(s: GameState, sk: SkillDef): void {
     const { x, y } = sk.station;
     const r = currentRecipe(s, sk.id);
     const brew = itemById.get(r?.output.item ?? "")?.color ?? "#6fe0a0";
-    drawCauldron(this.pen, x, y, brew, 2 + Math.floor((s.skills[sk.id]?.level ?? 1) / 10));
+    const jars = 2 + Math.floor((s.skills[sk.id]?.level ?? 1) / 10);
+    this.layer(`${sk.id}:cauldron`, x - CAULDRON.w - 70, y - CAULDRON.h - 70, x + CAULDRON.w + 70, y + CAULDRON.h + 70, "sway", (p) => drawCauldron(p, x, y, brew, jars));
     const herb = itemById.get(Object.keys(r?.inputs ?? {})[0] ?? "")?.color ?? "#6dbb4a";
-    drawBrewers(this.pen, x, y, Math.min(helperCount(s, sk.id), MAX_VISIBLE_HELPERS), "#8a5f38", brew, herb);
+    const brewers = Math.min(helperCount(s, sk.id), MAX_VISIBLE_HELPERS);
+    this.layer(`${sk.id}:crew`, x - CAULDRON.w - 80, y - CAULDRON.h - 80, x + CAULDRON.w + 80, y + CAULDRON.h + 80, "crew", (p) => drawBrewers(p, x, y, brewers, "#8a5f38", brew, herb));
   }
 
   private drawTree(s: GameState, sk: SkillDef): void {
@@ -1572,7 +1736,8 @@ export class Scene {
     const jitter = Math.sin(sh * 40) * sh * 3;
     const pulse = 1 + sh * 0.05 + Math.sin(this.time * 1.4) * 0.008;
     this.atlas.draw(ctx, `canopy_${node?.id ?? "pine"}`, x + jitter, y, sc * pulse, Math.sin(this.time * 0.9) * 0.03);
-    this.woodcutters(s, sk, node?.id ?? "pine", `chip_${node?.item}`, sc);
+    const R = TREE_R + 80;
+    this.layer(`${sk.id}:crew`, x - R, y - R, x + R, y + R, "crew", () => this.woodcutters(s, sk, node?.id ?? "pine", `chip_${node?.item}`, sc));
   }
 
   /**
@@ -1661,7 +1826,8 @@ export class Scene {
     this.atlas.draw(ctx, "softshadow", x + 12, y + 14, (ROCK_R * 2.3) / 100);
     const jitter = Math.sin(sh * 50) * sh * 3;
     this.atlas.draw(ctx, `rock_${node?.id ?? "copper"}`, x + jitter, y, ((ROCK_R * 2) / 180) * 1.1 * (1 + sh * 0.03));
-    this.minerHelpers(s, sk, `rock_${node?.id ?? "copper"}`, ((ROCK_R * 2) / 180) * 1.1, `chip_${node?.item}`);
+    const R = ROCK_R + 80;
+    this.layer(`${sk.id}:crew`, x - R, y - R, x + R, y + R, "crew", () => this.minerHelpers(s, sk, `rock_${node?.id ?? "copper"}`, ((ROCK_R * 2) / 180) * 1.1, `chip_${node?.item}`));
   }
 
   private fish: Fish[] = Array.from({ length: 4 }, (_, i) => {
@@ -1920,14 +2086,10 @@ export class Scene {
     return c;
   }
 
-  private drawPond(s: GameState, sk: SkillDef): void {
+  /** Fish, glints and ripples, all kept inside the water. */
+  private pondWater(x: number, y: number, fishColor: string): void {
     const ctx = this.ctx;
-    const { x, y } = sk.station;
-    const node = currentNode(s, sk.id);
     const t = this.time;
-    this.pondImg ??= this.bakePond();
-    const P = Scene.POND_PAD;
-    ctx.drawImage(this.pondImg, x - POND_RX - P, y - POND_RY - P, (POND_RX + P) * 2, (POND_RY + P) * 2);
     // everything under or on the surface stays inside the water
     ctx.save();
     ctx.clip(Scene.pondPath(x, y, 1));
@@ -1935,7 +2097,7 @@ export class Scene {
     this.fishAt = t;
     for (const f of this.fish) {
       this.swim(f, dt);
-      this.drawFish(ctx, x + f.x, y + f.y, f, node?.color ?? "#d9a441");
+      this.drawFish(ctx, x + f.x, y + f.y, f, fishColor);
     }
     // sky glinting on the surface, drifting slowly
     ctx.fillStyle = "rgba(235,248,255,0.13)";
@@ -1958,6 +2120,12 @@ export class Scene {
     }
     ctx.globalAlpha = 1;
     ctx.restore();
+  }
+
+  /** Lily pads, reeds and the jetty: the pond's still dressing, drawn over the fish. */
+  private pondDressing(p: Pen, s: GameState, x: number, y: number): void {
+    const ctx = p.ctx;
+    const t = p.time;
     // lily pads float over the fish, nodding a little
     const r = rnd(9);
     for (let i = 0; i < 7; i++) {
@@ -2042,8 +2210,22 @@ export class Scene {
     // the dock reaches further out, and a boat turns up, as fishing is upgraded
     const stage = upgradeStage(s, ["fine_bait", "angler"]);
     const ext = dockExtension(stage);
-    drawDockExtension(this.pen, stage, x - 20, y - POND_RY + 84);
-    if (stage >= 2) drawBoat(this.pen, x + 24, y - POND_RY + 84 + ext * 0.4);
+    drawDockExtension(p, stage, x - 20, y - POND_RY + 84);
+    if (stage >= 2) drawBoat(p, x + 24, y - POND_RY + 84 + ext * 0.4);
+  }
+
+  private drawPond(s: GameState, sk: SkillDef): void {
+    const ctx = this.ctx;
+    const { x, y } = sk.station;
+    const node = currentNode(s, sk.id);
+    this.pondImg ??= this.bakePond();
+    const P = Scene.POND_PAD;
+    ctx.drawImage(this.pondImg, x - POND_RX - P, y - POND_RY - P, (POND_RX + P) * 2, (POND_RY + P) * 2);
+    const fishColor = node?.color ?? "#d9a441";
+    this.layer(`${sk.id}:water`, x - POND_RX, y - POND_RY, x + POND_RX, y + POND_RY, "crew", () => this.pondWater(x, y, fishColor));
+    const stage = upgradeStage(s, ["fine_bait", "angler"]);
+    const ext = dockExtension(stage);
+    this.layer(`${sk.id}:dress`, x - POND_RX - 50, y - POND_RY - 60, x + POND_RX + 50, y + POND_RY + 50, "sway", (p) => this.pondDressing(p, s, x, y));
     // anglers on the dock and shore, with lines and bobbers
     const n = Math.min(helperCount(s, sk.id), MAX_VISIBLE_HELPERS);
     // anglers stand on the bank, just outside the wobbly shore
@@ -2056,12 +2238,14 @@ export class Scene {
       [...bank(2.05), -Math.PI / 2 + 0.4] as [number, number, number],
       [...bank(-1.0), Math.PI / 2 + 0.3] as [number, number, number],
     ];
-    for (let i = 0; i < n; i++) {
-      const [ax, ay, face] = spots[i];
-      this.angler(s, i, ax, ay, face, currentNode(s, sk.id)?.id);
-    }
     const total = helperCount(s, sk.id);
-    if (total > MAX_VISIBLE_HELPERS) this.outlined(`×${total}`, x + POND_RX, y + POND_RY, "#fff", 12);
+    this.layer(`${sk.id}:crew`, x - POND_RX - 90, y - POND_RY - 90, x + POND_RX + 90, y + POND_RY + 90, "crew", () => {
+      for (let i = 0; i < n; i++) {
+        const [ax, ay, face] = spots[i];
+        this.angler(s, i, ax, ay, face, currentNode(s, sk.id)?.id);
+      }
+      if (total > MAX_VISIBLE_HELPERS) this.outlined(`×${total}`, x + POND_RX, y + POND_RY, "#fff", 12);
+    });
   }
 
   /**
@@ -2182,7 +2366,7 @@ export class Scene {
     const k = 1 + (this.shake[sk.id] ?? 0) * 0.04;
     // the sprite carries its own shadow and shavings
     this.atlas.draw(ctx, "bench", x, y, k);
-    this.lineHelpers(s, sk, BENCH_W, BENCH_H, "apprentice", "hammer");
+    this.layer(`${sk.id}:crew`, x - BENCH_W / 2 - 90, y - BENCH_H / 2 - 90, x + BENCH_W / 2 + 90, y + BENCH_H / 2 + 90, "crew", () => this.lineHelpers(s, sk, BENCH_W, BENCH_H, "apprentice", "hammer"));
   }
 
   private drawForge(s: GameState, sk: SkillDef): void {
@@ -2207,7 +2391,7 @@ export class Scene {
     this.atlas.draw(ctx, "bucket", x + 84, y - 30, 1);
     const recipe = currentRecipe(s, sk.id);
     if (recipe) this.atlas.draw(ctx, `chip_${recipe.output.item}`, x + 38, y - 2, 2.2);
-    this.smithHelpers(s, sk);
+    this.layer(`${sk.id}:crew`, x - 190, y - 140, x + 190, y + 140, "crew", () => this.smithHelpers(s, sk));
   }
 
   private drawArena(s: GameState, sk: SkillDef, mods: Mods): void {
@@ -2968,9 +3152,46 @@ export class Scene {
     if (n > shown) this.outlined(`×${n}`, x + 90, y + 50, "#fff", 12);
   }
 
+  /** Text is costly to draw, so below High each label is drawn once into a little image. */
+  private labels = new Map<string, { img: HTMLCanvasElement; w: number; h: number; used: number }>();
+
   private outlined(text: string, x: number, y: number, color: string, size: number): void {
     const ctx = this.ctx;
-    ctx.font = `700 ${Math.round(size / Math.max(0.75, Math.min(1, this.zoom)))}px system-ui, sans-serif`;
+    const px = Math.round(size / Math.max(0.75, Math.min(1, this.zoom)));
+    if (this.quality < 2) {
+      const scale = Math.min(3, Math.ceil(this.zoom * this.dpr * 4) / 4);
+      const key = `${text}|${color}|${px}|${scale}`;
+      let l = this.labels.get(key);
+      if (!l) {
+        if (this.labels.size > 400) {
+          // drop the ones not drawn lately, like countdowns that have moved on
+          for (const [k, v] of this.labels) if (this.time - v.used > 2) this.labels.delete(k);
+        }
+        const img = document.createElement("canvas");
+        const g = img.getContext("2d")!;
+        const font = `700 ${px}px system-ui, sans-serif`;
+        g.font = font;
+        const w = Math.ceil(g.measureText(text).width) + 6;
+        const h = Math.ceil(px * 1.5) + 4;
+        img.width = Math.ceil(w * scale);
+        img.height = Math.ceil(h * scale);
+        g.scale(scale, scale);
+        g.font = font;
+        g.textAlign = "center";
+        g.textBaseline = "middle";
+        g.lineWidth = 3;
+        g.strokeStyle = "rgba(0,0,0,0.55)";
+        g.strokeText(text, w / 2, h / 2);
+        g.fillStyle = color;
+        g.fillText(text, w / 2, h / 2);
+        l = { img, w, h, used: 0 };
+        this.labels.set(key, l);
+      }
+      l.used = this.time;
+      ctx.drawImage(l.img, x - l.w / 2, y - l.h / 2, l.w, l.h);
+      return;
+    }
+    ctx.font = `700 ${px}px system-ui, sans-serif`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.lineWidth = 3;

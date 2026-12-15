@@ -46,7 +46,7 @@ There's no account and no server. The game runs entirely in your browser, saves 
   - **Rekindle** the camp for embers and spend them on a 256-node research tree.
   - Later, **Replant** for heartseeds and permanent Grove perks.
   - Six **Trials** and 91 achievements add more on top.
-- **Plays anywhere:** a side panel on desktop and a bottom sheet on phones, and either one tucks away to show the whole map. It installs as an app and runs with no connection.
+- **Plays anywhere:** a side panel on desktop and a bottom sheet on phones, and either one tucks away to show the whole map. It installs as an app and runs with no connection, and it picks a graphics level that keeps the map smooth on the device it's on.
 
 ## Screenshots
 

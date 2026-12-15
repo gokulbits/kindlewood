@@ -7,6 +7,8 @@ import { SAVE_KEY, BACKUP_KEY } from "../save/storage";
 import { modal } from "./modal";
 import { toast } from "./toast";
 import { computeMods, offlineCapHours } from "../engine/modifiers";
+import { QUALITY_NAMES, graphics } from "../render/quality";
+import type { Pick } from "../render/quality";
 import { canInstall, canKeepStorage, installed, keepStorage, offlineReady, promptInstall, storageKept } from "../pwa";
 
 export class SettingsPanel implements Panel {
@@ -15,6 +17,9 @@ export class SettingsPanel implements Panel {
   private notation: HTMLSelectElement;
   private floating: HTMLInputElement;
   private particles: HTMLInputElement;
+  private gfx: HTMLSelectElement;
+  private gfxAuto = h("option", { value: "auto" }, "Auto");
+  private gfxNote = h("p", { class: "small muted" });
   private lastStats = 0;
   private appNote = h("p", { class: "small muted" });
   private keepBtn = h("button", { class: "btn", hidden: true, onclick: () => { void keepStorage().then(() => this.update(true)); } }, "Keep my save safe") as HTMLButtonElement;
@@ -30,6 +35,17 @@ export class SettingsPanel implements Panel {
     this.floating = h("input", { type: "checkbox", onchange: () => { game.state.settings.floatingText = this.floating.checked; } });
     this.particles = h("input", { type: "checkbox", onchange: () => { game.state.settings.particles = this.particles.checked; } });
 
+    this.gfx = h(
+      "select",
+      { onchange: () => { graphics.setPick(this.gfx.value === "auto" ? "auto" : (Number(this.gfx.value) as Pick)); this.showGfx(); } },
+      this.gfxAuto,
+      h("option", { value: "2" }, "High"),
+      h("option", { value: "1" }, "Balanced"),
+      h("option", { value: "0" }, "Low"),
+    ) as HTMLSelectElement;
+    graphics.onChange(() => this.showGfx());
+    this.showGfx();
+
     const exportArea = h("textarea", { class: "code", rows: 6, readOnly: true, placeholder: "Press Export to see your save." }) as HTMLTextAreaElement;
     const importArea = h("textarea", { class: "code", rows: 4, placeholder: "Paste a save exported from Kindlewood" }) as HTMLTextAreaElement;
     const importErr = h("p", { class: "error small" });
@@ -42,6 +58,8 @@ export class SettingsPanel implements Panel {
         h("label", { class: "field" }, "Number format ", this.notation),
         h("label", { class: "field" }, this.floating, " Floating numbers"),
         h("label", { class: "field" }, this.particles, " Particles"),
+        h("label", { class: "field" }, "Graphics ", this.gfx),
+        this.gfxNote,
       ),
       h("section", { class: "card" }, h("h3", {}, "App"), this.appNote, h("div", { class: "btn-row" }, this.installBtn, this.keepBtn)),
       h(
@@ -133,6 +151,15 @@ export class SettingsPanel implements Panel {
     );
     this.sync();
     game.onReplace(() => this.sync());
+  }
+
+  private showGfx(): void {
+    this.gfx.value = String(graphics.pick);
+    this.gfxAuto.textContent = `Auto (${QUALITY_NAMES[graphics.governor.tier]})`;
+    this.gfxNote.textContent =
+      graphics.pick === "auto"
+        ? "Auto picks the level that keeps the map smooth on this device. Balanced and Low repaint station art a few times a second instead of every frame."
+        : "Kept for this device only, not in your save.";
   }
 
   /** Copy settings from state into the controls (after load/import). */
