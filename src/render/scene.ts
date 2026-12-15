@@ -12,7 +12,11 @@ import type { ArenaFloor, ArenaTheme } from "./arenaFloor";
 import type { EnemyLook } from "./beasts";
 import { fmt, fmtTime } from "../engine/num";
 import type { Decimal } from "../engine/num";
-import { combatConfig, itemById, recipesBySkill, skillById, skills, toolsBySkill, upgrades, zoneById } from "../engine/content";
+import { combatConfig, itemById, recipesBySkill, skillById, skills, toolsBySkill, upgrades, zoneAt, zoneById } from "../engine/content";
+import { masteryRank } from "../engine/mastery";
+import { WORKS, workById } from "../engine/works";
+import { sealLevel } from "../engine/commissions";
+import { WORK_LABEL_DY, WORK_RADIUS, drawBanner, drawLantern, drawStatue, drawWork, workLight } from "./works";
 import type { SkillDef, StationKind } from "../engine/content";
 import type { GameState } from "../engine/state";
 import { currentNode, currentRecipe, skillUnlocked } from "../engine/sim";
@@ -220,6 +224,9 @@ const RING_SPOTS = [0, -0.7, 0.7, -1.4, 1.4, Math.PI];
 const VIEW_W = 640;
 const VIEW_H = 460;
 const CAMPFIRE = { x: 600, y: 440 };
+/** seal-shop banners stand in the gaps between the fire's paths (angles in radians) */
+const BANNERS = [62, 190, 240].map((d) => (d * Math.PI) / 180);
+const STATUE = { x: CAMPFIRE.x + Math.cos((118 * Math.PI) / 180) * 165, y: CAMPFIRE.y + Math.sin((118 * Math.PI) / 180) * 165 };
 const BOUNDS = { x0: -200, y0: -320, x1: 1400, y1: 1160 };
 const ZOOM_KEY = "kindlewood.zoom";
 const MIN_ZOOM = 0.55;
@@ -321,7 +328,7 @@ export class Scene {
   /** plain grass laid over a locked station's clearing and path, so the spot looks untouched */
   private covers = new Map<string, { img: HTMLCanvasElement; dirt: HTMLCanvasElement; x: number; y: number; w: number; h: number }>();
   /** `site` trees stand on a station's spot and come down once any of those stations is built */
-  private decor: { x: number; y: number; frame: string; sc: number; rot: number; site?: string[] }[] = [];
+  private decor: { x: number; y: number; frame: string; sc: number; rot: number; site?: string[]; work?: string }[] = [];
   private particles: Particle[] = [];
   private floaters: Floater[] = [];
   private rings: Ring[] = [];
@@ -695,6 +702,52 @@ export class Scene {
     });
   }
 
+  /** A great work under a tap, if any. */
+  workHit(sx: number, sy: number, s: GameState): string | null {
+    const p = this.toWorld(sx, sy);
+    for (const w of WORKS) if (s.works[w.id] && Math.hypot((p.x - w.x) / 1.2, p.y - (w.y - 30)) < WORK_RADIUS * 0.8) return w.id;
+    return null;
+  }
+
+  workRaised(s: GameState, id: string, label: string): void {
+    const w = workById.get(id);
+    if (!w) return;
+    this.camTarget = this.aim(w.x, w.y - 40);
+    this.rings.push({ x: w.x, y: w.y, life: 0, max: 1.2, color: "#ffe2b0", radius: 240 });
+    if (s.settings.particles) this.burst(w.x, w.y - 20, "poof", 24, 160, 100, 1.2, 1.6, 0);
+    this.floaters.push({ text: label, x: w.x, y: w.y - 80, vy: -26, life: 0, max: 2.8, color: "#ffe2b0", size: 24 });
+  }
+
+  private drawWorks(s: GameState, visible: (x: number, y: number, r: number) => boolean): void {
+    for (const w of WORKS) {
+      const p = s.works[w.id];
+      if (!p || !visible(w.x, w.y - 60, 220)) continue;
+      drawWork(this.ctx, w.id, w.x, w.y, p.stage, this.time);
+    }
+  }
+
+  /** Path lanterns sit partway along each open path, on its right-hand side. */
+  private lanternSpots(s: GameState): { x: number; y: number }[] {
+    const out: { x: number; y: number }[] = [];
+    for (const sk of skills) {
+      if (!skillUnlocked(s, sk.id)) continue;
+      const dx = sk.station.x - CAMPFIRE.x;
+      const dy = sk.station.y - CAMPFIRE.y;
+      const len = Math.hypot(dx, dy);
+      const k = Math.min(0.62, 230 / len);
+      out.push({ x: CAMPFIRE.x + dx * k - (dy / len) * 34, y: CAMPFIRE.y + dy * k + (dx / len) * 34 });
+    }
+    return out;
+  }
+
+  private drawSealDecor(s: GameState): void {
+    const ctx = this.ctx;
+    if (sealLevel(s, "lanterns") > 0) for (const p of this.lanternSpots(s)) drawLantern(ctx, p.x, p.y, this.time);
+    if (sealLevel(s, "banners") > 0)
+      BANNERS.forEach((a, i) => drawBanner(ctx, CAMPFIRE.x + Math.cos(a) * 150, CAMPFIRE.y + Math.sin(a) * 150 * 0.9, this.time, i % 2 ? "#3d6aa8" : "#b8402e"));
+    if (sealLevel(s, "statue") > 0) drawStatue(ctx, STATUE.x, STATUE.y);
+  }
+
   hit(sx: number, sy: number, s: GameState): Hit | null {
     const p = this.toWorld(sx, sy);
     for (const sk of skills) {
@@ -1066,7 +1119,10 @@ export class Scene {
         if (!keep || Math.hypot(px - CAMPFIRE.x, py - CAMPFIRE.y) < 210) continue;
         // a spot a station will need gets trees too, cleared when it's built
         const site = skills.filter((s) => Math.hypot(px - s.station.x, py - s.station.y) < 210 || nearPath(px, py, s.station)).map((s) => s.id);
-        this.decor.push({ x: px, y: py, frame: `canopy_${kind}`, sc, rot, ...(site.length ? { site } : {}) });
+        // great works get their ground cleared once they open
+        // long buildings need a wider clearing than tall ones
+        const work = WORKS.find((w) => Math.hypot((px - w.x) / (w.id === "hall" || w.id === "greenhouse" ? 1.6 : 1), py - (w.y - 30)) < WORK_RADIUS + 20)?.id;
+        this.decor.push({ x: px, y: py, frame: `canopy_${kind}`, sc, rot, ...(site.length ? { site } : {}), ...(work ? { work } : {}) });
       }
     }
   }
@@ -1287,8 +1343,11 @@ export class Scene {
     this.drawPorters(s);
     this.drawVisitors(s);
 
+    this.drawWorks(s, visible);
+    this.drawSealDecor(s);
+
     for (const d of this.decor) {
-      if (!visible(d.x, d.y, 100) || d.site?.some((id) => skillUnlocked(s, id))) continue;
+      if (!visible(d.x, d.y, 100) || d.site?.some((id) => skillUnlocked(s, id)) || (d.work && s.works[d.work])) continue;
       this.atlas.draw(ctx, "softshadow", d.x + 14 * d.sc, d.y + 18 * d.sc, d.sc * 2.15);
       this.atlas.draw(ctx, d.frame, d.x, d.y, d.sc, d.rot);
     }
@@ -1309,6 +1368,12 @@ export class Scene {
       this.drawFire(ctx, CAMPFIRE.x, CAMPFIRE.y, true);
       const forge = skills.find((k) => k.station.kind === "forge");
       if (forge && skillUnlocked(s, forge.id)) this.glow(ctx, forge.station.x - 40, forge.station.y, 1.2);
+      for (const w of WORKS) {
+        const l = workLight(w.id, w.x, w.y, s.works[w.id]?.stage ?? 0);
+        if (l) this.glow(ctx, l.x, l.y, l.sc);
+      }
+      if (sealLevel(s, "lanterns") > 0) for (const p of this.lanternSpots(s)) this.glow(ctx, p.x + 8, p.y - 25, 0.35);
+      if (sealLevel(s, "statue") > 0) this.glow(ctx, STATUE.x + 12, STATUE.y - 59, 0.3);
     }
 
     if (this.campEvent) this.drawCampEvent(ctx, s, dt);
@@ -2148,7 +2213,10 @@ export class Scene {
   private drawArena(s: GameState, sk: SkillDef, mods: Mods): void {
     const ctx = this.ctx;
     const { x, y } = sk.station;
-    const zone = s.combat.zone ? zoneById(s.combat.zone) : undefined;
+    // out after an elite: it takes the arena, on its home zone's ground
+    const elite = s.hunts.hunting ? s.hunts.elite : null;
+    const zone = elite ? zoneAt(elite.zone) : s.combat.zone ? zoneById(s.combat.zone) : undefined;
+    const prog = () => (elite ? elite.done : s.combat.progress);
     const dt = Math.min(0.1, Math.max(0, this.time - this.arenaAt));
     this.arenaAt = this.time;
     const theme = zone ? themeFor(zone) : null;
@@ -2159,7 +2227,8 @@ export class Scene {
       this.atlas.draw(ctx, "stake", x + Math.cos(a) * ARENA_R, y + Math.sin(a) * ARENA_R * 0.9, 1.5);
     }
     const { px, py, ex, ey } = this.arenaSpots();
-    const st = combatStats(s, mods, zone);
+    // an elite fight ignores the zone's terrain
+    const st = combatStats(s, mods, elite ? undefined : zone);
     this.impact.player = Math.max(0, this.impact.player - dt * 3);
     this.impact.enemy = Math.max(0, this.impact.enemy - dt * 3);
     let playerFrac = 1;
@@ -2169,19 +2238,20 @@ export class Scene {
     const round = Math.floor(this.time / T);
     let fighting = false;
     let pose: Pose = { dx: 0, dz: 0, rot: 0, sword: 0.2, trail: null };
-    const foe = zone ? currentFoe(s, zone) : null;
+    const foe = elite ? { name: elite.name, look: elite.look, boss: true } : zone ? currentFoe(s, zone) : null;
     if (zone && foe) {
       const odds = fightOdds(st, foeOf(s, zone));
-      const status = combatStatus(s, mods);
-      const p = s.combat.progress;
-      playerFrac = clamp(1 - (odds.damage * p) / st.maxHp, 0.05, 1);
+      const status = elite ? "fighting" : combatStatus(s, mods);
+      const p = prog();
+      playerFrac = elite ? clamp(s.hunts.hp, 0.05, 1) : clamp(1 - (odds.damage * p) / st.maxHp, 0.05, 1);
+      const fightId = elite ? `elite:${elite.name}` : zone.id;
       fighting = status === "fighting";
       // the bars only move when a blow lands, and a kill waits for the fighter's next hit
       const hp = this.hp;
-      if (hp.zone !== zone.id || !fighting) {
+      if (hp.zone !== fightId || !fighting) {
         // left the zone or stopped: no time for a death, just reset
         if (hp.pendingKill || hp.dying > 0) this.finishKill(s, false);
-        hp.zone = zone.id;
+        hp.zone = fightId;
         hp.enemy = hp.shown = 1 - p;
         hp.player = playerFrac;
         hp.sync = false;
@@ -2197,7 +2267,7 @@ export class Scene {
         hp.dying -= dt;
         if (hp.dying <= 0) {
           this.finishKill(s, true);
-          hp.enemy = hp.shown = 1 - s.combat.progress;
+          hp.enemy = hp.shown = 1 - prog();
         }
       }
       hp.shown += (hp.enemy - hp.shown) * Math.min(1, dt * 12);
@@ -2211,7 +2281,7 @@ export class Scene {
       const lookName = hp.look ?? foe.look;
       const look = enemyLook(lookName);
       const boss = hp.boss;
-      const size = look.size * 1.1 * (boss ? 1.5 : 1);
+      const size = look.size * 1.1 * (elite ? 1.75 : boss ? 1.5 : 1);
       const gap = ex - px;
       // fighter's swing
       if (fighting && phase < 0.42 && this.hp.dying <= 0) pose = fighterPose(FIGHTER_MOVES[(round * 7 + 3) % FIGHTER_MOVES.length], phase / 0.42);
@@ -2232,7 +2302,7 @@ export class Scene {
         this.landPlayerHit(s, pose.move, ex - 10 * size, ey);
         // the engine already counted the kill: this is the blow that finishes it
         if (hp.pendingKill) this.startDeath();
-        else hp.enemy = 1 - s.combat.progress;
+        else hp.enemy = 1 - prog();
       }
       const impactAt = 0.5 + 0.42 * (look.attack === "cast" ? 0.62 : 0.55);
       if (!dying && (passed(impactAt) || (look.attack === "bite" && passed(0.5 + 0.42 * 0.3)))) {
@@ -2275,10 +2345,10 @@ export class Scene {
       if (!dying || d < 0.7) {
         ctx.globalAlpha = dying ? 1 - d / 0.7 : 1;
         this.bar(ex, top, boss ? 84 : 56, hp.shown, boss ? "#d8402a" : "#e0505a");
-        this.outlined(boss ? `Boss: ${name}` : name, ex, top - 12, boss ? "#ffd24a" : "#ffffff", boss ? 13 : 11);
+        this.outlined(elite ? `Elite: ${name}` : boss ? `Boss: ${name}` : name, ex, top - 12, elite ? "#ff9a6a" : boss ? "#ffd24a" : "#ffffff", boss ? 13 : 11);
         ctx.globalAlpha = 1;
       }
-      if (boss && fighting && !dying) this.bossSwing(s, px, py, elx, ely, size);
+      if (boss && !elite && fighting && !dying) this.bossSwing(s, px, py, elx, ely, size);
       else this.bossWarn = false;
       const msg = status === "outmatched" ? "Too strong! Level up or forge better gear" : status === "resting" ? "Out of food: resting between fights" : "";
       if (status === "tired") {
@@ -2927,9 +2997,25 @@ export class Scene {
       else if (kind === "meadow") label = `${currentNode(s, sk.id)?.name} meadow`;
       else if (kind === "hearth") label = "Kitchen";
       else if (kind === "cauldron") label = "Brewery";
-      else if (kind === "arena") label = (s.combat.zone && zoneById(s.combat.zone)?.name) || "Training yard";
+      else if (kind === "arena") label = s.hunts.hunting ? "Elite hunt" : (s.combat.zone && zoneById(s.combat.zone)?.name) || "Training yard";
       ctx.globalAlpha = s.focus === sk.id ? 1 : 0.85;
       this.outlined(label, x, ly, "#ffffff", 14);
+      // mastery shows as a gold rank under the name
+      const rank = masteryRank(s, sk.id);
+      if (rank > 0) this.outlined(`★ ${rank}`, x, ly + 17, "#ffd24a", 12);
+      ctx.globalAlpha = 1;
+      if (kind === "arena" && s.hunts.elite && !s.hunts.hunting) {
+        ctx.globalAlpha = 0.7 + Math.sin(this.time * 3) * 0.3;
+        this.outlined(`Elite about: ${s.hunts.elite.name}`, x, y - ARENA_R - 14, "#ff9a6a", 13);
+        ctx.globalAlpha = 1;
+      }
+    }
+    for (const w of WORKS) {
+      const p = s.works[w.id];
+      if (!p) continue;
+      const done = p.stage >= w.stages.length;
+      ctx.globalAlpha = 0.85;
+      this.outlined(p.stage === 0 ? `${w.name} (planned)` : done ? w.name : `${w.name} (${p.stage}/${w.stages.length})`, w.x, w.y + (WORK_LABEL_DY[w.id] ?? 50), done ? "#ffe2b0" : "#ffffff", 13);
       ctx.globalAlpha = 1;
     }
     if (s.stats.clicks < 3) {

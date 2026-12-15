@@ -4,6 +4,7 @@ import { fmt, fmtInt, fmtTime } from "../engine/num";
 import { itemById, skillById } from "../engine/content";
 import { canDeliver, declineOrder, deliverOrder, orderReward, ORDERS } from "../engine/orders";
 import type { Order } from "../engine/orders";
+import { CommissionsSection } from "./late";
 
 interface Row {
   o: Order;
@@ -17,6 +18,7 @@ interface Row {
 export class OrdersPanel extends KeyedPanel {
   private rows: Row[] = [];
   private next = h("p", { class: "small muted" });
+  private commissions = new CommissionsSection(this.game);
 
   protected structureKey(): string {
     return this.game.state.orders.open.map((o) => o.id).join(",");
@@ -53,12 +55,13 @@ export class OrdersPanel extends KeyedPanel {
       );
       this.rows.push({ o, have, fill, pays, left, btn });
     }
-    this.el.append(this.next);
+    this.el.append(this.next, this.commissions.el);
   }
 
   protected refresh(): void {
     const s = this.game.state;
     const n = s.settings.notation;
+    this.commissions.update();
     for (const r of this.rows) {
       const got = s.inventory[r.o.item]?.toNumber() ?? 0;
       const frac = Math.min(1, got / r.o.qty);

@@ -3,6 +3,9 @@ import { ORDERS } from "../engine/orders";
 import { FARM, cropDef } from "../engine/farm";
 import { MAX_DOSES } from "../engine/buffs";
 import { TRIPS, expeditionById } from "../engine/expeditions";
+import { HUNTS, traitById } from "../engine/hunts";
+import { COMMISSIONS, sealItemById } from "../engine/commissions";
+import { workById } from "../engine/works";
 import { Decimal, D, decToString, parseDec } from "../engine/num";
 import {
   buildingById,
@@ -21,6 +24,7 @@ import {
   skills,
   trialById,
   upgradeById,
+  zoneAt,
   zoneById,
 } from "../engine/content";
 import { bagSize } from "../engine/relics";
@@ -145,6 +149,7 @@ export function sanitizeSave(raw: unknown, now: number, prev?: GameState): { sta
     "saveVersion", "game", "lastWrittenAt", "createdAt", "lastTickAt", "gold", "skills", "inventory",
     "upgrades", "selection", "autoSell", "settings", "stats", "achievements", "buildings", "combat", "focus",
     "prestige", "research", "relics", "trials", "rng", "grove", "orders", "farm", "buffs", "expeditions", "daily",
+    "mastery", "works", "hunts", "commissions",
   ]);
   for (const k of Object.keys(root)) if (!known.has(k)) f.note(k, "unknown field, dropped");
 
@@ -500,7 +505,105 @@ export function sanitizeSave(raw: unknown, now: number, prev?: GameState): { sta
       });
   }
 
+  readLateGame(f, root, s);
   return { state: s, issues: f.issues };
+}
+
+/** Mastery, great works, elite hunts and commissions. */
+function readLateGame(f: Fixer, root: Record<string, unknown>, s: GameState): void {
+  for (const [k, v] of Object.entries(f.obj("mastery", root.mastery))) {
+    if (!skillById.has(k)) {
+      f.note(`mastery.${k}`, "unknown skill, dropped");
+      continue;
+    }
+    const n = f.num(`mastery.${k}`, v, 0, 0, 1e18);
+    if (n > 0) s.mastery[k] = n;
+  }
+
+  for (const [k, v] of Object.entries(f.obj("works", root.works))) {
+    const def = workById.get(k);
+    if (!def) {
+      f.note(`works.${k}`, "unknown great work, dropped");
+      continue;
+    }
+    const o = f.obj(`works.${k}`, v);
+    const stage = f.num(`works.${k}.stage`, o.stage, 0, 0, def.stages.length, true);
+    const st = def.stages[stage];
+    const given: Record<string, number> = {};
+    for (const [id, q] of Object.entries(f.obj(`works.${k}.given`, o.given))) {
+      if (!st || st.items[id] === undefined) {
+        f.note(`works.${k}.given.${id}`, "not needed for this stage, dropped");
+        continue;
+      }
+      const n = f.num(`works.${k}.given.${id}`, q, 0, 0, st.items[id], true);
+      if (n > 0) given[id] = n;
+    }
+    s.works[k] = { stage, given };
+  }
+
+  if (root.hunts !== undefined) {
+    const hu = f.obj("hunts", root.hunts);
+    const h = s.hunts;
+    h.next = f.num("hunts.next", hu.next, HUNTS.first, 0, HUNTS.every);
+    h.hunting = f.field("hunts.hunting", hu.hunting, bool, false);
+    h.hp = f.num("hunts.hp", hu.hp, 1, 0, 1);
+    h.seen = f.num("hunts.seen", hu.seen, 0, 0, 1e9, true);
+    h.slain = f.num("hunts.slain", hu.slain, 0, 0, 1e9, true);
+    h.trophies = f.num("hunts.trophies", hu.trophies, 0, 0, 1e9, true);
+    if (hu.elite !== undefined && hu.elite !== null) {
+      const e = f.obj("hunts.elite", hu.elite);
+      const zone = f.num("hunts.elite.zone", e.zone, 0, 0, 100000, true);
+      const trait = typeof e.trait === "string" && traitById.has(e.trait) ? e.trait : null;
+      if (!trait) f.note("hunts.elite.trait", `${show(e.trait)} is not a trait; the elite moved on`);
+      else if (!zoneAt(zone)) f.note("hunts.elite.zone", "no such zone; the elite moved on");
+      else
+        h.elite = {
+          name: f.field("hunts.elite.name", e.name, z.string().min(1).max(60), "An elite beast"),
+          zone,
+          look: f.field("hunts.elite.look", e.look, z.string().max(60), zoneAt(zone)!.enemies[0]),
+          trait,
+          left: f.num("hunts.elite.left", e.left, HUNTS.stays, 0, HUNTS.stays),
+          done: f.num("hunts.elite.done", e.done, 0, 0, 1),
+        };
+    }
+    if (!h.elite) h.hunting = false;
+  }
+
+  if (root.commissions !== undefined) {
+    const co = f.obj("commissions", root.commissions);
+    const c = s.commissions;
+    c.nextId = f.num("commissions.nextId", co.nextId, 1, 1, 1e9, true);
+    c.refill = f.num("commissions.refill", co.refill, COMMISSIONS.first, 0, COMMISSIONS.every);
+    c.seals = f.num("commissions.seals", co.seals, 0, 0, 1e9, true);
+    c.done = f.num("commissions.done", co.done, 0, 0, 1e9, true);
+    for (const [id, v] of Object.entries(f.obj("commissions.bought", co.bought))) {
+      const it = sealItemById.get(id);
+      if (!it) {
+        f.note(`commissions.bought.${id}`, "unknown seal shop item, dropped");
+        continue;
+      }
+      const n = f.num(`commissions.bought.${id}`, v, 0, 0, it.cost.length, true);
+      if (n > 0) c.bought[id] = n;
+    }
+    const open = Array.isArray(co.open) ? co.open : [];
+    open.slice(0, COMMISSIONS.maxOpen).forEach((raw, i) => {
+      const o = f.obj(`commissions.open.${i}`, raw);
+      const lines = (Array.isArray(o.items) ? o.items : []).flatMap((x, j) => {
+        const l = f.obj(`commissions.open.${i}.items.${j}`, x);
+        if (typeof l.item !== "string" || !itemById.has(l.item)) return [];
+        return [{ item: l.item, qty: f.num(`commissions.open.${i}.items.${j}.qty`, l.qty, 10, 1, 1e9, true) }];
+      });
+      if (!lines.length) return f.note(`commissions.open.${i}`, "asks for nothing known; dropped");
+      c.open.push({
+        id: f.num(`commissions.open.${i}.id`, o.id, i + 1, 1, 1e9, true),
+        who: f.field(`commissions.open.${i}.who`, o.who, z.string().max(80), "A patron"),
+        why: f.field(`commissions.open.${i}.why`, o.why, z.string().max(120), ""),
+        items: lines,
+        left: f.num(`commissions.open.${i}.left`, o.left, COMMISSIONS.lasts, 0, COMMISSIONS.lasts),
+        seals: f.num(`commissions.open.${i}.seals`, o.seals, 3, 0, 100, true),
+      });
+    });
+  }
 }
 
 function readRelic(f: Fixer, path: string, raw: unknown): Relic | null {
@@ -673,6 +776,20 @@ export function serialize(s: GameState, now: number): Record<string, unknown> {
     buffs: s.buffs.map((b) => ({ item: b.item, left: Math.round(b.left) })),
     expeditions: { sent: s.expeditions.sent, trips: s.expeditions.trips.map((t) => ({ ...t, left: Math.round(t.left) })) },
     daily: { ...s.daily, tasks: s.daily.tasks.map((t) => ({ ...t })), xp: { ...s.daily.xp } },
+    mastery: Object.fromEntries(Object.entries(s.mastery).map(([k, v]) => [k, Math.floor(v)])),
+    works: Object.fromEntries(Object.entries(s.works).map(([k, v]) => [k, { stage: v.stage, given: { ...v.given } }])),
+    hunts: {
+      ...s.hunts,
+      next: Math.round(s.hunts.next),
+      hp: Math.round(s.hunts.hp * 1e4) / 1e4,
+      elite: s.hunts.elite ? { ...s.hunts.elite, left: Math.round(s.hunts.elite.left), done: Math.round(s.hunts.elite.done * 1e5) / 1e5 } : null,
+    },
+    commissions: {
+      ...s.commissions,
+      refill: Math.round(s.commissions.refill),
+      open: s.commissions.open.map((c) => ({ ...c, left: Math.round(c.left), items: c.items.map((x) => ({ ...x })) })),
+      bought: { ...s.commissions.bought },
+    },
   };
 }
 

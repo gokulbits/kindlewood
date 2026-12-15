@@ -1,5 +1,6 @@
 import { tickDaily } from "./engine/daily";
 import { expeditionById } from "./engine/expeditions";
+import { workById } from "./engine/works";
 import { Decimal, D, fmt } from "./engine/num";
 import { achievementById, buildingById, checkContent, config, itemById, rarities, skillById, trialById, zoneAt, zoneById } from "./engine/content";
 import type { GameState } from "./engine/state";
@@ -196,6 +197,33 @@ export class Game {
       } else if (e.type === "expedition") {
         const d = expeditionById.get(e.dest);
         toast(`The crew is back from ${d?.name ?? "their trip"}.`, "good", { label: "Trips", run: () => this.openTab("trips") }, 6000);
+      } else if (e.type === "mastery") {
+        const def = skillById.get(e.skill);
+        if (def) this.scene?.levelUp(this.state, e.skill, `${def.name} mastery ${e.rank}!`, def.color);
+        toast(`${def?.name} mastery rank ${e.rank}.`, "good", undefined, 4000);
+      } else if (e.type === "workOpen") {
+        toast(`A great work can begin: ${workById.get(e.id)?.name}.`, "good", { label: "Build", run: () => this.openTab("build") }, 8000);
+      } else if (e.type === "workRaised") {
+        const w = workById.get(e.id);
+        const st = w?.stages[e.stage - 1];
+        this.scene?.workRaised(this.state, e.id, `${st?.name ?? w?.name}!`);
+        toast(`${w?.name}: ${st?.name} is up. ${st?.gives}.`, "good", undefined, 7000);
+      } else if (e.type === "elite") {
+        toast(`An elite beast is about: ${e.name}.`, "good", { label: "Hunt", run: () => { this.focusOn("combat"); this.openTab("skills"); } }, 8000);
+      } else if (e.type === "eliteSlain") {
+        this.scene?.bossDown(this.state, e.name);
+        toast(`${e.name} is slain! +1 elite trophy.`, "good", undefined, 7000);
+      } else if (e.type === "eliteFled") {
+        toast(`${e.name} has moved on.`, "warn", undefined, 5000);
+      } else if (e.type === "huntRetreat") {
+        toast(`${e.name} beat your fighter back. They're resting; its wounds stay.`, "warn", undefined, 6000);
+      } else if (e.type === "commission") {
+        toast(`A commission from ${e.who}.`, "good", { label: "Orders", run: () => this.openTab("orders") }, 7000);
+      } else if (e.type === "commissionDone") {
+        this.scene?.sold(this.state, e.gold);
+        toast(`${e.who} is well pleased: +${e.seals} seals and ${fmt(e.gold, this.state.settings.notation)} gold.`, "good", undefined, 6000);
+      } else if (e.type === "commissionLapsed") {
+        toast(e.count > 1 ? "Two commissions ran out of time." : "A commission ran out of time.", "warn", undefined, 5000);
       } else if (e.type === "built") {
         const b = buildingById.get(e.building);
         const label = b?.maxLevel === 1 ? `${b?.name} built!` : `${b?.name} level ${e.level}`;
@@ -310,7 +338,11 @@ export class Game {
       return true;
     }
     const hit = this.scene.hit(sx, sy, this.state);
-    if (!hit) return false;
+    if (!hit) {
+      if (!this.scene.workHit(sx, sy, this.state)) return false;
+      this.openTab("build");
+      return true;
+    }
     this.state.focus = hit.skill;
     this.act(hit.skill, sx, sy);
     return true;

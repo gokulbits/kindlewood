@@ -6,7 +6,7 @@
 import config from "../data/config.json";
 import { rescaleXp, xpTable } from "../engine/xp";
 
-export const CURRENT_VERSION = 6;
+export const CURRENT_VERSION = 7;
 
 type Raw = Record<string, unknown>;
 
@@ -49,6 +49,22 @@ const MIGRATIONS: Record<number, (save: Raw) => Raw> = {
       }),
     );
     return { ...save, saveVersion: 6, skills, farm: save.farm ?? {}, buffs: save.buffs ?? [], expeditions: save.expeditions ?? {}, daily: save.daily ?? {} };
+  },
+  // v7: the late game. XP already earned past 99 becomes mastery, so nobody loses what they put
+  // in; great works, elite hunts and commissions start fresh.
+  6: (save) => {
+    const cap = xpTable(config.xpCurveScale)[config.maxLevel];
+    const mastery: Raw = { ...obj(save.mastery) };
+    const skills = Object.fromEntries(
+      Object.entries(obj(save.skills)).map(([id, raw]) => {
+        const sk = obj(raw);
+        const xp = Number(sk.xp);
+        if (!Number.isFinite(xp) || xp <= cap) return [id, sk];
+        mastery[id] = Math.floor(xp - cap);
+        return [id, { ...sk, xp: cap }];
+      }),
+    );
+    return { ...save, saveVersion: 7, skills, mastery, works: save.works ?? {}, hunts: save.hunts ?? {}, commissions: save.commissions ?? {} };
   },
 };
 

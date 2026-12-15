@@ -131,7 +131,7 @@ export function foodHealAvailable(s: GameState, m: Mods, terrain = 1): number {
 }
 
 /** Eat the weakest food first until `amount` HP is restored. */
-function eat(s: GameState, amount: number, m: Mods, terrain: number): void {
+export function eat(s: GameState, amount: number, m: Mods, terrain: number): void {
   let need = amount;
   const hm = healMult(m) * terrain;
   for (const f of foods) {
@@ -208,6 +208,8 @@ function award(s: GameState, zone: ZoneDef, kills: number, m: Mods): void {
  */
 export function advanceCombat(s: GameState, dt: number, m: Mods): void {
   if (!skillUnlocked(s, COMBAT)) return;
+  // out after an elite: the zone waits
+  if (s.hunts.hunting) return;
   const c = s.combat;
   const { fightSeconds, restSeconds } = combatConfig.rest;
   if (!c.zone) {
@@ -275,7 +277,7 @@ function fightFor(s: GameState, dt: number, m: Mods): boolean {
 
 /** Clicking the arena lands an extra blow. */
 export function clickAttack(s: GameState, counter = false): { damage: number; zone: ZoneDef } | null {
-  if (!s.combat.zone || !skillUnlocked(s, COMBAT)) return null;
+  if (!s.combat.zone || !skillUnlocked(s, COMBAT) || s.hunts.hunting) return null;
   if (s.combat.rest > 0) return null;
   const zone = zoneById(s.combat.zone);
   if (!zone) return null;

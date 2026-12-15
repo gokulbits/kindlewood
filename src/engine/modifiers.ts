@@ -8,6 +8,9 @@ import { DAYTIME, dayPart } from "./daytime";
 import { achievementMult, boonFor, seasonFor } from "./achievements";
 import { perkEffects, seedMult } from "./grove";
 import { buffEffects } from "./buffs";
+import { masteryEffects } from "./mastery";
+import { worksEffects } from "./works";
+import { sealEffects } from "./commissions";
 
 export class Mods {
   private m = new Map<string, number>();
@@ -59,6 +62,9 @@ export function computeMods(s: GameState): Mods {
   for (const t of trophyEffects(s)) mods.add(t.effect, t.times);
   for (const p of perkEffects(s)) mods.add(p.effect, p.times);
   for (const e of buffEffects(s)) mods.add(e);
+  for (const x of masteryEffects(s)) mods.add(x.effect, x.times);
+  for (const e of worksEffects(s)) mods.add(e);
+  for (const x of sealEffects(s)) mods.add(x.effect, x.times);
   mods.seed = seedMult(s);
   mods.add({ type: "globalMult", add: achievementMult(s) });
   // the day's boon and the week's season follow the sim clock, so offline time uses them too

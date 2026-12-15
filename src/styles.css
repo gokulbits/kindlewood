@@ -472,6 +472,32 @@ textarea.code { width: 100%; font: 12px/1.45 var(--mono); resize: vertical; marg
 .zoom-ctl button + button { border-top: 1px solid var(--hair-soft); }
 .zoom-ctl button:hover { color: var(--amber-hot); }
 .zoom-ctl svg { width: 14px; height: 14px; }
+/* ---------- late game: elite hunts, great works, commissions ---------- */
+.late-section:empty { display: none; }
+.late-tease { margin: 6px 0 10px; font-style: italic; }
+.late-head { display: flex; align-items: baseline; gap: 8px; margin: 10px 0 2px; }
+.late-head h3 { flex: 1; margin: 0; font-size: 16px; display: flex; align-items: baseline; --c: var(--amber); }
+.late-sub { margin: 14px 0 6px; font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.small.warn { color: var(--amber-hot); }
+.small.ok, .work-line .ok { color: var(--good); }
+.xpbar.thin { height: 2px; margin: 4px 0 7px; }
+.xpbar-fill.done { background: var(--good); }
+.xpbar-fill.mastery { background: linear-gradient(90deg, #ffcf4a, #fff1b0) !important; }
+.hunt .elite-name { color: #ff9a6a; }
+.hunt-bars { display: grid; grid-template-columns: auto 1fr; gap: 0 10px; align-items: center; margin: 8px 0 2px; }
+.hunt-bars .xpbar { margin: 6px 0; }
+.elite-fill { background: #e0505a; }
+.hp-fill { background: var(--good); }
+.hunt-boosts { margin: 4px 0 8px; }
+.work-steps { margin: 6px 0 8px; padding-left: 20px; color: var(--faint); }
+.work-steps li { margin: 2px 0; }
+.work-steps li.done { color: var(--good); }
+.work-steps li.now { color: var(--text); }
+.work.finished .badge { color: var(--good); }
+.work-lines { margin: 4px 0; }
+.seal-item { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--hair-soft); }
+.seal-item .btn { flex: 0 0 auto; }
+
 /* build version, tucked into the corner of the map the panel leaves showing */
 .version-tag {
   position: absolute; z-index: 1; pointer-events: none;

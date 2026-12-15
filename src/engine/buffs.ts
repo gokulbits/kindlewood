@@ -50,7 +50,7 @@ export function describeEffects(effects: Effect[]): string {
     switch (e.type) {
       case "xpMult": return `${pct(e.add)} ${sk}XP`;
       case "yieldMult": return `${pct(e.add)} ${sk || "gathering "}yield`;
-      case "autoRateMult": return `${pct(e.add)} helper speed`;
+      case "autoRateMult": return `${pct(e.add)} ${sk}helper speed`;
       case "sellMult": return `${pct(e.add)} sell price`;
       case "attackMult": return `${pct(e.add)} attack`;
       case "maxHpAdd": return `+${e.add} max HP`;
@@ -58,6 +58,9 @@ export function describeEffects(effects: Effect[]): string {
       case "regenMult": return `${pct(e.add)} HP regen`;
       case "dropMult": return `${pct(e.add)} rare drops`;
       case "globalMult": return `${pct(e.add)} to everything`;
+      case "qualityMult": return `${pct(e.add)} ${sk}quality`;
+      case "expeditionSlots": return `+${e.add} expedition crew`;
+      case "farmPlots": return `+${e.add} farm plot${e.add === 1 ? "" : "s"}`;
       default: return `${e.type} ${e.add}`;
     }
   };

@@ -1,5 +1,5 @@
 import { growSpeed, plotCount, ripePlots } from "../engine/farm";
-import { describeEffects, useItem } from "../engine/buffs";
+import { useItem } from "../engine/buffs";
 import { itemIcon } from "../render/icons";
 import { h, setDisabled, setText, toggleClass } from "./dom";
 import type { Game } from "../game";
@@ -32,6 +32,9 @@ import {
 import { openGuide } from "./guide";
 import { combatStats, combatStatus, counterItem, currentFoe, fightOdds, foeOf, foodHealAvailable, visibleZones, zoneHazard, zoneUnlocked } from "../engine/combat";
 import { MAX_LEVEL, levelProgress, xpForLevel } from "../engine/xp";
+import { masteryOf, perRank } from "../engine/mastery";
+import { HuntSection, WorksSection } from "./late";
+import { describeEffects } from "../engine/buffs";
 
 export interface Panel {
   el: HTMLElement;
@@ -72,6 +75,7 @@ const itemName = (id: string) => itemById.get(id)?.name ?? id;
 interface SkillRefs {
   bar?: HTMLElement;
   xp?: HTMLElement;
+  next?: HTMLElement;
   helpers?: HTMLElement;
   tool?: HTMLElement;
   rows: { el: HTMLElement; recipe: string; count: HTMLElement }[];
@@ -81,6 +85,7 @@ interface SkillRefs {
 
 export class SkillsPanel extends KeyedPanel {
   private refs: SkillRefs = { rows: [], stripLv: new Map() };
+  private hunt = new HuntSection(this.game);
 
   constructor(game: Game, private openTab: (id: string) => void) {
     super(game);
@@ -133,17 +138,18 @@ export class SkillsPanel extends KeyedPanel {
     const helpers = h("div", { class: "helpers muted" });
     const tool = h("div", { class: "helpers muted" });
     const next = nextUnlock(def, lvl);
+    const nextEl = h("span", { class: "next" }, next ? `Next → ${next}` : "Mastered");
     const card = h(
       "section",
       { class: "card skill-card" },
       h("div", { class: "card-head" }, h("h3", { class: "inked", style: `--c:${def.color}` }, def.name), h("span", { class: "badge" }, `Lv ${lvl}`)),
       h("div", { class: "xpbar" }, bar),
-      h("div", { class: "row-between small" }, xp, h("span", { class: "next" }, next ? `Next → ${next}` : "Mastered")),
+      h("div", { class: "row-between small" }, xp, nextEl),
       def.hint ? h("p", { class: "small skill-hint" }, def.hint) : "",
       helpers,
       tool,
     );
-    Object.assign(this.refs, { bar, xp, helpers, tool });
+    Object.assign(this.refs, { bar, xp, helpers, tool, next: nextEl });
     if (def.kind === "gathering") card.append(this.nodePicker(def));
     if (def.kind === "production") card.append(this.recipeList(def));
     if (def.kind === "combat") card.append(this.combatView());
@@ -273,6 +279,7 @@ export class SkillsPanel extends KeyedPanel {
         h("a", { href: "#", onclick: (e: Event) => { e.preventDefault(); openGuide(this.game.state, "combat"); } }, "How combat works"),
       ),
       start,
+      this.hunt.el,
       h("div", { class: "combat-box" }, stats, gear, food, terrain, fight),
       h(
         "div",
@@ -301,8 +308,17 @@ export class SkillsPanel extends KeyedPanel {
     const def = skillById.get(s.focus);
     if (!def || !this.refs.bar || !skillUnlocked(s, def.id)) return;
     const sk = s.skills[def.id];
-    this.refs.bar.style.width = `${(levelProgress(sk.xp) * 100).toFixed(1)}%`;
-    setText(this.refs.xp!, sk.level >= MAX_LEVEL ? `${fmtInt(sk.xp, n)} XP` : `${fmtInt(sk.xp, n)} / ${fmtInt(xpForLevel(sk.level + 1), n)} XP`);
+    if (sk.level >= MAX_LEVEL) {
+      // at 99 the bar tracks mastery: XP past the cap fills ranks
+      const ms = masteryOf(s.mastery[def.id] ?? 0);
+      this.refs.bar.style.width = `${ms.need ? ((ms.into / ms.need) * 100).toFixed(1) : 100}%`;
+      setText(this.refs.xp!, ms.need ? `Mastery ★${ms.rank} · ${fmtInt(ms.into, n)} / ${fmtInt(ms.need, n)} XP` : `Mastery ★${ms.rank} (the highest)`);
+      setText(this.refs.next!, `Each rank: ${describeEffects(perRank(def.id).map((e) => ({ ...e, skill: e.skill ? def.name : undefined })))}`);
+      toggleClass(this.refs.bar, "mastery", true);
+    } else {
+      this.refs.bar.style.width = `${(levelProgress(sk.xp) * 100).toFixed(1)}%`;
+      setText(this.refs.xp!, `${fmtInt(sk.xp, n)} / ${fmtInt(xpForLevel(sk.level + 1), n)} XP`);
+    }
     const rate = autoRate(m, def.id);
     let helperText = "";
     let toolText = "";
@@ -338,7 +354,10 @@ export class SkillsPanel extends KeyedPanel {
       setText(row.count, c.gt(0) ? `×${fmtInt(c, n)}` : "");
       toggleClass(row.el, "dim", c.lte(0));
     }
-    if (def.kind === "combat" && this.refs.combat) this.refreshCombat(m);
+    if (def.kind === "combat" && this.refs.combat) {
+      this.refreshCombat(m);
+      this.hunt.update();
+    }
   }
 
   /** The deepest open zone that's easy or fair right now, else the first open one. */
@@ -372,7 +391,10 @@ export class SkillsPanel extends KeyedPanel {
       toggleClass(c.terrain, "warn", !st.warded);
     } else setText(c.terrain, "");
     c.terrain.hidden = !hz;
-    if (zone) {
+    if (s.hunts.hunting && s.hunts.elite) {
+      setText(c.fight, `Out hunting ${s.hunts.elite.name}. ${zone ? `${zone.name} waits until they're back.` : ""}`);
+      toggleClass(c.fight, "warn", false);
+    } else if (zone) {
       const odds = fightOdds(st, foeOf(s, zone));
       const status = combatStatus(s, m);
       const foe = currentFoe(s, zone);
@@ -486,6 +508,7 @@ export class UpgradesPanel extends KeyedPanel {
 
 export class BuildPanel extends KeyedPanel {
   private refs: { id: string; level: HTMLElement; cost: HTMLElement; btn: HTMLButtonElement }[] = [];
+  private works = new WorksSection(this.game);
 
   protected structureKey(): string {
     return buildings.map((b) => this.game.state.buildings[b.id] ?? 0).join(",");
@@ -493,6 +516,7 @@ export class BuildPanel extends KeyedPanel {
 
   protected build(): void {
     this.refs = [];
+    this.el.append(this.works.el);
     this.el.append(h("p", { class: "small muted" }, "Buildings open new skills and make your helpers better. They cost gold and materials, so keep what you need instead of auto-selling it."));
     for (const b of buildings) {
       const level = h("span", { class: "badge" });
@@ -516,6 +540,7 @@ export class BuildPanel extends KeyedPanel {
   protected refresh(): void {
     const s = this.game.state;
     const n = s.settings.notation;
+    this.works.update();
     for (const r of this.refs) {
       const def = buildingById.get(r.id)!;
       const lv = s.buildings[r.id] ?? 0;

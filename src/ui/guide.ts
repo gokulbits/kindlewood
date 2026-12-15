@@ -141,6 +141,17 @@ const SECTIONS: Section[] = [
     ],
   },
   {
+    id: "late",
+    title: "Past level 60",
+    later: (s) => !Object.values(s.skills).some((k) => k.level >= 60),
+    points: [
+      "At Combat 60, elites turn up every few hours. Check their trait on the Combat card and eat or drink its counter before you hunt.",
+      "Great works open at level 60 in Fishing, Farming, Combat and Joinery. Hand goods over in Build whenever you have spare, then raise each stage with gold and elite trophies.",
+      "Master commissions come with a crafting skill at 60. Deliver them from Orders for seals, which buy master tools and decorations.",
+      "Past level 99, XP goes into mastery ranks. Everything here is kept when you rekindle or replant.",
+    ],
+  },
+  {
     id: "save",
     title: "Saving",
     points: [

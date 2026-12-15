@@ -10,6 +10,11 @@ import type { Notation } from "./num";
 import { combatConfig, config, items, skills } from "./content";
 import { newOrders } from "./orders";
 import type { OrdersState } from "./orders";
+import type { HuntState } from "./hunts";
+import { newHunts } from "./hunts";
+import type { CommissionState } from "./commissions";
+import { newCommissions } from "./commissions";
+import type { WorksState } from "./works";
 
 export interface SkillState {
   level: number;
@@ -165,6 +170,14 @@ export interface GameState {
   expeditions: ExpeditionState;
   /** today's tasks and the login streak */
   daily: DailyState;
+  /** skillId -> XP earned past level 99; kept through rekindles and replants */
+  mastery: Record<string, number>;
+  /** great works and how far each has got; kept through rekindles and replants */
+  works: WorksState;
+  /** elite beasts and the trophies they leave */
+  hunts: HuntState;
+  /** master commissions, seals and the seal shop */
+  commissions: CommissionState;
   /** the player's local hour while they're playing, null offline; not saved */
   clockHour: number | null;
   /** skillId -> what auto is sticking with and for how many more seconds; not saved */
@@ -224,6 +237,10 @@ export function newGame(now: number = Date.now()): GameState {
     buffs: [],
     expeditions: newExpeditions(),
     daily: newDaily(),
+    mastery: {},
+    works: {},
+    hunts: newHunts(),
+    commissions: newCommissions(),
     clockHour: null,
     autoHold: {},
   };
@@ -276,5 +293,13 @@ export function cloneState(s: GameState): GameState {
     buffs: s.buffs.map((b) => ({ ...b })),
     expeditions: { ...s.expeditions, trips: s.expeditions.trips.map((t) => ({ ...t })) },
     daily: { ...s.daily, tasks: s.daily.tasks.map((t) => ({ ...t })), xp: { ...s.daily.xp } },
+    mastery: { ...s.mastery },
+    works: Object.fromEntries(Object.entries(s.works).map(([k, v]) => [k, { stage: v.stage, given: { ...v.given } }])),
+    hunts: { ...s.hunts, elite: s.hunts.elite ? { ...s.hunts.elite } : null },
+    commissions: {
+      ...s.commissions,
+      open: s.commissions.open.map((c) => ({ ...c, items: c.items.map((x) => ({ ...x })) })),
+      bought: { ...s.commissions.bought },
+    },
   };
 }

@@ -37,6 +37,11 @@ There's no account and no server. The game runs entirely in your browser, saves 
 - **Relics:** random-stat trinkets from fights. Equip, upgrade, fuse and salvage them.
 - **A farm and a kitchen:** crops grow on their own clock, meals make the fighter tougher and potions boost the camp.
 - **Something every session:** visitor orders at the campfire, crews sent on 1–12 hour trips, three daily tasks with a streak, surprise camp events, and bonuses that change with the time of day and the calendar.
+- **Past level 60 and 99:**
+  - **Mastery:** XP past 99 keeps going into up to 50 mastery ranks per skill, each a small boost that stays through every reset.
+  - **Great works:** a lighthouse, a glasshouse, a watchtower and a great hall, each raised in three stages from huge amounts of goods, gold and elite trophies.
+  - **Elite hunts:** at Combat 60, a named elite turns up every few hours. Each one has a trait that only the right meal or potion gets around.
+  - **Master commissions:** patrons ask for several of your best goods at once and pay seals, which buy master tools and decorations for the camp.
 - **Two layers of prestige:**
   - **Rekindle** the camp for embers and spend them on a 256-node research tree.
   - Later, **Replant** for heartseeds and permanent Grove perks.
@@ -71,6 +76,8 @@ There's no account and no server. The game runs entirely in your browser, saves 
 4. **Pick what to work on** in the Skills panel, or press **Best** and the game chooses for you.
 5. **Hire helpers** so a skill runs without you. Each skill gets more helper slots as it levels.
 6. **Come back later** and collect what the camp made.
+
+Once skills reach 60 there's more to chase: elite hunts on the Combat card, great works in **Build**, and master commissions in **Orders**. At 99, XP keeps going into mastery ranks.
 
 Around the first hour you'll be able to **rekindle**: start the camp over in exchange for embers, which make everything faster forever.
 

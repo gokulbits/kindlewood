@@ -70,6 +70,11 @@ function freshCamp(s: GameState, now: number): GameState {
   fresh.daily = s.daily;
   fresh.buffs = s.buffs;
   fresh.grove = s.grove;
+  // the late game's lasting gains: mastery, great works, trophies and seals
+  fresh.mastery = s.mastery;
+  fresh.works = s.works;
+  fresh.hunts = { ...s.hunts, hunting: false, hp: 1 };
+  fresh.commissions = s.commissions;
   return fresh;
 }
 

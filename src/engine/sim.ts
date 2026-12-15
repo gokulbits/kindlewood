@@ -31,6 +31,10 @@ import { tapFarm, tickFarm } from "./farm";
 import { tickBuffs } from "./buffs";
 import { tickExpeditions } from "./expeditions";
 import { tickTrial } from "./trials";
+import { tickHunts } from "./hunts";
+import { commissionNeeds, tickCommissions } from "./commissions";
+import { discoverWorks, workNeeds } from "./works";
+import { addMastery } from "./mastery";
 import {
   autoRate,
   bestOwned,
@@ -44,7 +48,7 @@ import {
   yieldMult,
 } from "./modifiers";
 import type { Mods } from "./modifiers";
-import { MAX_LEVEL, levelForXp } from "./xp";
+import { MAX_LEVEL, levelForXp, xpForLevel } from "./xp";
 
 export type GameEvent =
   | { type: "levelUp"; skill: string; level: number }
@@ -63,7 +67,17 @@ export type GameEvent =
   | { type: "trial"; id: string; won: boolean; reason: string }
   | { type: "achievement"; id: string }
   | { type: "expedition"; dest: string }
-  | { type: "tired" };
+  | { type: "tired" }
+  | { type: "mastery"; skill: string; rank: number }
+  | { type: "workOpen"; id: string }
+  | { type: "workRaised"; id: string; stage: number }
+  | { type: "elite"; name: string }
+  | { type: "eliteSlain"; name: string }
+  | { type: "eliteFled"; name: string }
+  | { type: "huntRetreat"; name: string }
+  | { type: "commission"; who: string }
+  | { type: "commissionDone"; who: string; seals: number; gold: Decimal }
+  | { type: "commissionLapsed"; count: number };
 
 /** Events since the UI last drained them. Bulk catch-up can push many; consumers should coalesce. */
 export const events: GameEvent[] = [];
@@ -131,6 +145,8 @@ export function buildPlan(s: GameState): Map<string, PlanEntry> {
   }
   // then whatever visitors are waiting on
   for (const o of s.orders.open) want(o.item, o.qty, `${o.who}'s order`, 0);
+  // and the patrons' commissions
+  for (const c of s.commissions.open) for (const x of c.items) want(x.item, x.qty, `${c.who}'s commission`, 0);
   return plan;
 }
 
@@ -294,8 +310,15 @@ export function addXp(s: GameState, skillId: string, amount: number): void {
   const sk = s.skills[skillId];
   if (!sk || !(amount > 0)) return;
   const before = sk.level;
-  sk.xp = Math.min(config.maxXp, sk.xp + amount);
   s.daily.xp[skillId] = (s.daily.xp[skillId] ?? 0) + amount;
+  // past 99 the XP goes into mastery instead
+  const cap = Math.min(config.maxXp, xpForLevel(MAX_LEVEL));
+  const spill = sk.xp + amount - cap;
+  sk.xp = Math.min(cap, sk.xp + amount);
+  if (spill > 0) {
+    const rank = addMastery(s, skillId, spill);
+    if (rank) events.push({ type: "mastery", skill: skillId, rank });
+  }
   const after = Math.min(MAX_LEVEL, levelForXp(sk.xp));
   if (after <= before) return;
   sk.level = after;
@@ -583,8 +606,11 @@ export function advance(s: GameState, dt: number): void {
   m = computeMods(s);
 
   advanceCombat(s, dt, m);
+  tickHunts(s, dt, m);
   tickTrial(s, dt);
   tickOrders(s, dt);
+  tickCommissions(s, dt);
+  discoverWorks(s);
   tickBuffs(s, dt);
   tickExpeditions(s, dt);
 
@@ -592,6 +618,7 @@ export function advance(s: GameState, dt: number): void {
   // auto-sell never sells the tool or gear you're actually using
   const keep = itemsInUse(s);
   const needs = orderNeeds(s);
+  for (const extra of [commissionNeeds(s), workNeeds(s)]) for (const [k, v] of extra) needs.set(k, (needs.get(k) ?? 0) + v);
   const mats = craftingMaterials(s);
   for (const [id, on] of Object.entries(s.autoSell)) {
     if (!on) continue;
