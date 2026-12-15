@@ -291,6 +291,9 @@ const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
 /** How dark the camp is (0 day .. ~0.55 deep night), from local time. */
+/** Layers that stand up off the ground and so throw a shadow. */
+const CASTS = /^(work:|seals$)|:(pile|cart|rack|planks|crucibles|rim|crops|meadow|hearth|cauldron)$/;
+
 function darkness(hour: number): number {
   if (hour >= 7 && hour <= 18) return 0;
   if (hour > 18 && hour < 21) return ((hour - 18) / 3) * 0.55;
@@ -370,6 +373,7 @@ export class Scene {
   ) {
     // the art still speaks Canvas 2D; this context turns it into GPU geometry
     this.ctx = gpu.live.ctx as unknown as CanvasRenderingContext2D;
+    gpu.shadowArea(GROUND.x0, GROUND.y0, GROUND.x1, GROUND.y1, 0.3);
     // flames and sparks drawn live go out a second time to the bloom pass
     const live = gpu.live.ctx as unknown as CanvasRenderingContext2D;
     const bloom = gpu.glow.ctx as unknown as CanvasRenderingContext2D;
@@ -459,6 +463,7 @@ export class Scene {
       l.built = true;
     }
     this.gpu.placeLayer(l);
+    if (CASTS.test(id)) this.gpu.castShadow(l);
     if (this.debug) {
       this.ctx.strokeStyle = "#f0f";
       this.ctx.lineWidth = 1;
@@ -1426,6 +1431,11 @@ export class Scene {
       sites,
     );
 
+    // shadows lie on the ground, under everything that throws them
+    this.gpu.shadows = !this.lowFx;
+    const sun = this.sun();
+    this.gpu.placeShadows(sun.dx, sun.dy, sun.a);
+
     const mods = computeMods(s);
     for (const sk of skills) {
       const st = sk.station;
@@ -1498,6 +1508,17 @@ export class Scene {
     this.atlas.draw(ctx, "softshadow", CAMPFIRE.x - 100, CAMPFIRE.y + 42, 0.6);
     this.atlas.draw(ctx, "logpile", CAMPFIRE.x - 105, CAMPFIRE.y + 35, 1);
     this.atlas.draw(ctx, "firepit", CAMPFIRE.x, CAMPFIRE.y, 1);
+  }
+
+  /**
+   * Where shadows fall, from the clock: west in the morning, short around noon, east by
+   * evening. By night only a faint moon shadow is left.
+   */
+  private sun(): { dx: number; dy: number; a: number } {
+    const d = new Date();
+    const f = clamp((d.getHours() + d.getMinutes() / 60 - 6) / 14, 0, 1);
+    const long = Math.abs(f - 0.5) * 2;
+    return { dx: -10 + 36 * f, dy: 12 + 9 * long, a: 0.36 * (1 - (this.dark / 0.55) * 0.6) };
   }
 
   /**
@@ -1620,14 +1641,14 @@ export class Scene {
       case "tree": {
         const bark = itemById.get(currentNode(s, id)?.item ?? "")?.color ?? "#7a5230";
         this.layer(`${id}:pile`, x + 122 - 70, y + 66 - 70, x + 122 + 70, y + 66 + 70, "still", (p) => drawWoodpile(p, s, x + 122, y + 66, bark));
-        return this.drawTree(s, sk);
+        return this.gpu.castLive(() => this.drawTree(s, sk));
       }
       case "rock": {
         const stage = upgradeStage(s, ["sturdy_pick", "miner"]);
         const ore = currentNode(s, id)?.color ?? "#c8794a";
         const metal = tierColor(s, id);
         this.layer(`${id}:cart`, x - 122 - 50, y - 6 - 90, x - 122 + 50, y - 6 + 90, stage >= 2 ? "sway" : "still", (p) => drawMineCart(p, stage, x - 122, y - 6, ore, metal));
-        return this.drawRock(s, sk);
+        return this.gpu.castLive(() => this.drawRock(s, sk));
       }
       case "pond": {
         const fish = currentNode(s, id)?.color ?? "#d9a441";
@@ -1642,13 +1663,15 @@ export class Scene {
         const px = x + BENCH_W / 2 + 46;
         this.layer(`${id}:rack`, rx - 40, y - 14 - 60, rx + 40, y - 14 + 80, "still", (p) => drawToolRack(p, s, rx, y - 14, metal));
         this.layer(`${id}:planks`, px - 45, y - 60, px + 45, y + 60, "still", (p) => drawPlankStack(p, s, px, y, wood));
-        return this.drawBench(s, sk);
+        return this.gpu.castLive(() => this.drawBench(s, sk));
       }
       case "forge": {
         const metal = toolColor(s, id, "#ff9a40");
         this.layer(`${id}:crucibles`, x - 70 - 25, y + 50 - 25, x - 70 + 70, y + 50 + 25, "sway", (p) => drawCrucibles(p, s, x - 70, y + 50, metal));
-        this.drawForge(s, sk);
-        drawChimney(pen, s, x - 84, y - 34, this.lowFx);
+        this.gpu.castLive(() => {
+          this.drawForge(s, sk);
+          drawChimney(pen, s, x - 84, y - 34, this.lowFx);
+        });
         return;
       }
       case "arena": {

@@ -1,4 +1,4 @@
-import { BlurFilter, Container, DisplacementFilter, Graphics, ImageSource, RenderTexture, Sprite, Texture, autoDetectRenderer } from "pixi.js";
+import { BlurFilter, Container, DisplacementFilter, Graphics, ImageSource, Matrix, RenderTexture, Sprite, Texture, autoDetectRenderer } from "pixi.js";
 import type { GraphicsContext, Renderer } from "pixi.js";
 import { GpuCanvas } from "./canvas";
 import { track, untrack } from "./textures";
@@ -79,6 +79,15 @@ export class Run implements Sink {
     }
     this.open = null;
     this.openBox = null;
+  }
+
+  /** How many boxes have been opened since the last begin. */
+  get count(): number {
+    return this.nBoxes;
+  }
+
+  box(i: number): Container {
+    return this.boxes[i].box;
   }
 
   /** The first box, for a retained layer that only ever has one. */
@@ -230,6 +239,17 @@ export class Stage {
   private rippleMap = new Sprite(ripples());
   private water = new DisplacementFilter({ sprite: this.rippleMap, scale: 7 });
   private time = 0;
+
+  // soft shadows: everything that stands up goes into a low-res map of the whole camp, a few
+  // pieces a frame, and each finished pass is blurred once. One dark sheet under the stations shows it.
+  private shade: { x0: number; y0: number; k: number; raw: RenderTexture; map: RenderTexture; at: Matrix } | null = null;
+  private shadeSprite = new Sprite();
+  private softSprite = new Sprite();
+  private softHolder = new Container();
+  private soft = new BlurFilter({ strength: 3, quality: 2 });
+  private casters: Container[] = [];
+  private castAt = 0;
+  shadows = true;
   /** what gets drawn fresh this frame */
   readonly live: Run;
   readonly layers = new Map<string, Layer>();
@@ -245,6 +265,9 @@ export class Stage {
     this.rippleMap.scale.set(1.6);
     this.fxWorld.addChild(this.rippleMap);
     this.blur.blendMode = "add";
+    this.shadeSprite.tint = 0x000000;
+    this.softHolder.addChild(this.softSprite);
+    this.softHolder.filters = [this.soft];
     this.glow = new Run(
       () => this.zoom * this.dpr,
       (box) => (this.glowBox = box),
@@ -330,6 +353,58 @@ export class Stage {
     if ((box.filters?.length ?? 0) !== (want?.length ?? 0)) box.filters = want;
   }
 
+  /** The world area shadows can fall in, and texels per world unit for the shadow map. */
+  shadowArea(x0: number, y0: number, x1: number, y1: number, k: number): void {
+    const opts = { width: Math.ceil((x1 - x0) * k), height: Math.ceil((y1 - y0) * k), resolution: 1 };
+    const raw = RenderTexture.create(opts);
+    const map = RenderTexture.create(opts);
+    this.shade = { x0, y0, k, raw, map, at: new Matrix(k, 0, 0, k, -x0 * k, -y0 * k) };
+    this.softSprite.texture = raw;
+    this.shadeSprite.texture = map;
+    this.shadeSprite.scale.set(1 / k);
+  }
+
+  /** This layer stands up off the ground, so it throws a shadow. */
+  castShadow(l: Layer): void {
+    const box = l.run.first;
+    if (box) this.casters.push(box);
+  }
+
+  /** Everything `draw` puts straight into the live drawing stands up and throws a shadow. */
+  castLive(draw: () => void): void {
+    this.live.cut();
+    const from = this.live.count;
+    draw();
+    this.live.cut();
+    if (!this.shade || !this.shadows) return;
+    for (let i = from; i < this.live.count; i++) this.casters.push(this.live.box(i));
+  }
+
+  /** Lay the shadows down here in the order, pushed (dx, dy) away from the sun. */
+  placeShadows(dx: number, dy: number, alpha: number): void {
+    const s = this.shade;
+    if (!s || !this.shadows || alpha <= 0) return;
+    this.live.cut();
+    this.shadeSprite.position.set(s.x0 + dx, s.y0 + dy);
+    this.shadeSprite.alpha = alpha;
+    this.order.push(this.shadeSprite);
+  }
+
+  private castShadows(): void {
+    const s = this.shade;
+    if (!s || !this.shadows) return;
+    const list = this.casters;
+    if (!list.length) return;
+    // a handful each frame keeps the cost flat; a pass over the camp takes a few frames
+    for (let n = 0; n < 6 && this.castAt < list.length; n++, this.castAt++) {
+      this.renderer.render({ container: list[this.castAt], target: s.raw, clear: this.castAt === 0, transform: s.at });
+    }
+    if (this.castAt >= list.length) {
+      this.renderer.render({ container: this.softHolder, target: s.map, clear: true });
+      this.castAt = 0;
+    }
+  }
+
   set bloom(on: boolean) {
     this.blurOn = on;
   }
@@ -370,6 +445,7 @@ export class Stage {
     this.glow.begin();
     this.nLights = 0;
     this.lightOn = false;
+    this.casters = [];
     this.time += dt;
     // the ripples drift slowly, so the water seems to move
     this.rippleMap.position.set((this.time * 9) % 205, (this.time * 5) % 205);
@@ -411,6 +487,7 @@ export class Stage {
       this.glowBox.visible = this.blurOn;
     }
     if (this.lightOn) this.renderLights();
+    this.castShadows();
     const kids = this.world.children;
     let same = kids.length === this.order.length;
     for (let i = 0; same && i < kids.length; i++) same = kids[i] === this.order[i];
