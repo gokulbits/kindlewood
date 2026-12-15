@@ -45,3 +45,4 @@ How Kindlewood was built, phase by phase. The newest work is at the bottom.
   - **Loading splash:** a campfire screen shows while the game loads, instead of the unstyled page.
   - **Hidden until built:** a locked station leaves no plot, label or clearing on the map. Its spot is forest and meadow until the building goes up, then the trees clear and its dirt and path appear. The tent moved off the workbench path.
   - **First visit:** the How to play guide counts as seen only once it's closed, and the page no longer reloads itself when the offline cache first installs.
+  - **Phone sheet:** a handle on the panel tucks it down to its tab row so the whole map shows. Tap or swipe it, or tap the open tab; the choice is remembered. Stations near the map's edge now scroll out from under the panel, the top bar and sheet keep clear of notches and home bars, and the zoom buttons are bigger on touch screens.

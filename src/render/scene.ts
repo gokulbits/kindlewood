@@ -411,9 +411,12 @@ export class Scene {
   private clampCam(c: { x: number; y: number }): void {
     const hw = this.W / 2 / this.zoom;
     const hh = this.H / 2 / this.zoom;
+    // the panel covers the right or bottom edge, so let the map slide that much further to bring those stations into view
+    const ex = this.inset.right / this.zoom;
+    const ey = this.inset.bottom / this.zoom;
     // zoomed out past the map's size: keep it centred rather than pinned to a corner
-    c.x = hw * 2 >= BOUNDS.x1 - BOUNDS.x0 ? (BOUNDS.x0 + BOUNDS.x1) / 2 : clamp(c.x, BOUNDS.x0 + hw, BOUNDS.x1 - hw);
-    c.y = hh * 2 >= BOUNDS.y1 - BOUNDS.y0 ? (BOUNDS.y0 + BOUNDS.y1) / 2 : clamp(c.y, BOUNDS.y0 + hh, BOUNDS.y1 - hh);
+    c.x = hw * 2 >= BOUNDS.x1 - BOUNDS.x0 + ex ? (BOUNDS.x0 + BOUNDS.x1 + ex) / 2 : clamp(c.x, BOUNDS.x0 + hw, BOUNDS.x1 - hw + ex);
+    c.y = hh * 2 >= BOUNDS.y1 - BOUNDS.y0 + ey ? (BOUNDS.y0 + BOUNDS.y1 + ey) / 2 : clamp(c.y, BOUNDS.y0 + hh, BOUNDS.y1 - hh + ey);
   }
 
   /** Drag the map by a screen-space delta. */

@@ -54,6 +54,7 @@ const panels: Record<string, { label: string; panel: Panel }> = {
 let active = "skills";
 const tabBar = document.getElementById("tabs")!;
 const content = document.getElementById("tab-content")!;
+const panelEl = document.getElementById("panel")!;
 // settings lives behind the gear in the top bar, not in the tab row
 const gear = document.getElementById("settings-btn")!;
 document.getElementById("help-btn")!.addEventListener("click", () => openGuide(game.state));
@@ -68,11 +69,11 @@ function showTab(id: string): void {
 }
 for (const [id, { label }] of Object.entries(panels)) {
   if (id === "settings") continue;
-  const b = h("button", { class: "tab", onclick: () => showTab(id), role: "tab" }, label);
+  const b = h("button", { class: "tab", onclick: () => pickTab(id), role: "tab" }, label);
   b.dataset.tab = id;
   tabBar.append(b);
 }
-gear.addEventListener("click", () => showTab(active === "settings" ? "skills" : "settings"));
+gear.addEventListener("click", () => pickTab(active === "settings" ? "skills" : "settings"));
 // fade the edge of the tab row when some tabs are scrolled out of view
 function markTabScroll(): void {
   const more = tabBar.scrollWidth > tabBar.clientWidth + 1;
@@ -83,7 +84,10 @@ tabBar.addEventListener("scroll", markTabScroll, { passive: true });
 new ResizeObserver(markTabScroll).observe(tabBar);
 new MutationObserver(markTabScroll).observe(tabBar, { attributes: true, subtree: true, attributeFilter: ["hidden"] });
 showTab("skills");
-game.openTab = showTab;
+game.openTab = (id) => {
+  showTab(id);
+  setSheet(true);
+};
 game.onReplace(() => {
   syncEmbersTab();
   syncRelicsTab();
@@ -311,7 +315,6 @@ window.addEventListener("keydown", (e) => {
 // ---------- loops ----------
 
 // the panel floats over the map; tell the camera how much of it is covered
-const panelEl = document.getElementById("panel")!;
 function fitScene(): void {
   const c = canvas.getBoundingClientRect();
   const p = panelEl.getBoundingClientRect();
@@ -322,6 +325,86 @@ function fitScene(): void {
 const ro = new ResizeObserver(fitScene);
 ro.observe(canvas);
 ro.observe(panelEl);
+fitScene();
+
+// ---------- phone sheet: tuck the panel down to its tabs to see the whole map ----------
+
+const SHEET_KEY = "kindlewood.sheet";
+const sheetMode = matchMedia("(max-width: 820px)");
+const handle = h("button", { class: "sheet-handle", type: "button" }) as HTMLButtonElement;
+panelEl.prepend(handle);
+let sheetOpen = localStorage.getItem(SHEET_KEY) !== "down";
+
+/** True when the panel is tucked away (phones only; on wider screens it's always open). */
+function sheetDown(): boolean {
+  return sheetMode.matches && !sheetOpen;
+}
+
+function setSheet(open: boolean): void {
+  if (!sheetMode.matches) return;
+  const changed = open !== sheetOpen;
+  sheetOpen = open;
+  localStorage.setItem(SHEET_KEY, open ? "up" : "down");
+  applySheet();
+  if (open && changed) panels[active].panel.update();
+}
+
+function applySheet(): void {
+  const down = sheetDown();
+  panelEl.classList.toggle("down", down);
+  content.inert = down;
+  handle.setAttribute("aria-expanded", String(!down));
+  const label = down ? "Show panel" : "Hide panel to see the whole map";
+  handle.setAttribute("aria-label", label);
+  handle.title = label;
+  // the bit that stays on screen: the handle plus the tab row
+  panelEl.style.setProperty("--peek", `${handle.offsetHeight + tabBar.offsetHeight}px`);
+}
+
+/** Tab taps open a tucked sheet; tapping the open tab again tucks it. */
+function pickTab(id: string): void {
+  if (sheetMode.matches && sheetOpen && id === active) return setSheet(false);
+  showTab(id);
+  setSheet(true);
+}
+
+// the camera re-centres once the sheet has finished sliding
+panelEl.addEventListener("transitionend", (e) => {
+  if (e.target === panelEl && e.propertyName === "transform") fitScene();
+});
+sheetMode.addEventListener("change", () => {
+  applySheet();
+  fitScene();
+});
+
+// tap the handle to toggle, or drag it: the sheet follows the finger and settles on release
+let sheetDrag: { y: number; dy: number; h: number } | null = null;
+handle.addEventListener("pointerdown", (e) => {
+  if (!sheetMode.matches) return;
+  handle.setPointerCapture(e.pointerId);
+  sheetDrag = { y: e.clientY, dy: 0, h: panelEl.offsetHeight };
+  panelEl.classList.add("dragging");
+});
+handle.addEventListener("pointermove", (e) => {
+  if (!sheetDrag) return;
+  const peek = handle.offsetHeight + tabBar.offsetHeight;
+  const base = sheetOpen ? 0 : sheetDrag.h - peek;
+  sheetDrag.dy = e.clientY - sheetDrag.y;
+  const y = Math.max(0, Math.min(sheetDrag.h - peek, base + sheetDrag.dy));
+  panelEl.style.transform = `translateY(${y}px)`;
+});
+const endSheetDrag = () => {
+  if (!sheetDrag) return;
+  const { dy } = sheetDrag;
+  sheetDrag = null;
+  panelEl.classList.remove("dragging");
+  panelEl.style.transform = "";
+  if (Math.abs(dy) < 6) setSheet(!sheetOpen);
+  else setSheet(dy < 0);
+};
+handle.addEventListener("pointerup", endSheetDrag);
+handle.addEventListener("pointercancel", endSheetDrag);
+applySheet();
 fitScene();
 
 let lastFrame = performance.now();
@@ -360,7 +443,7 @@ function frame(t: number): void {
   if (!document.hidden) {
     scene.render(game.state, dt);
     updateHud(dt);
-    if (t - lastUi > 100) {
+    if (t - lastUi > 100 && !sheetDown()) {
       lastUi = t;
       panels[active].panel.update();
     }
