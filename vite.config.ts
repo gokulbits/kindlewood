@@ -41,6 +41,8 @@ function serviceWorker(): Plugin {
 export default defineConfig({
   base: "./",
   build: { target: "es2022" },
+  // bundle these up front, or the dev server reloads the page the first time it finds them
+  optimizeDeps: { include: ["break_infinity.js", "zod"] },
   plugins: [serviceWorker()],
   test: { include: ["tests/**/*.test.ts"] },
 });

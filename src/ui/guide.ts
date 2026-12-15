@@ -151,7 +151,7 @@ const SECTIONS: Section[] = [
 ];
 
 /** Opens the how-to-play guide, scrolled to a section if one is given. */
-export function openGuide(s: GameState, section?: string): void {
+export function openGuide(s: GameState, section?: string, onClose?: () => void): void {
   const body = h("div", { class: "guide" });
   const nav = h("div", { class: "guide-nav" });
   for (const sec of SECTIONS) {
@@ -165,7 +165,7 @@ export function openGuide(s: GameState, section?: string): void {
     nav.append(h("button", { class: "chip", onclick: () => el.scrollIntoView({ block: "start", behavior: "smooth" }) }, sec.title));
     body.append(el);
   }
-  modal("How to play", h("div", {}, nav, body), [{ label: "Got it", kind: "primary" }]);
+  modal("How to play", h("div", {}, nav, body), [{ label: "Got it", kind: "primary" }], onClose);
   // focusing "Got it" scrolls the dialog to the bottom; start at the top or at the asked-for section
   requestAnimationFrame(() => {
     const target = section ? document.getElementById(`guide-${section}`) : null;
@@ -179,7 +179,8 @@ const SEEN_KEY = "kindlewood.guideSeen";
 /** Show the guide once to brand-new players. */
 export function guideOnFirstVisit(s: GameState): void {
   if (localStorage.getItem(SEEN_KEY)) return;
-  localStorage.setItem(SEEN_KEY, "1");
-  if (s.stats.playSeconds > 120 || s.prestige.rekindles > 0) return; // an existing player: they'll find the ? button
-  openGuide(s, "start");
+  const seen = () => localStorage.setItem(SEEN_KEY, "1");
+  if (s.stats.playSeconds > 120 || s.prestige.rekindles > 0) return seen(); // an existing player: they'll find the ? button
+  // only counts once they close it, so a reload while it's up shows it again
+  openGuide(s, "start", seen);
 }

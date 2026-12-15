@@ -53,8 +53,6 @@ export class Game {
   private rateSampleAt = 0;
   private listeners: (() => void)[] = [];
   private lastAchCheck = 0;
-  /** called when the player taps a station that still needs a building */
-  onLockedTap: (skill: string) => void = () => {};
   /** switch the side panel to a tab (set by main) */
   openTab: (id: string) => void = () => {};
 
@@ -314,10 +312,6 @@ export class Game {
     const hit = this.scene.hit(sx, sy, this.state);
     if (!hit) return false;
     this.state.focus = hit.skill;
-    if (hit.locked) {
-      this.onLockedTap(hit.skill);
-      return true;
-    }
     this.act(hit.skill, sx, sy);
     return true;
   }

@@ -43,3 +43,5 @@ How Kindlewood was built, phase by phase. The newest work is at the bottom.
   - **Herbs in bunches:** each pick gives two herbs, potions need two instead of three, and More Fields costs planks and copper bars instead of wheat.
   - **Faster first fights:** the first two zones give 14 and 28 XP a kill (were 4 and 12), so Combat is around level 10 after the first hour instead of 3.
   - **Loading splash:** a campfire screen shows while the game loads, instead of the unstyled page.
+  - **Hidden until built:** a locked station leaves no plot, label or clearing on the map. Its spot is forest and meadow until the building goes up, then the trees clear and its dirt and path appear. The tent moved off the workbench path.
+  - **First visit:** the How to play guide counts as seen only once it's closed, and the page no longer reloads itself when the offline cache first installs.

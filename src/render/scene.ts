@@ -12,7 +12,7 @@ import type { ArenaFloor, ArenaTheme } from "./arenaFloor";
 import type { EnemyLook } from "./beasts";
 import { fmt, fmtTime } from "../engine/num";
 import type { Decimal } from "../engine/num";
-import { buildingById, combatConfig, itemById, recipesBySkill, skillById, skills, toolsBySkill, upgrades, zoneById } from "../engine/content";
+import { combatConfig, itemById, recipesBySkill, skillById, skills, toolsBySkill, upgrades, zoneById } from "../engine/content";
 import type { SkillDef, StationKind } from "../engine/content";
 import type { GameState } from "../engine/state";
 import { currentNode, currentRecipe, skillUnlocked } from "../engine/sim";
@@ -182,7 +182,6 @@ interface Ring {
 
 export interface Hit {
   skill: string;
-  locked: boolean;
 }
 
 const MAX_PARTICLES = 900;
@@ -319,7 +318,10 @@ export class Scene {
   private camTarget = { x: 300, y: 260 };
   private focus = "";
   private ground: HTMLCanvasElement | null = null;
-  private decor: { x: number; y: number; frame: string; sc: number; rot: number }[] = [];
+  /** plain grass laid over a locked station's clearing and path, so the spot looks untouched */
+  private covers = new Map<string, { img: HTMLCanvasElement; dirt: HTMLCanvasElement; x: number; y: number; w: number; h: number }>();
+  /** `site` trees stand on a station's spot and come down once any of those stations is built */
+  private decor: { x: number; y: number; frame: string; sc: number; rot: number; site?: string[] }[] = [];
   private particles: Particle[] = [];
   private floaters: Floater[] = [];
   private rings: Ring[] = [];
@@ -699,7 +701,8 @@ export class Scene {
       const ny = (p.y - st.y) / hs.h;
       const boxy = st.kind === "bench" || st.kind === "forge" || st.kind === "field" || st.kind === "hearth";
       const inside = boxy ? Math.abs(nx) < 1 && Math.abs(ny) < 1 : nx * nx + ny * ny < 1.05;
-      if (inside) return { skill: sk.id, locked: !skillUnlocked(s, sk.id) };
+      // locked stations aren't on the map yet, so there's nothing to tap
+      if (inside && skillUnlocked(s, sk.id)) return { skill: sk.id };
     }
     return null;
   }
@@ -740,6 +743,10 @@ export class Scene {
       g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
     }
     g.globalAlpha = 1;
+    const grassOnly = document.createElement("canvas");
+    grassOnly.width = c.width;
+    grassOnly.height = c.height;
+    grassOnly.getContext("2d")!.drawImage(c, 0, 0);
 
     // worn ground: paths from the fire to each station, then clearings around them
     const dirtBlob = (x: number, y: number, rad: number, col: string, alpha: number) => {
@@ -928,22 +935,123 @@ export class Scene {
     g.globalCompositeOperation = "source-over";
     g.globalAlpha = 1;
     this.ground = c;
+
+    // tufts and flowers on the plain grass too, with their own dice so the main ground doesn't shift
+    const gg = grassOnly.getContext("2d")!;
+    gg.save();
+    gg.scale(GROUND_RES, GROUND_RES);
+    gg.translate(-x0, -y0);
+    const rg = rnd(91);
+    const tuft: Path2D[] = tones.map(() => new Path2D());
+    for (let i = 0; i < 16000; i++) {
+      const x = x0 + rg() * w;
+      const y = y0 + rg() * h;
+      const p = tuft[Math.floor(rg() * tones.length)];
+      const n = 3 + Math.floor(rg() * 3);
+      for (let k = 0; k < n; k++) {
+        const a = -Math.PI / 2 + (rg() - 0.5) * 1.3;
+        const len = 3 + rg() * 4;
+        p.moveTo(x + (k - n / 2) * 1.2, y);
+        p.lineTo(x + (k - n / 2) * 1.2 + Math.cos(a) * len, y + Math.sin(a) * len);
+      }
+    }
+    gg.lineCap = "round";
+    gg.lineWidth = 1.1;
+    gg.globalAlpha = 0.7;
+    tones.forEach((tone, i) => {
+      gg.strokeStyle = tone;
+      gg.stroke(tuft[i]);
+    });
+    gg.globalAlpha = 1;
+    for (let i = 0; i < 170; i++) {
+      const x = x0 + rg() * w;
+      const y = y0 + rg() * h;
+      const col = petals[Math.floor(rg() * petals.length)];
+      for (let k = 0; k < 5 + rg() * 6; k++) {
+        const fx = x + (rg() - 0.5) * 22;
+        const fy = y + (rg() - 0.5) * 16;
+        gg.fillStyle = "rgba(30,60,20,0.35)";
+        gg.beginPath();
+        gg.arc(fx + 0.6, fy + 0.8, 1.9, 0, Math.PI * 2);
+        gg.fill();
+        gg.fillStyle = col;
+        gg.beginPath();
+        gg.arc(fx, fy, 1.7, 0, Math.PI * 2);
+        gg.fill();
+      }
+    }
+    gg.restore();
+    // same grain on the plain grass so the covers match the ground around them
+    gg.globalCompositeOperation = "overlay";
+    gg.globalAlpha = 0.35;
+    gg.fillStyle = gg.createPattern(tile, "repeat")!;
+    gg.fillRect(0, 0, grassOnly.width, grassOnly.height);
+    this.bakeCovers(grassOnly, clearings, paths);
+  }
+
+  /**
+   * Per station, a feathered patch of plain grass to hide its clearing and path while it's locked,
+   * and a patch of its own dirt laid back on top once it's built, in case a neighbour's grass overlaps.
+   */
+  private bakeCovers(grass: HTMLCanvasElement, clearings: [number, number, number, number][], paths: [number, number, number, number][]): void {
+    const ground = this.ground!;
+    const FIRE_GAP = 105; // near the fire the paths run together, so leave that bit alone
+    skills.forEach((sk, i) => {
+      const [cx, cy, rx, ry] = clearings[i + 1];
+      const [ax, ay, qx, qy] = paths[i];
+      const len = Math.hypot(qx - ax, qy - ay);
+      const k = Math.min(1, FIRE_GAP / len);
+      const px = ax + (qx - ax) * k;
+      const py = ay + (qy - ay) * k;
+      const pad = 60;
+      const x = Math.floor(Math.min(cx - rx * 1.35, px, qx) - pad);
+      const y = Math.floor(Math.min(cy - ry * 1.35, py, qy) - pad);
+      const w = Math.ceil(Math.max(cx + rx * 1.35, px, qx) + pad - x);
+      const h = Math.ceil(Math.max(cy + ry * 1.35, py, qy) + pad - y);
+      const patch = (src: HTMLCanvasElement, grow: number, width: number, blur: number) => {
+        // the soft-edged shape is drawn small and stretched: blurring full size is slow
+        const MR = GROUND_RES / 4;
+        const mask = document.createElement("canvas");
+        mask.width = Math.max(1, Math.round(w * MR));
+        mask.height = Math.max(1, Math.round(h * MR));
+        const m = mask.getContext("2d")!;
+        m.filter = `blur(${blur * MR}px)`; // where the browser can't blur, the edge is just harder
+        m.scale(MR, MR);
+        m.translate(-x, -y);
+        m.fillStyle = m.strokeStyle = "#fff";
+        m.lineCap = "round";
+        m.beginPath();
+        m.ellipse(cx, cy, rx * grow, ry * grow, 0, 0, Math.PI * 2);
+        m.fill();
+        m.lineWidth = width;
+        m.beginPath();
+        m.moveTo(px, py);
+        m.lineTo(qx, qy);
+        m.stroke();
+        const img = document.createElement("canvas");
+        img.width = Math.round(w * GROUND_RES);
+        img.height = Math.round(h * GROUND_RES);
+        const g = img.getContext("2d")!;
+        g.drawImage(mask, 0, 0, img.width, img.height);
+        g.globalCompositeOperation = "source-in";
+        g.drawImage(src, Math.round((x - GROUND.x0) * GROUND_RES), Math.round((y - GROUND.y0) * GROUND_RES), img.width, img.height, 0, 0, img.width, img.height);
+        return img;
+      };
+      // the grass reaches past the rim strokes and worn edges; the dirt stays inside them
+      this.covers.set(sk.id, { img: patch(grass, 1.3, 84, 12), dirt: patch(ground, 1.12, 56, 6), x, y, w, h });
+    });
   }
 
   /** Forest filling the map, kept clear of stations and the paths to them. */
   private placeDecor(): void {
     const r = rnd(7);
     const kinds = ["pine", "pine", "birch", "oak", "pine", "maple"];
-    const clear = [CAMPFIRE, ...skills.map((s) => s.station)];
-    const nearPath = (x: number, y: number) =>
-      skills.some((s) => {
-        const ax = CAMPFIRE.x;
-        const ay = CAMPFIRE.y;
-        const bx = s.station.x;
-        const by = s.station.y;
-        const t = clamp(((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2), 0, 1);
-        return Math.hypot(x - (ax + t * (bx - ax)), y - (ay + t * (by - ay))) < 60;
-      });
+    const nearPath = (x: number, y: number, st: { x: number; y: number }) => {
+      const ax = CAMPFIRE.x;
+      const ay = CAMPFIRE.y;
+      const t = clamp(((x - ax) * (st.x - ax) + (y - ay) * (st.y - ay)) / ((st.x - ax) ** 2 + (st.y - ay) ** 2), 0, 1);
+      return Math.hypot(x - (ax + t * (st.x - ax)), y - (ay + t * (st.y - ay))) < 60;
+    };
     for (let y = BOUNDS.y0; y < BOUNDS.y1 + 60; y += 70) {
       for (let x = BOUNDS.x0; x < BOUNDS.x1 + 60; x += 70) {
         const px = x + (r() - 0.5) * 50;
@@ -952,8 +1060,10 @@ export class Scene {
         const kind = kinds[Math.floor(r() * kinds.length)];
         const sc = 0.3 + r() * 0.22;
         const rot = r() * Math.PI * 2;
-        if (!keep || clear.some((c) => Math.hypot(px - c.x, py - c.y) < 210) || nearPath(px, py)) continue;
-        this.decor.push({ x: px, y: py, frame: `canopy_${kind}`, sc, rot });
+        if (!keep || Math.hypot(px - CAMPFIRE.x, py - CAMPFIRE.y) < 210) continue;
+        // a spot a station will need gets trees too, cleared when it's built
+        const site = skills.filter((s) => Math.hypot(px - s.station.x, py - s.station.y) < 210 || nearPath(px, py, s.station)).map((s) => s.id);
+        this.decor.push({ x: px, y: py, frame: `canopy_${kind}`, sc, rot, ...(site.length ? { site } : {}) });
       }
     }
   }
@@ -1150,21 +1260,32 @@ export class Scene {
     ctx.fillStyle = "#5f9e3c";
     ctx.fillRect(view.x0, view.y0, view.x1 - view.x0, view.y1 - view.y0);
     if (this.ground) ctx.drawImage(this.ground, GROUND.x0, GROUND.y0, GROUND.x1 - GROUND.x0, GROUND.y1 - GROUND.y0);
+    // grass over locked stations, then built ones' dirt back on top where a neighbour's grass overlaps
+    const covered = skills.filter((sk) => !skillUnlocked(s, sk.id));
+    if (covered.length) {
+      for (const pass of [false, true]) {
+        for (const sk of skills) {
+          const c = this.covers.get(sk.id);
+          if (!c || covered.includes(sk) === pass || !visible(c.x + c.w / 2, c.y + c.h / 2, Math.max(c.w, c.h) / 2)) continue;
+          ctx.drawImage(pass ? c.dirt : c.img, c.x, c.y, c.w, c.h);
+        }
+      }
+    }
     this.drawGround(ctx);
 
     const mods = computeMods(s);
     for (const sk of skills) {
       const st = sk.station;
       if (!visible(st.x, st.y, 260)) continue;
-      if (!skillUnlocked(s, sk.id)) this.drawBuildSite(sk);
-      else this.drawStation(s, sk, mods);
+      // nothing shows for a station until its building is up
+      if (skillUnlocked(s, sk.id)) this.drawStation(s, sk, mods);
     }
     this.drawFire(ctx, CAMPFIRE.x, CAMPFIRE.y, false);
     this.drawPorters(s);
     this.drawVisitors(s);
 
     for (const d of this.decor) {
-      if (!visible(d.x, d.y, 100)) continue;
+      if (!visible(d.x, d.y, 100) || d.site?.some((id) => skillUnlocked(s, id))) continue;
       this.atlas.draw(ctx, "softshadow", d.x + 14 * d.sc, d.y + 18 * d.sc, d.sc * 2.15);
       this.atlas.draw(ctx, d.frame, d.x, d.y, d.sc, d.rot);
     }
@@ -1206,8 +1327,9 @@ export class Scene {
   }
 
   private drawGround(ctx: CanvasRenderingContext2D): void {
-    this.atlas.draw(ctx, "softshadow", CAMPFIRE.x + 125, CAMPFIRE.y - 43, 0.95);
-    this.atlas.draw(ctx, "tent", CAMPFIRE.x + 115, CAMPFIRE.y - 55, 1.1);
+    // the tent sits in the gap between the arena and brewery paths, clear of every trail
+    this.atlas.draw(ctx, "softshadow", CAMPFIRE.x + 78, CAMPFIRE.y - 116, 0.95);
+    this.atlas.draw(ctx, "tent", CAMPFIRE.x + 68, CAMPFIRE.y - 128, 1.1);
     this.atlas.draw(ctx, "softshadow", CAMPFIRE.x - 100, CAMPFIRE.y + 42, 0.6);
     this.atlas.draw(ctx, "logpile", CAMPFIRE.x - 105, CAMPFIRE.y + 35, 1);
     this.atlas.draw(ctx, "firepit", CAMPFIRE.x, CAMPFIRE.y, 1);
@@ -1294,31 +1416,6 @@ export class Scene {
       this.atlas.draw(ctx, "smoke", p.x, p.y, sc, 0, (1 - k) * Math.min(1, p.life * 2) * (p.thin ? 0.16 : 0.28));
     }
     this.smoke = this.smoke.filter((p) => p.life < 4.5);
-  }
-
-  /** A staked-out plot with a sign, for stations whose building isn't up yet. */
-  private drawBuildSite(sk: SkillDef): void {
-    const ctx = this.ctx;
-    const { x, y, kind } = sk.station;
-    const hs = stationHalfSize(kind);
-    const w = Math.min(hs.w, 110);
-    const h = Math.min(hs.h, 80);
-    const corners: [number, number][] = [
-      [x - w, y - h],
-      [x + w, y - h],
-      [x + w, y + h],
-      [x - w, y + h],
-    ];
-    ctx.strokeStyle = "rgba(240,220,170,0.8)";
-    ctx.lineWidth = 2;
-    ctx.setLineDash([8, 6]);
-    ctx.beginPath();
-    corners.forEach(([cx, cy], i) => (i ? ctx.lineTo(cx, cy) : ctx.moveTo(cx, cy)));
-    ctx.closePath();
-    ctx.stroke();
-    ctx.setLineDash([]);
-    for (const [cx, cy] of corners) this.atlas.draw(ctx, "stake", cx, cy, 1.4);
-    this.atlas.draw(ctx, "sign", x, y - 6, 1.6);
   }
 
   private drawStation(s: GameState, sk: SkillDef, mods: Mods): void {
@@ -2816,11 +2913,7 @@ export class Scene {
       const { x, y, kind } = sk.station;
       const hs = stationHalfSize(kind);
       const ly = y + hs.h + 30;
-      if (!skillUnlocked(s, sk.id)) {
-        const b = buildingById.get(sk.requires?.building ?? "");
-        this.outlined(`${sk.name}: build ${b?.name ?? "it"}`, x, ly, "#ffe2b0", 14);
-        continue;
-      }
+      if (!skillUnlocked(s, sk.id)) continue;
       let label = sk.name;
       if (kind === "tree") label = `${currentNode(s, sk.id)?.name} tree`;
       else if (kind === "rock") label = `${currentNode(s, sk.id)?.name} rocks`;

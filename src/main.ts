@@ -307,7 +307,6 @@ window.addEventListener("keydown", (e) => {
   else if (e.key === "-" || e.key === "_") scene.zoomAt(0.8);
   else if (e.key === "0") scene.resetZoom();
 });
-game.onLockedTap = () => showTab("build");
 
 // ---------- loops ----------
 

@@ -10,7 +10,7 @@ It runs in the browser, installs as an app, and plays offline. There's no server
 
 - **Tap a station** on the map to work it: the tree to chop, the rocks to mine, the pond to fish, the workbench to craft. Each tap gives materials and XP.
 - **Drag** empty ground to look around. Zoom with the mouse wheel, a pinch, the +/− buttons on the map, or the `+` `-` `0` keys.
-- **Sell** what you don't need from Stock, or turn on auto-sell. Gold buys tools and helpers in the **Shop** and new stations in **Build**. Locked stations show a build site; tap one to jump to the Build tab.
+- **Sell** what you don't need from Stock, or turn on auto-sell. Gold buys tools and helpers in the **Shop** and new stations in **Build**. A new station appears on the map once its building is up.
 - **Hire helpers.** They work a skill on their own, online and offline, and each skill has a limited number of helper slots that grow with its level.
 - **Come back later.** Time away counts, up to 8 hours (more with Grove perks), and a summary shows what the camp did while you were gone.
 

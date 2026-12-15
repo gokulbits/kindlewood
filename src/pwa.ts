@@ -73,9 +73,11 @@ export function registerServiceWorker(beforeReload: () => void): void {
       .catch(() => {
         // file:// or a browser that refuses; the game runs fine without it
       });
+    // the first install also changes controller (clients.claim); only a swap from an old worker needs a reload
+    const hadController = !!navigator.serviceWorker.controller;
     let reloading = false;
     navigator.serviceWorker.addEventListener("controllerchange", () => {
-      if (reloading) return;
+      if (reloading || !hadController) return;
       reloading = true;
       location.reload();
     });
