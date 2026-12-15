@@ -314,13 +314,23 @@ window.addEventListener("keydown", (e) => {
 
 // ---------- loops ----------
 
+const stageEl = document.getElementById("stage")!;
+const versionEl = document.getElementById("version")!;
+versionEl.textContent = `v${__APP_VERSION__}${__APP_COMMIT__ ? ` · ${__APP_COMMIT__}` : ""}`;
+versionEl.title = "Kindlewood version";
+
 // the panel floats over the map; tell the camera how much of it is covered
 function fitScene(): void {
   const c = canvas.getBoundingClientRect();
   const p = panelEl.getBoundingClientRect();
   const side = p.left > c.left + c.width / 2;
-  scene.setInset(side ? c.right - p.left : 0, side ? 0 : c.bottom - p.top);
+  const right = side ? Math.max(0, c.right - p.left) : 0;
+  const bottom = side ? 0 : Math.max(0, c.bottom - p.top);
+  scene.setInset(right, bottom);
   scene.resize();
+  // the version tag sits in the corner of the map that the panel leaves showing
+  stageEl.style.setProperty("--cover-r", `${right}px`);
+  stageEl.style.setProperty("--cover-b", `${bottom}px`);
 }
 const ro = new ResizeObserver(fitScene);
 ro.observe(canvas);

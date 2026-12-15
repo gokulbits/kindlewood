@@ -472,6 +472,31 @@ textarea.code { width: 100%; font: 12px/1.45 var(--mono); resize: vertical; marg
 .zoom-ctl button + button { border-top: 1px solid var(--hair-soft); }
 .zoom-ctl button:hover { color: var(--amber-hot); }
 .zoom-ctl svg { width: 14px; height: 14px; }
+/* build version, tucked into the corner of the map the panel leaves showing */
+.version-tag {
+  position: absolute; z-index: 1; pointer-events: none;
+  right: calc(var(--cover-r, 0px) + 10px); bottom: calc(var(--cover-b, 0px) + 8px);
+  font: 500 11px/1 var(--sans); letter-spacing: 0.04em; color: rgba(240, 226, 200, 0.55);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8); font-variant-numeric: tabular-nums;
+  transition: right 0.25s, bottom 0.25s;
+}
+
+/* new version landing: a bar over everything that counts down to the reload */
+.update-bar {
+  position: fixed; top: 60px; left: 50%; transform: translateX(-50%); z-index: 70;
+  display: flex; align-items: center; gap: 14px; width: max-content; max-width: min(92vw, 520px);
+  padding: 10px 12px 10px 16px; border: 1px solid var(--hair); border-radius: 10px;
+  background: var(--glass-deep); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); font-size: 13.5px; animation: toast-in 0.25s ease-out;
+}
+.update-bar span { font-variant-numeric: tabular-nums; }
+.update-now {
+  flex: 0 0 auto; padding: 6px 12px; border-radius: 6px; cursor: pointer; font: 600 12.5px/1 var(--sans);
+  color: #1a1209; background: var(--amber); border: 0;
+}
+.update-now:hover { background: var(--amber-hot); }
+.update-now:disabled { opacity: 0.6; cursor: default; }
+
 /* fingers need bigger targets than a mouse */
 @media (pointer: coarse) {
   .zoom-ctl button { width: 42px; height: 40px; }
