@@ -61,8 +61,8 @@ There's no account and no server. The game runs entirely in your browser, saves 
   <tr>
     <td width="50%"><img src="docs/screenshots/away.jpg" alt="The While you were away summary with gold, skill levels and items gathered"><br><sub><b>While you were away:</b> what the camp did, skill by skill.</sub></td>
     <td width="50%" align="center">
-      <img src="docs/screenshots/phone.jpg" alt="Kindlewood on a phone, with the panel open as a bottom sheet under the pond" width="150">
-      <img src="docs/screenshots/phone-map.jpg" alt="Kindlewood on a phone with the sheet tucked down to its tab row, showing the whole camp" width="150"><br>
+      <img src="docs/screenshots/phone.jpg" alt="Kindlewood on a phone, with the Great works list open in the bottom sheet under the finished Lighthouse and Great Hall" width="150">
+      <img src="docs/screenshots/phone-map.jpg" alt="Kindlewood on a phone with the sheet tucked down to its tab row, showing an elite hunt, the Watchtower, the Lighthouse and the lanterns and banners around the campfire" width="150"><br>
       <sub><b>On a phone:</b> swipe the sheet down to its tabs to see the whole camp.</sub>
     </td>
   </tr>
