@@ -16,6 +16,7 @@ import {
   describeInputs,
   itemPrice,
   itemsInUse,
+  craftingMaterials,
   maxAffordable,
   maxCraftable,
   skillUnlocked,
@@ -581,7 +582,7 @@ export class StockPanel extends KeyedPanel {
   protected build(): void {
     const s = this.game.state;
     this.el.append(h("div", { class: "row-between stock-head" }, h("span", {}, "Stock value: ", this.totalEl), this.sellAllBtn));
-    this.el.append(h("p", { class: "muted small" }, "Auto-sell sells an item as soon as it's made. Sell everything keeps one of each tool and gear piece you're using."));
+    this.el.append(h("p", { class: "muted small" }, "Auto-sell sells an item as soon as it's made, except when one of your recipes uses it: planks stay for crates, bars for tools. Sell everything keeps one of each tool and gear piece you're using."));
     this.refs = [];
     const byCat = new Map<ItemCategory, string[]>();
     for (const id of this.visibleItems()) {
@@ -621,6 +622,7 @@ export class StockPanel extends KeyedPanel {
     const n = s.settings.notation;
     const m = computeMods(s);
     const inUse = itemsInUse(s);
+    const mats = craftingMaterials(s);
     let sum: Decimal = D(0);
     for (const r of this.refs) {
       const q = s.inventory[r.id] ?? D(0);
@@ -631,7 +633,8 @@ export class StockPanel extends KeyedPanel {
       const heal = itemById.get(r.id)?.heal;
       setText(r.price, `${fmt(p, n)}g each${heal ? ` · heals ${heal}` : ""}`);
       setText(r.total, q.gte(1) ? `${fmt(t, n)}g` : "");
-      setText(r.use, inUse.has(r.id) ? "in use" : "");
+      const forRecipe = s.autoSell[r.id] && !inUse.has(r.id) ? mats.get(r.id) : undefined;
+      setText(r.use, inUse.has(r.id) ? "in use" : forRecipe ? `kept for ${itemName(forRecipe)}` : "");
       setDisabled(r.sell, q.lte(0));
     }
     setText(this.totalEl, `${fmt(sum, n)} gold`);

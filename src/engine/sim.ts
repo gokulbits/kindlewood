@@ -371,6 +371,20 @@ export function sellItem(s: GameState, itemId: string, auto = false, mods?: Mods
   return gold;
 }
 
+/**
+ * Items an unlocked recipe takes as an ingredient, mapped to the first such recipe's output.
+ * Auto-sell leaves these alone, so planks made for crates are still there to make crates.
+ */
+export function craftingMaterials(s: GameState): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const sk of skills) {
+    if (sk.kind !== "production" || !skillUnlocked(s, sk.id)) continue;
+    for (const r of unlockedRecipes(s, sk.id))
+      for (const item of Object.keys(r.inputs)) if (item !== FUEL && !out.has(item)) out.set(item, r.output.item);
+  }
+  return out;
+}
+
 /** Tools and gear currently in use (one of each is kept when selling everything). */
 export function itemsInUse(s: GameState): Set<string> {
   const used = new Set<string>();
@@ -550,10 +564,13 @@ export function advance(s: GameState, dt: number): void {
   // auto-sell never sells the tool or gear you're actually using
   const keep = itemsInUse(s);
   const needs = orderNeeds(s);
+  const mats = craftingMaterials(s);
   for (const [id, on] of Object.entries(s.autoSell)) {
     if (!on) continue;
     const have = s.inventory[id];
     if (!have) continue;
+    // never sell what one of your own recipes is waiting on
+    if (mats.has(id)) continue;
     // ...or what a pending building or a visitor's order needs
     const reserve = Math.max(keep.has(id) ? 1 : 0, plan.get(id)?.qty ?? 0, needs.get(id) ?? 0);
     if (have.gt(reserve)) sellItem(s, id, true, m, reserve > 0 ? have.sub(reserve) : undefined);

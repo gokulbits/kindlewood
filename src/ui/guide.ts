@@ -28,7 +28,7 @@ const SECTIONS: Section[] = [
     id: "gold",
     title: "Earning gold",
     points: [
-      "Everything you gather or make goes into Stock. Sell it there for gold, or switch on auto-sell for an item.",
+      "Everything you gather or make goes into Stock. Sell it there for gold, or switch on auto-sell for an item. Auto-sell never sells what one of your unlocked recipes needs.",
       "Made goods are worth more than raw logs and ore, so keep the workbench busy.",
       "Gold buys helpers and upgrades in the Shop, and buildings in Build.",
     ],
