@@ -309,7 +309,10 @@
         "name": "Copper",
         "level": 1,
         "item": "copper_ore",
-        "byproduct": {"item": "coal", "qty": 0.2},
+        "byproduct": {
+          "item": "coal",
+          "qty": 0.2
+        },
         "xp": 5,
         "color": "#c8794a"
       },
@@ -318,7 +321,10 @@
         "name": "Iron",
         "level": 10,
         "item": "iron_ore",
-        "byproduct": {"item": "coal", "qty": 0.4},
+        "byproduct": {
+          "item": "coal",
+          "qty": 0.4
+        },
         "xp": 8,
         "color": "#8d949c"
       },
@@ -335,7 +341,10 @@
         "name": "Silver",
         "level": 20,
         "item": "silver_ore",
-        "byproduct": {"item": "coal", "qty": 0.4},
+        "byproduct": {
+          "item": "coal",
+          "qty": 0.4
+        },
         "xp": 11,
         "color": "#d6dbe0"
       },
@@ -344,7 +353,10 @@
         "name": "Cobalt",
         "level": 30,
         "item": "cobalt_ore",
-        "byproduct": {"item": "coal", "qty": 0.6},
+        "byproduct": {
+          "item": "coal",
+          "qty": 0.6
+        },
         "xp": 15,
         "color": "#3f6fd8"
       },
@@ -353,7 +365,10 @@
         "name": "Glimmer",
         "level": 42,
         "item": "glimmer_ore",
-        "byproduct": {"item": "coal", "qty": 0.6},
+        "byproduct": {
+          "item": "coal",
+          "qty": 0.6
+        },
         "xp": 20,
         "color": "#6fe0c8"
       },
@@ -362,7 +377,10 @@
         "name": "Emberite",
         "level": 55,
         "item": "emberite_ore",
-        "byproduct": {"item": "coal", "qty": 0.8},
+        "byproduct": {
+          "item": "coal",
+          "qty": 0.8
+        },
         "xp": 25,
         "color": "#ff6a3a"
       },
@@ -371,7 +389,10 @@
         "name": "Starmetal",
         "level": 68,
         "item": "starmetal_ore",
-        "byproduct": {"item": "coal", "qty": 0.8},
+        "byproduct": {
+          "item": "coal",
+          "qty": 0.8
+        },
         "xp": 31,
         "color": "#b8a6ff"
       },
@@ -380,7 +401,10 @@
         "name": "Aether",
         "level": 82,
         "item": "aether_ore",
-        "byproduct": {"item": "coal", "qty": 1.0},
+        "byproduct": {
+          "item": "coal",
+          "qty": 1.0
+        },
         "xp": 39,
         "color": "#f3e2ff"
       }
@@ -890,6 +914,608 @@
     "synergy": []
   },
   {
+    "id": "farming",
+    "name": "Farming",
+    "hint": "Plant crops in the field and harvest them when they ripen. Farmhands harvest and replant for you; without them, ripe crops wait for you.",
+    "kind": "gathering",
+    "verb": "Harvest",
+    "color": "#c9a23a",
+    "workerName": "Farmhand",
+    "requires": {
+      "building": "farmstead"
+    },
+    "station": {
+      "kind": "field",
+      "x": -30,
+      "y": 520
+    },
+    "nodes": [
+      {
+        "id": "wheat",
+        "name": "Wheat",
+        "level": 1,
+        "item": "wheat",
+        "xp": 5,
+        "color": "#e4c25a",
+        "grow": 40,
+        "yield": 6
+      },
+      {
+        "id": "carrot",
+        "name": "Carrot",
+        "level": 6,
+        "item": "carrot",
+        "xp": 7,
+        "color": "#ee8a2e",
+        "grow": 60,
+        "yield": 6
+      },
+      {
+        "id": "potato",
+        "name": "Potato",
+        "level": 12,
+        "item": "potato",
+        "xp": 10,
+        "color": "#b98d55",
+        "grow": 90,
+        "yield": 6
+      },
+      {
+        "id": "pumpkin",
+        "name": "Pumpkin",
+        "level": 20,
+        "item": "pumpkin",
+        "xp": 13,
+        "color": "#e9762b",
+        "grow": 130,
+        "yield": 6
+      },
+      {
+        "id": "sunberry",
+        "name": "Sunberry",
+        "level": 30,
+        "item": "sunberry",
+        "xp": 17,
+        "color": "#f4d03f",
+        "grow": 180,
+        "yield": 6
+      },
+      {
+        "id": "emberpepper",
+        "name": "Emberpepper",
+        "level": 42,
+        "item": "emberpepper",
+        "xp": 21,
+        "color": "#d8342a",
+        "grow": 240,
+        "yield": 6
+      },
+      {
+        "id": "frostmelon",
+        "name": "Frostmelon",
+        "level": 55,
+        "item": "frostmelon",
+        "xp": 26,
+        "color": "#9fd8e8",
+        "grow": 320,
+        "yield": 6
+      },
+      {
+        "id": "starbean",
+        "name": "Starbean",
+        "level": 70,
+        "item": "starbean",
+        "xp": 32,
+        "color": "#a58cf0",
+        "grow": 420,
+        "yield": 6
+      },
+      {
+        "id": "heartroot",
+        "name": "Heartroot",
+        "level": 85,
+        "item": "heartroot",
+        "xp": 40,
+        "color": "#c93a5a",
+        "grow": 540,
+        "yield": 6
+      }
+    ],
+    "unlocks": [
+      {
+        "level": 1,
+        "text": "Room for 1 farmhand",
+        "effects": [
+          {
+            "type": "helperSlots",
+            "skill": "farming",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 3,
+        "text": "+10% yield",
+        "effects": [
+          {
+            "type": "yieldMult",
+            "skill": "farming",
+            "add": 0.1
+          }
+        ]
+      },
+      {
+        "level": 8,
+        "text": "Room for 1 more farmhand",
+        "effects": [
+          {
+            "type": "helperSlots",
+            "skill": "farming",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 12,
+        "text": "+1 per click",
+        "effects": [
+          {
+            "type": "clickPower",
+            "skill": "farming",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 15,
+        "text": "Crops grow 15% faster",
+        "effects": [
+          {
+            "type": "autoRateMult",
+            "skill": "farming",
+            "add": 0.15
+          }
+        ]
+      },
+      {
+        "level": 18,
+        "text": "Room for 1 more farmhand",
+        "effects": [
+          {
+            "type": "helperSlots",
+            "skill": "farming",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 25,
+        "text": "+25% yield",
+        "effects": [
+          {
+            "type": "yieldMult",
+            "skill": "farming",
+            "add": 0.25
+          }
+        ]
+      },
+      {
+        "level": 30,
+        "text": "Room for 1 more farmhand",
+        "effects": [
+          {
+            "type": "helperSlots",
+            "skill": "farming",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 35,
+        "text": "Crops grow 25% faster",
+        "effects": [
+          {
+            "type": "autoRateMult",
+            "skill": "farming",
+            "add": 0.25
+          }
+        ]
+      },
+      {
+        "level": 45,
+        "text": "Room for 1 more farmhand",
+        "effects": [
+          {
+            "type": "helperSlots",
+            "skill": "farming",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 48,
+        "text": "+3 per click",
+        "effects": [
+          {
+            "type": "clickPower",
+            "skill": "farming",
+            "add": 3
+          }
+        ]
+      },
+      {
+        "level": 60,
+        "text": "Room for 1 more farmhand",
+        "effects": [
+          {
+            "type": "helperSlots",
+            "skill": "farming",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 63,
+        "text": "+50% yield",
+        "effects": [
+          {
+            "type": "yieldMult",
+            "skill": "farming",
+            "add": 0.5
+          }
+        ]
+      },
+      {
+        "level": 75,
+        "text": "Room for 1 more farmhand",
+        "effects": [
+          {
+            "type": "helperSlots",
+            "skill": "farming",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 78,
+        "text": "+20% XP in this skill",
+        "effects": [
+          {
+            "type": "xpMult",
+            "skill": "farming",
+            "add": 0.2
+          }
+        ]
+      },
+      {
+        "level": 90,
+        "text": "Room for 1 more farmhand",
+        "effects": [
+          {
+            "type": "helperSlots",
+            "skill": "farming",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 92,
+        "text": "Crops grow 50% faster",
+        "effects": [
+          {
+            "type": "autoRateMult",
+            "skill": "farming",
+            "add": 0.5
+          }
+        ]
+      },
+      {
+        "level": 99,
+        "text": "Mastery: double yield",
+        "effects": [
+          {
+            "type": "yieldMult",
+            "skill": "farming",
+            "add": 1
+          }
+        ]
+      }
+    ],
+    "synergy": []
+  },
+  {
+    "id": "herbalism",
+    "name": "Herbalism",
+    "hint": "Pick herbs in the meadow. The Brewery turns them into potions.",
+    "kind": "gathering",
+    "verb": "Pick",
+    "color": "#7fcf6a",
+    "workerName": "Herbalist",
+    "requires": {
+      "building": "herb_garden"
+    },
+    "station": {
+      "kind": "meadow",
+      "x": 0,
+      "y": 40
+    },
+    "nodes": [
+      {
+        "id": "mint",
+        "name": "Mint",
+        "level": 1,
+        "item": "mint",
+        "xp": 5,
+        "color": "#5fd08a"
+      },
+      {
+        "id": "sage",
+        "name": "Sage",
+        "level": 6,
+        "item": "sage",
+        "xp": 7,
+        "color": "#9bb59a"
+      },
+      {
+        "id": "lavender",
+        "name": "Lavender",
+        "level": 12,
+        "item": "lavender",
+        "xp": 10,
+        "color": "#a487e0"
+      },
+      {
+        "id": "moonpetal",
+        "name": "Moonpetal",
+        "level": 20,
+        "item": "moonpetal",
+        "xp": 13,
+        "color": "#dfe6ff"
+      },
+      {
+        "id": "emberroot",
+        "name": "Emberroot",
+        "level": 30,
+        "item": "emberroot",
+        "xp": 17,
+        "color": "#e2602a"
+      },
+      {
+        "id": "frostcap",
+        "name": "Frostcap",
+        "level": 42,
+        "item": "frostcap",
+        "xp": 21,
+        "color": "#8fd0f0"
+      },
+      {
+        "id": "glowshroom",
+        "name": "Glowshroom",
+        "level": 55,
+        "item": "glowshroom",
+        "xp": 26,
+        "color": "#b8f05a"
+      },
+      {
+        "id": "starbloom",
+        "name": "Starbloom",
+        "level": 70,
+        "item": "starbloom",
+        "xp": 32,
+        "color": "#c6a0ff"
+      },
+      {
+        "id": "heartvine",
+        "name": "Heartvine",
+        "level": 85,
+        "item": "heartvine",
+        "xp": 40,
+        "color": "#e0406a"
+      }
+    ],
+    "unlocks": [
+      {
+        "level": 1,
+        "text": "Room for 1 herbalist",
+        "effects": [
+          {
+            "type": "helperSlots",
+            "skill": "herbalism",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 3,
+        "text": "+10% yield",
+        "effects": [
+          {
+            "type": "yieldMult",
+            "skill": "herbalism",
+            "add": 0.1
+          }
+        ]
+      },
+      {
+        "level": 8,
+        "text": "Room for 1 more herbalist",
+        "effects": [
+          {
+            "type": "helperSlots",
+            "skill": "herbalism",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 12,
+        "text": "+1 per click",
+        "effects": [
+          {
+            "type": "clickPower",
+            "skill": "herbalism",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 15,
+        "text": "Herbalists work 15% faster",
+        "effects": [
+          {
+            "type": "autoRateMult",
+            "skill": "herbalism",
+            "add": 0.15
+          }
+        ]
+      },
+      {
+        "level": 18,
+        "text": "Room for 1 more herbalist",
+        "effects": [
+          {
+            "type": "helperSlots",
+            "skill": "herbalism",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 25,
+        "text": "+25% yield",
+        "effects": [
+          {
+            "type": "yieldMult",
+            "skill": "herbalism",
+            "add": 0.25
+          }
+        ]
+      },
+      {
+        "level": 30,
+        "text": "Room for 1 more herbalist",
+        "effects": [
+          {
+            "type": "helperSlots",
+            "skill": "herbalism",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 35,
+        "text": "Herbalists work 25% faster",
+        "effects": [
+          {
+            "type": "autoRateMult",
+            "skill": "herbalism",
+            "add": 0.25
+          }
+        ]
+      },
+      {
+        "level": 45,
+        "text": "Room for 1 more herbalist",
+        "effects": [
+          {
+            "type": "helperSlots",
+            "skill": "herbalism",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 48,
+        "text": "+3 per click",
+        "effects": [
+          {
+            "type": "clickPower",
+            "skill": "herbalism",
+            "add": 3
+          }
+        ]
+      },
+      {
+        "level": 60,
+        "text": "Room for 1 more herbalist",
+        "effects": [
+          {
+            "type": "helperSlots",
+            "skill": "herbalism",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 63,
+        "text": "+50% yield",
+        "effects": [
+          {
+            "type": "yieldMult",
+            "skill": "herbalism",
+            "add": 0.5
+          }
+        ]
+      },
+      {
+        "level": 75,
+        "text": "Room for 1 more herbalist",
+        "effects": [
+          {
+            "type": "helperSlots",
+            "skill": "herbalism",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 78,
+        "text": "+20% XP in this skill",
+        "effects": [
+          {
+            "type": "xpMult",
+            "skill": "herbalism",
+            "add": 0.2
+          }
+        ]
+      },
+      {
+        "level": 90,
+        "text": "Room for 1 more herbalist",
+        "effects": [
+          {
+            "type": "helperSlots",
+            "skill": "herbalism",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 92,
+        "text": "Herbalists work 50% faster",
+        "effects": [
+          {
+            "type": "autoRateMult",
+            "skill": "herbalism",
+            "add": 0.5
+          }
+        ]
+      },
+      {
+        "level": 99,
+        "text": "Mastery: double yield",
+        "effects": [
+          {
+            "type": "yieldMult",
+            "skill": "herbalism",
+            "add": 1
+          }
+        ]
+      }
+    ],
+    "synergy": []
+  },
+  {
     "id": "joinery",
     "name": "Joinery",
     "hint": "Turn logs into planks and furniture that sell for more. Smithing needs planks too.",
@@ -1313,6 +1939,438 @@
       },
       {
         "skill": "mining",
+        "perLevel": 0.004
+      }
+    ]
+  },
+  {
+    "id": "cooking",
+    "name": "Cooking",
+    "hint": "Cook fish and crops into meals. Meals heal far more than raw fish in fights, and eating one from Stock gives a short boost.",
+    "kind": "production",
+    "verb": "Cook",
+    "color": "#e0884a",
+    "workerName": "Cook",
+    "requires": {
+      "building": "kitchen"
+    },
+    "station": {
+      "kind": "hearth",
+      "x": 1200,
+      "y": 450
+    },
+    "unlocks": [
+      {
+        "level": 1,
+        "text": "Room for 1 cook",
+        "effects": [
+          {
+            "type": "helperSlots",
+            "skill": "cooking",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 5,
+        "text": "+1 craft per click",
+        "effects": [
+          {
+            "type": "clickPower",
+            "skill": "cooking",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 9,
+        "text": "Bigger kitchen: room for 1 more cook",
+        "effects": [
+          {
+            "type": "helperSlots",
+            "skill": "cooking",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 14,
+        "text": "Meals sell for 10% more",
+        "effects": [
+          {
+            "type": "qualityMult",
+            "skill": "cooking",
+            "add": 0.1
+          }
+        ]
+      },
+      {
+        "level": 20,
+        "text": "Bigger kitchen: room for 1 more cook",
+        "effects": [
+          {
+            "type": "helperSlots",
+            "skill": "cooking",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 24,
+        "text": "Cooks work 20% faster",
+        "effects": [
+          {
+            "type": "autoRateMult",
+            "skill": "cooking",
+            "add": 0.2
+          }
+        ]
+      },
+      {
+        "level": 32,
+        "text": "Bigger kitchen: room for 1 more cook",
+        "effects": [
+          {
+            "type": "helperSlots",
+            "skill": "cooking",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 38,
+        "text": "Meals sell for 20% more",
+        "effects": [
+          {
+            "type": "qualityMult",
+            "skill": "cooking",
+            "add": 0.2
+          }
+        ]
+      },
+      {
+        "level": 45,
+        "text": "+2 crafts per click",
+        "effects": [
+          {
+            "type": "clickPower",
+            "skill": "cooking",
+            "add": 2
+          }
+        ]
+      },
+      {
+        "level": 47,
+        "text": "Bigger kitchen: room for 1 more cook",
+        "effects": [
+          {
+            "type": "helperSlots",
+            "skill": "cooking",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 56,
+        "text": "Cooks work 35% faster",
+        "effects": [
+          {
+            "type": "autoRateMult",
+            "skill": "cooking",
+            "add": 0.35
+          }
+        ]
+      },
+      {
+        "level": 61,
+        "text": "Bigger kitchen: room for 1 more cook",
+        "effects": [
+          {
+            "type": "helperSlots",
+            "skill": "cooking",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 70,
+        "text": "Meals sell for 40% more",
+        "effects": [
+          {
+            "type": "qualityMult",
+            "skill": "cooking",
+            "add": 0.4
+          }
+        ]
+      },
+      {
+        "level": 76,
+        "text": "Bigger kitchen: room for 1 more cook",
+        "effects": [
+          {
+            "type": "helperSlots",
+            "skill": "cooking",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 85,
+        "text": "+20% XP in this skill",
+        "effects": [
+          {
+            "type": "xpMult",
+            "skill": "cooking",
+            "add": 0.2
+          }
+        ]
+      },
+      {
+        "level": 91,
+        "text": "Bigger kitchen: room for 1 more cook",
+        "effects": [
+          {
+            "type": "helperSlots",
+            "skill": "cooking",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 99,
+        "text": "Mastery: meals sell for double",
+        "effects": [
+          {
+            "type": "qualityMult",
+            "skill": "cooking",
+            "add": 1
+          }
+        ]
+      }
+    ],
+    "synergy": [
+      {
+        "skill": "cooking",
+        "perLevel": 0.01
+      },
+      {
+        "skill": "farming",
+        "perLevel": 0.004
+      }
+    ]
+  },
+  {
+    "id": "brewing",
+    "name": "Brewing",
+    "hint": "Brew herbs into potions. Drink one from Stock for a boost that counts down while you play.",
+    "kind": "production",
+    "verb": "Brew",
+    "color": "#a07ee0",
+    "workerName": "Brewer",
+    "requires": {
+      "building": "brewhouse"
+    },
+    "station": {
+      "kind": "cauldron",
+      "x": 1200,
+      "y": 40
+    },
+    "unlocks": [
+      {
+        "level": 1,
+        "text": "Room for 1 brewer",
+        "effects": [
+          {
+            "type": "helperSlots",
+            "skill": "brewing",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 5,
+        "text": "+1 craft per click",
+        "effects": [
+          {
+            "type": "clickPower",
+            "skill": "brewing",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 9,
+        "text": "Bigger brewery: room for 1 more brewer",
+        "effects": [
+          {
+            "type": "helperSlots",
+            "skill": "brewing",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 14,
+        "text": "Potions sell for 10% more",
+        "effects": [
+          {
+            "type": "qualityMult",
+            "skill": "brewing",
+            "add": 0.1
+          }
+        ]
+      },
+      {
+        "level": 20,
+        "text": "Bigger brewery: room for 1 more brewer",
+        "effects": [
+          {
+            "type": "helperSlots",
+            "skill": "brewing",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 24,
+        "text": "Brewers work 20% faster",
+        "effects": [
+          {
+            "type": "autoRateMult",
+            "skill": "brewing",
+            "add": 0.2
+          }
+        ]
+      },
+      {
+        "level": 32,
+        "text": "Bigger brewery: room for 1 more brewer",
+        "effects": [
+          {
+            "type": "helperSlots",
+            "skill": "brewing",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 38,
+        "text": "Potions sell for 20% more",
+        "effects": [
+          {
+            "type": "qualityMult",
+            "skill": "brewing",
+            "add": 0.2
+          }
+        ]
+      },
+      {
+        "level": 45,
+        "text": "+2 crafts per click",
+        "effects": [
+          {
+            "type": "clickPower",
+            "skill": "brewing",
+            "add": 2
+          }
+        ]
+      },
+      {
+        "level": 47,
+        "text": "Bigger brewery: room for 1 more brewer",
+        "effects": [
+          {
+            "type": "helperSlots",
+            "skill": "brewing",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 56,
+        "text": "Brewers work 35% faster",
+        "effects": [
+          {
+            "type": "autoRateMult",
+            "skill": "brewing",
+            "add": 0.35
+          }
+        ]
+      },
+      {
+        "level": 61,
+        "text": "Bigger brewery: room for 1 more brewer",
+        "effects": [
+          {
+            "type": "helperSlots",
+            "skill": "brewing",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 70,
+        "text": "Potions sell for 40% more",
+        "effects": [
+          {
+            "type": "qualityMult",
+            "skill": "brewing",
+            "add": 0.4
+          }
+        ]
+      },
+      {
+        "level": 76,
+        "text": "Bigger brewery: room for 1 more brewer",
+        "effects": [
+          {
+            "type": "helperSlots",
+            "skill": "brewing",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 85,
+        "text": "+20% XP in this skill",
+        "effects": [
+          {
+            "type": "xpMult",
+            "skill": "brewing",
+            "add": 0.2
+          }
+        ]
+      },
+      {
+        "level": 91,
+        "text": "Bigger brewery: room for 1 more brewer",
+        "effects": [
+          {
+            "type": "helperSlots",
+            "skill": "brewing",
+            "add": 1
+          }
+        ]
+      },
+      {
+        "level": 99,
+        "text": "Mastery: potions sell for double",
+        "effects": [
+          {
+            "type": "qualityMult",
+            "skill": "brewing",
+            "add": 1
+          }
+        ]
+      }
+    ],
+    "synergy": [
+      {
+        "skill": "brewing",
+        "perLevel": 0.01
+      },
+      {
+        "skill": "herbalism",
         "perLevel": 0.004
       }
     ]

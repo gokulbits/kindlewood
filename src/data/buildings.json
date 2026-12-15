@@ -29,6 +29,20 @@
     "effects": []
   },
   {
+    "id": "farmstead",
+    "name": "Farmstead",
+    "gold": 800,
+    "items": {
+      "birch_plank": 6,
+      "copper_ore": 15
+    },
+    "unlocksSkill": "farming",
+    "goldGrowth": 1,
+    "itemGrowth": 1,
+    "maxLevel": 1,
+    "effects": []
+  },
+  {
     "id": "forge",
     "name": "Forge",
     "desc": "Furnace and anvil. Unlocks Smithing: bars, tools and gear.",
@@ -38,6 +52,20 @@
       "birch_plank": 8
     },
     "unlocksSkill": "smithing",
+    "goldGrowth": 1,
+    "itemGrowth": 1,
+    "maxLevel": 1,
+    "effects": []
+  },
+  {
+    "id": "kitchen",
+    "name": "Camp Kitchen",
+    "gold": 2000,
+    "items": {
+      "copper_bar": 6,
+      "wheat": 20
+    },
+    "unlocksSkill": "cooking",
     "goldGrowth": 1,
     "itemGrowth": 1,
     "maxLevel": 1,
@@ -59,40 +87,48 @@
     "effects": []
   },
   {
-    "id": "sawmill",
-    "name": "Sawmill",
-    "desc": "Apprentices work 15% faster per level.",
-    "gold": 2500,
+    "id": "herb_garden",
+    "name": "Herb Garden",
+    "gold": 5000,
     "items": {
-      "oak_plank": 10
+      "oak_plank": 10,
+      "carrot": 30
     },
-    "goldGrowth": 3,
-    "itemGrowth": 1.8,
-    "maxLevel": 10,
-    "effects": [
-      {
-        "type": "autoRateMult",
-        "skill": "joinery",
-        "add": 0.15
-      }
-    ]
+    "unlocksSkill": "herbalism",
+    "goldGrowth": 1,
+    "itemGrowth": 1,
+    "maxLevel": 1,
+    "effects": []
   },
   {
-    "id": "smelter",
-    "name": "Smelter",
-    "desc": "Forge hands work 15% faster per level.",
-    "gold": 4000,
+    "id": "brewhouse",
+    "name": "Brewery",
+    "gold": 9000,
     "items": {
-      "iron_bar": 5
+      "iron_bar": 8,
+      "mint": 30
+    },
+    "unlocksSkill": "brewing",
+    "goldGrowth": 1,
+    "itemGrowth": 1,
+    "maxLevel": 1,
+    "effects": []
+  },
+  {
+    "id": "fields",
+    "name": "More Fields",
+    "gold": 1500,
+    "items": {
+      "wheat": 40,
+      "pine_plank": 10
     },
     "goldGrowth": 3,
     "itemGrowth": 1.8,
-    "maxLevel": 10,
+    "maxLevel": 8,
     "effects": [
       {
-        "type": "autoRateMult",
-        "skill": "smithing",
-        "add": 0.15
+        "type": "farmPlots",
+        "add": 1
       }
     ]
   },
@@ -127,6 +163,25 @@
     ]
   },
   {
+    "id": "sawmill",
+    "name": "Sawmill",
+    "desc": "Apprentices work 15% faster per level.",
+    "gold": 2500,
+    "items": {
+      "oak_plank": 10
+    },
+    "goldGrowth": 3,
+    "itemGrowth": 1.8,
+    "maxLevel": 10,
+    "effects": [
+      {
+        "type": "autoRateMult",
+        "skill": "joinery",
+        "add": 0.15
+      }
+    ]
+  },
+  {
     "id": "smokehouse",
     "name": "Smokehouse",
     "desc": "Food heals 20% more per level.",
@@ -142,6 +197,43 @@
       {
         "type": "healMult",
         "add": 0.2
+      }
+    ]
+  },
+  {
+    "id": "smelter",
+    "name": "Smelter",
+    "desc": "Forge hands work 15% faster per level.",
+    "gold": 4000,
+    "items": {
+      "iron_bar": 5
+    },
+    "goldGrowth": 3,
+    "itemGrowth": 1.8,
+    "maxLevel": 10,
+    "effects": [
+      {
+        "type": "autoRateMult",
+        "skill": "smithing",
+        "add": 0.15
+      }
+    ]
+  },
+  {
+    "id": "trail_lodge",
+    "name": "Trail Lodge",
+    "gold": 6000,
+    "items": {
+      "oak_plank": 20,
+      "iron_bar": 6
+    },
+    "goldGrowth": 4,
+    "itemGrowth": 2,
+    "maxLevel": 2,
+    "effects": [
+      {
+        "type": "expeditionSlots",
+        "add": 1
       }
     ]
   },

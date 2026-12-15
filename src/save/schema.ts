@@ -1,5 +1,8 @@
 import { z } from "zod";
 import { ORDERS } from "../engine/orders";
+import { FARM, cropDef } from "../engine/farm";
+import { MAX_DOSES } from "../engine/buffs";
+import { TRIPS, expeditionById } from "../engine/expeditions";
 import { Decimal, D, decToString, parseDec } from "../engine/num";
 import {
   buildingById,
@@ -141,7 +144,7 @@ export function sanitizeSave(raw: unknown, now: number, prev?: GameState): { sta
   const known = new Set([
     "saveVersion", "game", "lastWrittenAt", "createdAt", "lastTickAt", "gold", "skills", "inventory",
     "upgrades", "selection", "autoSell", "settings", "stats", "achievements", "buildings", "combat", "focus",
-    "prestige", "research", "relics", "trials", "rng", "grove", "orders",
+    "prestige", "research", "relics", "trials", "rng", "grove", "orders", "farm", "buffs", "expeditions", "daily",
   ]);
   for (const k of Object.keys(root)) if (!known.has(k)) f.note(k, "unknown field, dropped");
 
@@ -271,6 +274,9 @@ export function sanitizeSave(raw: unknown, now: number, prev?: GameState): { sta
   s.combat.zone = zone !== null && zoneById(zone) ? zone : null;
   s.combat.progress = f.num("combat.progress", c.progress, 0, 0, 0.999999);
   s.combat.totalKills = f.num("combat.totalKills", c.totalKills, 0, 0, 1e15);
+  // older saves have neither: a fresh, rested fighter
+  s.combat.stamina = f.num("combat.stamina", c.stamina ?? combatConfig.rest.fightSeconds, combatConfig.rest.fightSeconds, 0, combatConfig.rest.fightSeconds);
+  s.combat.rest = f.num("combat.rest", c.rest ?? 0, 0, 0, combatConfig.rest.restSeconds);
   for (const [id, v] of Object.entries(f.obj("combat.zoneKills", c.zoneKills))) {
     if (!zoneById(id)) {
       f.note(`combat.zoneKills.${id}`, "unknown zone, dropped");
@@ -434,6 +440,66 @@ export function sanitizeSave(raw: unknown, now: number, prev?: GameState): { sta
     });
   }
 
+  // farm
+  const fm = f.obj("farm", root.farm);
+  if (Array.isArray(fm.plots))
+    fm.plots.slice(0, FARM.maxPlots).forEach((raw, i) => {
+      const o = f.obj(`farm.plots.${i}`, raw);
+      const crop = typeof o.crop === "string" && cropDef(o.crop) ? o.crop : null;
+      if (o.crop !== null && o.crop !== undefined && !crop) f.note(`farm.plots.${i}.crop`, `${show(o.crop)} is not a crop; plot cleared`);
+      s.farm.plots.push({ crop, grown: crop ? f.num(`farm.plots.${i}.grown`, o.grown, 0, 0, 1) : 0 });
+    });
+
+  // boosts from meals and potions
+  if (Array.isArray(root.buffs))
+    root.buffs.slice(0, 40).forEach((raw, i) => {
+      const o = f.obj(`buffs.${i}`, raw);
+      const def = typeof o.item === "string" ? itemById.get(o.item) : undefined;
+      if (!def?.buff) return f.note(`buffs.${i}.item`, `${show(o.item)} gives no boost; dropped`);
+      s.buffs.push({ item: def.id, left: f.num(`buffs.${i}.left`, o.left, 0, 0, def.buff.seconds * MAX_DOSES) });
+    });
+
+  // expeditions
+  const ex = f.obj("expeditions", root.expeditions);
+  s.expeditions.sent = f.num("expeditions.sent", ex.sent, 0, 0, 1e9, true);
+  if (Array.isArray(ex.trips))
+    ex.trips.slice(0, 5).forEach((raw, i) => {
+      const o = f.obj(`expeditions.trips.${i}`, raw);
+      if (typeof o.dest !== "string" || !expeditionById.has(o.dest)) return f.note(`expeditions.trips.${i}.dest`, `${show(o.dest)} is not a place; trip dropped`);
+      const hours = TRIPS.find((t) => t.hours === o.hours)?.hours ?? 1;
+      s.expeditions.trips.push({
+        dest: o.dest,
+        hours,
+        left: f.num(`expeditions.trips.${i}.left`, o.left, 0, 0, hours * 3600),
+        seed: f.num(`expeditions.trips.${i}.seed`, o.seed, 0, 0, 4294967295, true),
+      });
+    });
+
+  // daily tasks
+  const dy = f.obj("daily", root.daily);
+  if (root.daily !== undefined) {
+    s.daily.day = f.field("daily.day", dy.day, z.string().max(10), "");
+    s.daily.lastChest = f.field("daily.lastChest", dy.lastChest, z.string().max(10).nullable(), null);
+    s.daily.streak = f.num("daily.streak", dy.streak, 0, 0, 100000, true);
+    s.daily.chest = f.field("daily.chest", dy.chest, z.boolean(), false);
+    const xp = f.obj("daily.xp", dy.xp);
+    for (const [k, v] of Object.entries(xp)) if (s.skills[k]) s.daily.xp[k] = f.num(`daily.xp.${k}`, v, 0, 0, 1e15);
+    if (Array.isArray(dy.tasks))
+      dy.tasks.slice(0, 3).forEach((raw, i) => {
+        const o = f.obj(`daily.tasks.${i}`, raw);
+        const kind = f.field(`daily.tasks.${i}.kind`, o.kind, z.enum(["xp", "kills", "crafts", "taps"]), "taps");
+        const skill = kind === "xp" && typeof o.skill === "string" && s.skills[o.skill] ? o.skill : undefined;
+        if (kind === "xp" && !skill) return f.note(`daily.tasks.${i}.skill`, "unknown skill; task dropped");
+        s.daily.tasks.push({
+          kind,
+          skill,
+          target: f.num(`daily.tasks.${i}.target`, o.target, 100, 1, 1e15),
+          base: f.num(`daily.tasks.${i}.base`, o.base, 0, 0, 1e15),
+          claimed: f.field(`daily.tasks.${i}.claimed`, o.claimed, z.boolean(), false),
+        });
+      });
+  }
+
   return { state: s, issues: f.issues };
 }
 
@@ -551,6 +617,8 @@ export function serialize(s: GameState, now: number): Record<string, unknown> {
       zoneKills: Object.fromEntries(Object.entries(s.combat.zoneKills).map(([k, v]) => [k, Math.round(v * 100) / 100])),
       dropProgress: Object.fromEntries(Object.entries(s.combat.dropProgress).map(([k, v]) => [k, Math.round(v * 1e4) / 1e4])),
       totalKills: Math.round(s.combat.totalKills * 100) / 100,
+      stamina: Math.round(s.combat.stamina),
+      rest: Math.round(s.combat.rest),
     },
     focus: s.focus,
     prestige: {
@@ -601,6 +669,10 @@ export function serialize(s: GameState, now: number): Record<string, unknown> {
       refill: Math.round(s.orders.refill),
       done: s.orders.done,
     },
+    farm: { plots: s.farm.plots.map((p) => ({ crop: p.crop, grown: Math.round(p.grown * 1e4) / 1e4 })) },
+    buffs: s.buffs.map((b) => ({ item: b.item, left: Math.round(b.left) })),
+    expeditions: { sent: s.expeditions.sent, trips: s.expeditions.trips.map((t) => ({ ...t, left: Math.round(t.left) })) },
+    daily: { ...s.daily, tasks: s.daily.tasks.map((t) => ({ ...t })), xp: { ...s.daily.xp } },
   };
 }
 

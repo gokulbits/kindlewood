@@ -145,12 +145,13 @@ function eat(s: GameState, amount: number, m: Mods, terrain: number): void {
   }
 }
 
-export type CombatStatus = "locked" | "idle" | "fighting" | "resting" | "outmatched";
+export type CombatStatus = "locked" | "idle" | "fighting" | "resting" | "tired" | "outmatched";
 
 export function combatStatus(s: GameState, m: Mods = computeMods(s)): CombatStatus {
   if (!skillUnlocked(s, COMBAT)) return "locked";
   const zone = s.combat.zone ? zoneById(s.combat.zone) : undefined;
   if (!zone) return "idle";
+  if (s.combat.rest > 0) return "tired";
   const st = combatStats(s, m, zone);
   const odds = fightOdds(st, foeOf(s, zone));
   if (!odds.canWin) return "outmatched";
@@ -201,18 +202,57 @@ function award(s: GameState, zone: ZoneDef, kills: number, m: Mods): void {
 }
 
 /** Auto-battle for dt seconds, computed in bulk: fights, food eaten, rest time. */
+/**
+ * The fighter can only keep at it for so long: after `fightSeconds` of fighting they stop for
+ * `restSeconds`, offline included. Time spent away from the arena counts as rest too.
+ */
 export function advanceCombat(s: GameState, dt: number, m: Mods): void {
-  if (!s.combat.zone || !skillUnlocked(s, COMBAT)) return;
+  if (!skillUnlocked(s, COMBAT)) return;
+  const c = s.combat;
+  const { fightSeconds, restSeconds } = combatConfig.rest;
+  if (!c.zone) {
+    if (c.rest > 0) c.rest = Math.max(0, c.rest - dt);
+    if (c.rest === 0) c.stamina = Math.min(fightSeconds, c.stamina + (dt * fightSeconds) / restSeconds);
+    return;
+  }
+  // a long stretch can run through several fight/rest rounds
+  for (let guard = 0; dt > 1e-9 && guard < 10000; guard++) {
+    if (c.rest > 0) {
+      const r = Math.min(dt, c.rest);
+      c.rest -= r;
+      dt -= r;
+      if (c.rest <= 1e-9) {
+        c.rest = 0;
+        c.stamina = fightSeconds;
+      }
+      continue;
+    }
+    const f = Math.min(dt, c.stamina);
+    // standing about outmatched doesn't tire anyone
+    if (!fightFor(s, f, m)) return;
+    c.stamina -= f;
+    dt -= f;
+    if (c.stamina <= 1e-9) {
+      c.stamina = 0;
+      c.rest = restSeconds;
+      events.push({ type: "tired" });
+    }
+    if (!c.zone) return;
+  }
+}
+
+function fightFor(s: GameState, dt: number, m: Mods): boolean {
+  if (!s.combat.zone || dt <= 0) return false;
   const zone = zoneById(s.combat.zone);
   if (!zone || !zoneUnlocked(s, zone)) {
     s.combat.zone = null;
-    return;
+    return false;
   }
   const st = combatStats(s, m, zone);
   const boss = bossUp(s, zone);
   const foe = foeOf(s, zone);
   const odds = fightOdds(st, foe);
-  if (!odds.canWin) return;
+  if (!odds.canWin) return false;
   const perFight = odds.net;
   const fightsNoRest = dt / odds.cycle;
   const food = foodHealAvailable(s, m, st.food);
@@ -230,11 +270,13 @@ export function advanceCombat(s: GameState, dt: number, m: Mods): void {
   // a boss fight stops at the boss; the next stretch carries on against the zone's usual enemies
   if (boss) kills = Math.min(kills, combatConfig.unlockKills - (s.combat.zoneKills[zone.id] ?? 0));
   award(s, foe, kills, m);
+  return true;
 }
 
 /** Clicking the arena lands an extra blow. */
 export function clickAttack(s: GameState, counter = false): { damage: number; zone: ZoneDef } | null {
   if (!s.combat.zone || !skillUnlocked(s, COMBAT)) return null;
+  if (s.combat.rest > 0) return null;
   const zone = zoneById(s.combat.zone);
   if (!zone) return null;
   const m = computeMods(s);

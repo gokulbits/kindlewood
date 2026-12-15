@@ -65,6 +65,10 @@ function freshCamp(s: GameState, now: number): GameState {
   fresh.relics = s.relics;
   fresh.trials = { active: null, completed: s.trials.completed };
   fresh.rng = s.rng;
+  // crews already out keep walking, and the day's tasks and streak don't care about rekindling
+  fresh.expeditions = s.expeditions;
+  fresh.daily = s.daily;
+  fresh.buffs = s.buffs;
   fresh.grove = s.grove;
   return fresh;
 }

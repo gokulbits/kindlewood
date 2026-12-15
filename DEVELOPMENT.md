@@ -27,6 +27,7 @@ npm run preview    # check the build on :5231
   | --- | --- |
   | `research.json` | `python tools/gen_research.py` |
   | `achievements.json`, `relics.json`, `trials.json`, `calendar.json`, `deep.json` | `python tools/gen_phase4.py` (set `PYTHONIOENCODING=utf-8` on Windows) |
+  | Farming, Herbalism, Cooking and Brewing entries in `skills.json`, `items.json`, `recipes.json`, `upgrades.json`, `buildings.json` | `python tools/gen_homestead.py` (replaces only its own entries, so it's safe to run again) |
   | `public/icons/*.png` | `python tools/make_icons.py` (needs Pillow) |
 
   The other data files (`skills`, `items`, `recipes`, `upgrades`, `buildings`, `zones`, `config`, `grove`) are edited by hand.
@@ -64,7 +65,7 @@ The save is JSON, sealed (scrambled and signed) in localStorage. [SAVE_FORMAT.md
 
 ## Balance
 
-- **Do** keep these targets: Forestry 17 at 10 minutes, about 35 at 1 hour, about 58 after a day, and 99 in 2–3 weeks. Players should have a prestige goal within the first hour. The first replant should come within about 5 days, then one every 2–3 days.
+- **Do** keep these targets: Forestry about 18 at 1 hour, about 45 after a day, about 77 after a week, and 99 in about a month. The homestead skills can trail a little. Players should have a prestige goal within the first hour. The first replant should come within about 5 days, then one every 2–3 days.
 - **Do** remember that numbers changed in JSON apply to every existing player on their next load. If a change would take away something a player earned, refund it or protect it with a migration.
 - **Don't** make a bonus feed itself (attack scaling attack, XP scaling XP). Those ran away in the sim. Embers are deliberately kept off attack and linear XP.
 - **Don't** remove the helper slot cap. Without it, helpers took a skill to 99 in minutes.

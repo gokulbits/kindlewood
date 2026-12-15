@@ -8,6 +8,7 @@ import { computeMods } from "../engine/modifiers";
 import { itemPrice } from "../engine/sim";
 import { itemIcon } from "../render/icons";
 import { h } from "./dom";
+import { levelProgress } from "../engine/xp";
 
 const SHOW_ITEMS = 8;
 
@@ -50,6 +51,7 @@ export function awayReport(s: GameState, sum: OfflineSummary): HTMLElement {
           h("span", { class: "away-skill-name" }, k.name),
           h("span", { class: "away-skill-lv" }, lv ? `Lv ${lv.from} → ${lv.to}` : `Lv ${s.skills[k.id]?.level ?? 1}`),
           h("span", { class: "away-skill-xp" }, `+${fmt(sum.xp[k.id], n)} XP`),
+          h("span", { class: "away-skill-bar" }, h("i", { style: `width:${(levelProgress(s.skills[k.id]?.xp ?? 0) * 100).toFixed(1)}%` })),
         ),
       );
     }

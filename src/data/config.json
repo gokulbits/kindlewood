@@ -10,7 +10,7 @@
   "autoActionXpFactor": 0.25,
   "autoHoldSeconds": 20,
   "startingGold": 0,
-  "xpCurveScale": 4,
+  "xpCurveScale": 8,
   "prestige": {
     "revealGold": 100000,
     "emberBaseGold": 100000,

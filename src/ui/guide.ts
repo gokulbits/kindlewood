@@ -67,6 +67,7 @@ const SECTIONS: Section[] = [
       "Your fighter battles on their own. You don't tap to attack: choose a zone in the Combat panel and they start fighting there.",
       "Each win pays gold and Combat XP, and can drop rare items. Fish from the pond are eaten between fights to heal.",
       `Win ${combatConfig.unlockKills} fights in a zone to open the next one. Each zone is marked easy, fair, hard or too strong for you right now.`,
+      `After ${Math.round(combatConfig.rest.fightSeconds / 60)} minutes of fighting your fighter has to rest for ${Math.round(combatConfig.rest.restSeconds / 60)}. They'll get back to it on their own.`,
       `From Mossy Barrows on, the last of those ${combatConfig.unlockKills} fights is against the zone's boss: tougher, but it pays well and always drops rare items. When the boss winds up a big swing, a red ring closes on your fighter. Tap the arena then to dodge and land a heavy counter.`,
       "If a zone is too strong, you make no progress there. Level Combat, or forge a better weapon and armour; the best you own is always used.",
       "Every zone's ground works against your fighter: thorns, grave chill, heat, cold, star-sickness, gloom or tangling roots. Each cuts one of their stats while they fight there.",
@@ -84,9 +85,29 @@ const SECTIONS: Section[] = [
     ],
   },
   {
+    id: "homestead",
+    title: "The homestead",
+    points: [
+      "Build the Farmstead to open Farming. Crops grow in plots on their own clock. Tap the field to harvest what's ripe, or to tend the crops and speed them along when nothing is. Farmhands harvest and replant for you; the Fields building adds plots.",
+      "The Herb Garden opens Herbalism: herbs are gathered like logs or ore.",
+      "The Kitchen turns fish and crops into meals. Meals heal more than plain fish in fights, and you can eat one from Stock for a boost.",
+      "The Brewhouse turns herbs and crops into potions. Drink one from Stock for a boost. Boosts only count down while you're playing, and drinking the same one again adds to it, up to three doses.",
+      "Every upgrade shows up around the camp: log piles at the tree, carts at the rocks, a longer dock and a boat at the pond, tool racks at the workbench, a taller chimney at the forge, banners round the arena. Workers carry tools in the metal you've reached.",
+    ],
+  },
+  {
+    id: "trips",
+    title: "Trips",
+    points: [
+      "Once the Training Yard is up, send a crew on a trip from the Trips tab: 1, 4 or 12 hours, offline included. They bring back that place's materials, gold and sometimes a relic.",
+      "Further places open as your fighter gets deeper. The Trail Lodge sends out more crews at once.",
+    ],
+  },
+  {
     id: "goals",
     title: "Goals",
     points: [
+      "Every day there are three tasks in Goals. Claim each for gold, and finish all three to open the daily chest. Coming back day after day grows a streak that makes the chest bigger, and every seventh day adds a relic.",
       "Achievements each give +1% to everything.",
       "Every day brings a new boon, and every week a season that helps one thing and hinders another.",
     ],

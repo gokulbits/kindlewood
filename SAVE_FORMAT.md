@@ -23,7 +23,7 @@ Invalid values inside a genuine save still never crash the game. Each bad value 
 
 **Limits.** The key ships inside the game, so this stops casual and scripted edits, not someone willing to dig the key out of the code and re-seal a save, or to change the game's memory with a debugger. Only server-held saves could stop that.
 
-## Fields (saveVersion 5)
+## Fields (saveVersion 6)
 
 | Field | Type | Valid range / notes |
 | --- | --- | --- |
@@ -59,6 +59,8 @@ Invalid values inside a genuine save still never crash the game. Each bad value 
 | `combat.zoneKills.<zoneId>` | number | ≥ 0. Twenty wins in a zone open the next one. *(v2)* |
 | `combat.dropProgress.<itemId>` | number | 0 to just under 1: progress toward the next drop of that rare item. *(v2)* |
 | `combat.totalKills` | number | ≥ 0 *(v2)* |
+| `combat.stamina` | number | 0 to 600: seconds of fighting left before the fighter has to rest. *(v6)* |
+| `combat.rest` | number | 0 to 240: seconds of rest left. While it's above 0 the fighter sits out. *(v6)* |
 | `focus` | string | The skill id the camera and Skills tab are centred on. *(v2)* |
 | `prestige.embers` | number string | ≥ 0. Embers on hand, spent on research. *(v3)* |
 | `prestige.embersEarned` | number string | ≥ 0. Every ember earned in this glade (replanting sets it back to 0). This drives the bonus (+10% to everything each, plus XP per doubling) and the next rekindle: a rekindle grants `floor(sqrt(prestige.cycleGold / 100000) × (1 + ember gain)) − embersEarned`. *(v3)* |
@@ -84,6 +86,16 @@ Invalid values inside a genuine save still never crash the game. Each bad value 
 | `orders.refill` | number | Seconds of play until the next visitor turns up. |
 | `orders.done` | integer | ≥ 0. Orders delivered, all time. |
 | `grove.autoRekindle` | number | 0–100. With the Tireless Keeper perk, the camp rekindles itself once the embers waiting reach this share of `prestige.embersEarned` (0.5 = half). 0 = off. *(v5)* |
+| `farm.plots[]` | list | Up to 12 plots: `{ crop, grown }`. `crop` is a Farming node id or `null` (bare earth); `grown` is 0–1, 1 = ripe. An unknown crop clears the plot. *(v6)* |
+| `buffs[]` | list | Meals and potions working right now: `{ item, left }`. `item` must have a boost; `left` is seconds of play, 0 to 3× the item's boost length. *(v6)* |
+| `expeditions.trips[]` | list | Up to 5 crews out: `{ dest, hours, left, seed }`. `dest` is a place id, `hours` is 1, 4 or 12, `left` is seconds until they're back (0 = waiting to be collected), `seed` fixes the haul. Unknown places are dropped. *(v6)* |
+| `expeditions.sent` | integer | ≥ 0. Trips sent, all time. *(v6)* |
+| `daily.day` | string | `YYYY-MM-DD` the tasks are for. *(v6)* |
+| `daily.tasks[]` | list | Up to 3: `{ kind, skill?, target, base, claimed }`. `kind` is `xp`, `kills`, `crafts` or `taps`; `skill` only for `xp`; `base` is the counter's value when the task was set. *(v6)* |
+| `daily.xp.<skillId>` | number | XP earned today in that skill. *(v6)* |
+| `daily.chest` | boolean | Today's chest has been opened. *(v6)* |
+| `daily.streak` | integer | ≥ 0. Days in a row the chest was opened. *(v6)* |
+| `daily.lastChest` | string or null | Last day the chest was opened. *(v6)* |
 
 ### Level vs XP
 
@@ -94,9 +106,10 @@ Both are stored; they're reconciled on load.
 
 ### IDs
 
-- **Skills:** `forestry`, `mining`, `fishing`, `joinery`, `smithing`, `combat`
-- **Buildings:** `quarry`, `dock`, `forge`, `training_yard`, `sawmill` (max 10), `smelter` (max 10), `lumber_shed` (max 10), `smokehouse` (max 10), `watchtower` (max 10)
-- **Upgrades:** `honed_axe`, `woodcutter`, `bench_apprentice`, `field_notebook`, `haggling`, `sturdy_pick`, `miner`, `fine_bait`, `angler`, `forge_hand`, `sparring`
+- **Skills:** `forestry`, `mining`, `fishing`, `farming`, `herbalism`, `joinery`, `smithing`, `cooking`, `brewing`, `combat`
+- **Buildings:** `quarry`, `dock`, `farmstead`, `forge`, `kitchen`, `training_yard`, `herb_garden`, `brewhouse`, `fields` (max 8), `lumber_shed` (max 10), `sawmill` (max 10), `smokehouse` (max 10), `smelter` (max 10), `trail_lodge` (max 2), `watchtower` (max 10)
+- **Upgrades:** `honed_axe`, `woodcutter`, `bench_apprentice`, `field_notebook`, `haggling`, `sturdy_pick`, `miner`, `fine_bait`, `angler`, `forge_hand`, `sparring`, `sharp_hoe`, `farmhand`, `iron_skillet`, `kitchen_hand`, `gathering_basket`, `herbalist`, `long_ladle`, `brewer`
+- **Expedition places:** `old_road`, `barrow_fens`, `cinder_pass`, `frost_reach`, `fallen_star`, `hollow_deep`
 - **Research:** `<branch>_root`, `<branch>_<path 1-3>_<depth 1-10>` and `<branch>_cap`, where branch is one of `grove`, `seam`, `water`, `bench`, `anvil`, `drums`, `hearth`, `market`. For example `grove_1_3` or `hearth_cap`.
 - **Combat zones:** `briar_thicket`, `mossy_barrows`, `cinder_flats`, `frostfang_pass`, `starfall_crater`, `hollow_spire`, then `deepwild_1`, `deepwild_2`, …
 - **Gathering nodes, items and recipes:** listed in `src/data/skills.json`, `src/data/items.json` and `src/data/recipes.json`
@@ -113,12 +126,13 @@ Both are stored; they're reconciled on load.
 - **2 → 3:** adds `prestige` and `research`, empty. The camp you're playing counts as your first run, and all the gold it has earned counts toward embers.
 - **3 → 4:** adds `relics` and `trials`, empty. `stats.kills` and `stats.bestZone` are filled in from the current camp's combat record.
 - **4 → 5:** adds an empty `grove`. Everything so far counts as the first glade: `prestige.cycleGold` starts at `stats.lifetimeGold`, and `stats.lifetimeEmbers` at `prestige.embersEarned`.
+- **5 → 6:** adds an empty `farm`, `buffs`, `expeditions` and `daily`. The four homestead skills start locked until their building is up. Levels got about twice as slow in v6, so every skill's XP is moved onto the new curve: same level, same share of the way to the next one. A save without `combat.stamina` gets a fresh fighter.
 
 ## Example
 
 ```json
 {
-  "saveVersion": 5,
+  "saveVersion": 6,
   "game": "kindlewood",
   "lastWrittenAt": "2026-12-14T09:30:00.000Z",
   "createdAt": "2026-12-14T09:00:00.000Z",
@@ -137,7 +151,7 @@ Both are stored; they're reconciled on load.
   "stats": { "lifetimeGold": "4200", "clicks": 830, "crafts": 120, "playSeconds": 1800, "offlineSeconds": 0, "lifetimeEmbers": "40" },
   "achievements": {},
   "buildings": { "quarry": 1, "sawmill": 2 },
-  "combat": { "zone": null, "progress": 0, "zoneKills": {}, "dropProgress": {}, "totalKills": 0 },
+  "combat": { "zone": null, "progress": 0, "zoneKills": {}, "dropProgress": {}, "totalKills": 0, "stamina": 600, "rest": 0 },
   "focus": "forestry",
   "prestige": { "embers": "4", "embersEarned": "12", "rekindles": 2, "runStartedAt": "2026-12-14T08:00:00.000Z", "cycleGold": "4200" },
   "research": { "grove_root": 2, "grove_1_1": 3 },

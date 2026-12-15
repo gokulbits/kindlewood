@@ -7,6 +7,7 @@ import { activeRules, trophyEffects } from "./trials";
 import { DAYTIME, dayPart } from "./daytime";
 import { achievementMult, boonFor, seasonFor } from "./achievements";
 import { perkEffects, seedMult } from "./grove";
+import { buffEffects } from "./buffs";
 
 export class Mods {
   private m = new Map<string, number>();
@@ -57,6 +58,7 @@ export function computeMods(s: GameState): Mods {
   for (const r of equippedRelics(s)) for (const e of relicEffects(r)) mods.add(e);
   for (const t of trophyEffects(s)) mods.add(t.effect, t.times);
   for (const p of perkEffects(s)) mods.add(p.effect, p.times);
+  for (const e of buffEffects(s)) mods.add(e);
   mods.seed = seedMult(s);
   mods.add({ type: "globalMult", add: achievementMult(s) });
   // the day's boon and the week's season follow the sim clock, so offline time uses them too

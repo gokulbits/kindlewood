@@ -15,7 +15,7 @@ import { perks } from "../src/engine/content";
 import { checkAchievements } from "../src/engine/achievements";
 
 /** How much of each material the bot keeps on hand; the rest gets sold. */
-const KEEP: Record<string, number> = { logs: 300, ore: 300, bars: 60, fish: 150, rare: 40, planks: 30 };
+const KEEP: Record<string, number> = { logs: 300, ore: 300, bars: 60, fish: 150, rare: 40, planks: 30, crops: 200, herbs: 150, meals: 30, potions: 30 };
 
 export function manage(s: GameState): void {
   const m = computeMods(s);

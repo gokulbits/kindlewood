@@ -1,6 +1,7 @@
 {
   "unlockKills": 20,
   "respawnSeconds": 1.5,
+  "rest": { "fightSeconds": 600, "restSeconds": 240 },
   "boss": {
     "hpMult": 2.5,
     "attackMult": 1.1,

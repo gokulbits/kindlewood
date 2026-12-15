@@ -3,15 +3,25 @@ import config from "../data/config.json";
 export const MAX_LEVEL: number = config.maxLevel;
 
 // Exponential curve: each step grows by ~2^(1/7), so level 92 needs about half the XP of 99.
-const TABLE: number[] = (() => {
+export function xpTable(scale: number): number[] {
   const t = [0, 0];
   let points = 0;
   for (let l = 1; l < MAX_LEVEL; l++) {
     points += Math.floor(l * 1.2 + 320 * Math.pow(2, l / 7));
-    t.push(Math.floor((points / 4.2) * config.xpCurveScale));
+    t.push(Math.floor((points / 4.2) * scale));
   }
   return t;
-})();
+}
+const TABLE = xpTable(config.xpCurveScale);
+
+/** The same spot on another curve: same level, same share of the way to the next one. */
+export function rescaleXp(xp: number, from: number[], to: number[]): number {
+  let l = 1;
+  while (l < MAX_LEVEL && from[l + 1] <= xp) l++;
+  if (l >= MAX_LEVEL) return to[MAX_LEVEL] + (xp - from[MAX_LEVEL]) * (to[MAX_LEVEL] / Math.max(1, from[MAX_LEVEL]));
+  const frac = (xp - from[l]) / Math.max(1, from[l + 1] - from[l]);
+  return to[l] + frac * (to[l + 1] - to[l]);
+}
 
 /** Total XP needed to reach `level` (level 1 = 0). */
 export function xpForLevel(level: number): number {

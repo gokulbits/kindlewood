@@ -166,6 +166,7 @@ describe("auto-sell", () => {
     s.buildings.dock = 1;
     s.buildings.forge = 1;
     s.buildings.training_yard = 1;
+    for (const b of ["farmstead", "kitchen", "herb_garden", "brewhouse"]) s.buildings[b] = 1;
     // with nothing for joinery to work, it tops up pine first, then goes back to the best tree
     expect(currentNode(s, "forestry")?.item).toBe("pine_log");
     s.inventory.pine_log = D(50);

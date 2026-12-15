@@ -1,3 +1,6 @@
+import { chestReady, claimTask, openChest, streakMult, taskGold, taskProgress, taskText } from "../engine/daily";
+import type { DailyTask } from "../engine/daily";
+import { toast } from "./toast";
 import { h, setDisabled, setText, toggleClass } from "./dom";
 import { KeyedPanel } from "./panels";
 import { modal } from "./modal";
@@ -36,6 +39,9 @@ export class GoalsPanel extends KeyedPanel {
   private achCount = h("span", { class: "badge" });
   private achBonus = h("span", { class: "muted small" });
   private nextRefs: { a: AchievementDef; bar: HTMLElement; text: HTMLElement }[] = [];
+  private taskRefs: { t: DailyTask; i: number; bar: HTMLElement; text: HTMLElement; btn: HTMLButtonElement }[] = [];
+  private chestBtn = h("button", { class: "btn btn-primary", onclick: () => this.chest() }, "Open the chest") as HTMLButtonElement;
+  private chestText = h("span", { class: "small" });
 
   protected structureKey(): string {
     const s = this.game.state;
@@ -47,6 +53,9 @@ export class GoalsPanel extends KeyedPanel {
       s.trials.active?.id ?? "",
       JSON.stringify(s.trials.completed),
       Object.keys(s.achievements).length,
+      s.daily.day,
+      s.daily.tasks.map((x) => x.claimed).join(),
+      s.daily.chest,
     ].join("|");
   }
 
@@ -54,6 +63,38 @@ export class GoalsPanel extends KeyedPanel {
     const s = this.game.state;
     const n = s.settings.notation;
     const t = s.lastTickAt;
+
+    // daily tasks
+    this.taskRefs = [];
+    const dc = h(
+      "section",
+      { class: "card daily" },
+      h("div", { class: "card-head" }, h("h3", {}, "Today's tasks"), h("span", { class: "badge" }, s.daily.streak > 0 ? `${s.daily.streak}-day streak` : "no streak yet")),
+    );
+    s.daily.tasks.forEach((task, i) => {
+      const bar = h("div", { class: "xpbar-fill" });
+      const text = h("span", { class: "muted small" });
+      const btn = h("button", { class: "btn btn-small btn-primary", onclick: () => this.claim(i) }, task.claimed ? "Done" : `Claim ${fmt(taskGold(s), n)}g`) as HTMLButtonElement;
+      this.taskRefs.push({ t: task, i, bar, text, btn });
+      dc.append(
+        h(
+          "div",
+          { class: `task${task.claimed ? " claimed" : ""}` },
+          h("div", { class: "row-between" }, h("b", {}, taskText(task)), text),
+          h("div", { class: "row-between" }, h("div", { class: "xpbar thin" }, bar), btn),
+        ),
+      );
+    });
+    const mult = streakMult(s.daily.lastChest === s.daily.day ? s.daily.streak : s.daily.streak + 1);
+    dc.append(
+      h(
+        "div",
+        { class: "row-between chest-row" },
+        h("span", { class: "small" }, s.daily.chest ? "Chest opened. New tasks tomorrow. " : `Finish all three for the chest (×${mult.toFixed(2)} from your streak; every 7th day adds a relic). `, this.chestText),
+        s.daily.chest ? "" : this.chestBtn,
+      ),
+    );
+    this.el.append(dc);
 
     // today
     const boon = boonFor(t);
@@ -153,6 +194,26 @@ export class GoalsPanel extends KeyedPanel {
     this.el.append(ac);
   }
 
+  private claim(i: number): void {
+    const g = claimTask(this.game.state, i);
+    if (g) {
+      this.game.scene?.sold(this.game.state, g);
+      toast(`Task done: +${fmt(g, this.game.state.settings.notation)} gold.`, "good", undefined, 3000);
+    }
+    this.update();
+  }
+
+  private chest(): void {
+    const s = this.game.state;
+    const c = openChest(s);
+    if (c) {
+      this.game.scene?.sold(s, c.gold);
+      toast(`Daily chest, day ${c.streak}: +${fmt(c.gold, s.settings.notation)} gold, +${c.dust} relic dust${c.relic ? " and a relic!" : "."}`, "good", undefined, 6000);
+    }
+    this.game.drainEvents();
+    this.update();
+  }
+
   private confirmAbandon(): void {
     modal("Give up this trial?", "The handicap lifts right away. You keep everything you earned during it, but there's no reward.", [
       { label: "Keep going" },
@@ -167,6 +228,15 @@ export class GoalsPanel extends KeyedPanel {
     setText(this.boonEl, `changes in ${fmtTime((nextDayAt(t) - t) / 1000)}`);
     setText(this.seasonEl, `changes in ${fmtTime((nextWeekAt(t) - t) / 1000)}`);
     for (const r of this.trialRefs) setDisabled(r.btn, !!s.trials.active);
+    for (const r of this.taskRefs) {
+      const got = taskProgress(s, r.t);
+      r.bar.style.width = `${((got / r.t.target) * 100).toFixed(1)}%`;
+      toggleClass(r.bar, "done", got >= r.t.target);
+      setText(r.text, `${fmt(Math.floor(got), n)} / ${fmt(r.t.target, n)}`);
+      setDisabled(r.btn, r.t.claimed || got < r.t.target);
+    }
+    setDisabled(this.chestBtn, !chestReady(s));
+    setText(this.chestText, "");
     const run = s.trials.active;
     if (run && this.active) {
       const def = trials.find((x) => x.id === run.id)!;

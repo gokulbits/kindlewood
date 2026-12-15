@@ -1,3 +1,5 @@
+import { tickDaily } from "./engine/daily";
+import { expeditionById } from "./engine/expeditions";
 import { Decimal, D, fmt } from "./engine/num";
 import { achievementById, buildingById, checkContent, config, itemById, rarities, skillById, trialById, zoneAt, zoneById } from "./engine/content";
 import type { GameState } from "./engine/state";
@@ -118,6 +120,7 @@ export class Game {
     this.sampleRate(now);
     if (now - this.lastAchCheck > 1000) {
       this.lastAchCheck = now;
+      if (tickDaily(s, now) && s.daily.tasks.length) toast("New daily tasks are up.", "good", { label: "Goals", run: () => this.openTab("goals") }, 5000);
       checkAchievements(s, now);
       if (autoRekindle(s, now)) {
         this.afterReset();
@@ -192,6 +195,9 @@ export class Game {
       } else if (e.type === "achievement" && achs.length <= 3) {
         const a = achievementById.get(e.id);
         toast(`Achievement: ${a?.name}. ${a?.desc}.`, "good", { label: "Goals", run: () => this.openTab("goals") }, 5000);
+      } else if (e.type === "expedition") {
+        const d = expeditionById.get(e.dest);
+        toast(`The crew is back from ${d?.name ?? "their trip"}.`, "good", { label: "Trips", run: () => this.openTab("trips") }, 6000);
       } else if (e.type === "built") {
         const b = buildingById.get(e.building);
         const label = b?.maxLevel === 1 ? `${b?.name} built!` : `${b?.name} level ${e.level}`;

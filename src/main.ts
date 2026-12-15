@@ -8,6 +8,9 @@ import { SettingsPanel } from "./ui/settings";
 import { EmbersPanel } from "./ui/embers";
 import { DAYTIME, dayPart } from "./engine/daytime";
 import { OrdersPanel } from "./ui/orders";
+import { TripsPanel, tripsReady } from "./ui/trips";
+import { anyClaimable } from "./engine/daily";
+import { expeditionsOpen } from "./engine/expeditions";
 import { deliverable } from "./engine/orders";
 import { RelicsPanel } from "./ui/relics";
 import { GoalsPanel } from "./ui/goals";
@@ -41,6 +44,7 @@ const panels: Record<string, { label: string; panel: Panel }> = {
   build: { label: "Build", panel: new BuildPanel(game) },
   stock: { label: "Stock", panel: new StockPanel(game) },
   orders: { label: "Orders", panel: new OrdersPanel(game) },
+  trips: { label: "Trips", panel: new TripsPanel(game) },
   relics: { label: "Relics", panel: new RelicsPanel(game) },
   goals: { label: "Goals", panel: new GoalsPanel(game) },
   embers: { label: "Embers", panel: new EmbersPanel(game) },
@@ -132,6 +136,26 @@ function syncOrdersTab(): void {
 }
 syncOrdersTab();
 setInterval(syncOrdersTab, 1000);
+
+// Trips shows crews waiting to be collected, Goals shows claimable tasks
+const tripsTab = tabBar.querySelector('[data-tab="trips"]') as HTMLElement;
+const goalsTab = tabBar.querySelector('[data-tab="goals"]') as HTMLElement;
+let badgeKey = "";
+function syncBadges(): void {
+  const s = game.state;
+  const back = tripsReady(s);
+  const tasks = anyClaimable(s);
+  const key = `${back}|${tasks}|${expeditionsOpen(s)}`;
+  if (key === badgeKey) return;
+  badgeKey = key;
+  tripsTab.hidden = !expeditionsOpen(s);
+  tripsTab.textContent = back > 0 ? `Trips (${back})` : "Trips";
+  tripsTab.classList.toggle("new", back > 0);
+  goalsTab.textContent = tasks ? "Goals •" : "Goals";
+  goalsTab.classList.toggle("new", tasks);
+}
+syncBadges();
+setInterval(syncBadges, 1000);
 
 // the Relics tab appears with the first relic
 const relicsTab = tabBar.querySelector('[data-tab="relics"]') as HTMLElement;
@@ -329,7 +353,8 @@ function watchFrames(t: number, rawMs: number): void {
 
 function frame(t: number): void {
   const rawMs = t - lastFrame;
-  const dt = Math.min(0.1, rawMs / 1000);
+  // the first frame's timestamp can land before lastFrame was set; never run time backwards
+  const dt = Math.max(0, Math.min(0.1, rawMs / 1000));
   lastFrame = t;
   watchFrames(t, rawMs);
   game.step();

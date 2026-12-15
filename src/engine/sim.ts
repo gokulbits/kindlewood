@@ -27,6 +27,9 @@ import { advanceCombat } from "./combat";
 import type { GameState, Relic } from "./state";
 import { defaultAutoSell } from "./state";
 import { orderNeeds, tickOrders } from "./orders";
+import { tapFarm, tickFarm } from "./farm";
+import { tickBuffs } from "./buffs";
+import { tickExpeditions } from "./expeditions";
 import { tickTrial } from "./trials";
 import {
   autoRate,
@@ -58,7 +61,9 @@ export type GameEvent =
   | { type: "replanted"; seeds: Decimal }
   | { type: "relic"; relic: Relic; source: string; salvaged: number }
   | { type: "trial"; id: string; won: boolean; reason: string }
-  | { type: "achievement"; id: string };
+  | { type: "achievement"; id: string }
+  | { type: "expedition"; dest: string }
+  | { type: "tired" };
 
 /** Events since the UI last drained them. Bulk catch-up can push many; consumers should coalesce. */
 export const events: GameEvent[] = [];
@@ -156,17 +161,21 @@ function autoNode(s: GameState, open: NodeDef[], plan?: Map<string, PlanEntry>):
   for (let i = open.length - 1; i >= 0; i--) if (planWants(s, p, open[i].item)) return open[i];
   // don't starve the crafters: silver ore is no good to a smith who can't smelt it yet,
   // so top up the best ore they can use before going back to the best node
+  // a kitchen wants wheat and carrots long after better crops open, so check every one in use
   const best = open[open.length - 1];
   const used = craftInputs(s);
-  if (used.has(best.item)) return best;
-  for (let i = open.length - 2; i >= 0; i--) {
-    if (!used.has(open[i].item)) continue;
-    return (s.inventory[open[i].item]?.toNumber() ?? 0) < STARVED ? open[i] : best;
+  const stock = (n: NodeDef) => s.inventory[n.item]?.toNumber() ?? 0;
+  let low: NodeDef | undefined;
+  for (let i = open.length - 1; i >= 0; i--) {
+    const n = open[i];
+    if (!used.has(n.item) || stock(n) >= STARVED) continue;
+    if (!low || stock(n) < stock(low)) low = n;
   }
-  return best;
+  return low ?? best;
 }
 
 const STARVED = 20;
+const FILLER_BATCH = 5;
 
 /** Items some unlocked production recipe takes as input. */
 function craftInputs(s: GameState): Set<string> {
@@ -246,7 +255,9 @@ function autoRecipe(s: GameState, open: RecipeDef[], plan?: Map<string, PlanEntr
   // filler crafting leaves alone rare drops that a missing counter is waiting on
   const spares = (r: RecipeDef) =>
     Object.entries(r.inputs).every(([k, q]) => itemById.get(k)?.category !== "rare" || !p.has(k) || (s.inventory[k]?.toNumber() ?? 0) - q >= p.get(k)!.qty);
-  for (let i = open.length - 1; i >= 0; i--) if (spares(open[i]) && maxCraftable(s, open[i]).gte(1)) return open[i];
+  // wait for a few crafts' worth before moving up, or a smith flips bar, mail, bar, mail as each bar lands
+  for (const need of [FILLER_BATCH, 1])
+    for (let i = open.length - 1; i >= 0; i--) if (spares(open[i]) && maxCraftable(s, open[i]).gte(need)) return open[i];
   return undefined;
 }
 
@@ -268,7 +279,7 @@ export function itemPrice(s: GameState, m: Mods, itemId: string): Decimal {
 
 // ---------- mutations ----------
 
-function addItem(s: GameState, item: string, qty: Decimal | number): void {
+export function addItem(s: GameState, item: string, qty: Decimal | number): void {
   if (s.inventory[item] === undefined && s.autoSell[item] === undefined) s.autoSell[item] = defaultAutoSell(item);
   s.inventory[item] = (s.inventory[item] ?? D(0)).add(qty);
 }
@@ -284,13 +295,15 @@ export function addXp(s: GameState, skillId: string, amount: number): void {
   if (!sk || !(amount > 0)) return;
   const before = sk.level;
   sk.xp = Math.min(config.maxXp, sk.xp + amount);
+  s.daily.xp[skillId] = (s.daily.xp[skillId] ?? 0) + amount;
   const after = Math.min(MAX_LEVEL, levelForXp(sk.xp));
   if (after <= before) return;
   sk.level = after;
   events.push({ type: "levelUp", skill: skillId, level: after });
   const def = skillById.get(skillId);
   for (const u of def?.unlocks ?? []) if (u.level > before && u.level <= after) events.push({ type: "unlock", skill: skillId, text: u.text });
-  for (const n of def?.nodes ?? []) if (n.level > before && n.level <= after) events.push({ type: "unlock", skill: skillId, text: `New tree: ${n.name}` });
+  const noun = def?.station.kind === "tree" ? "tree" : def?.station.kind === "field" ? "crop" : def?.station.kind === "meadow" ? "herb" : def?.station.kind === "pond" ? "fish" : "seam";
+  for (const n of def?.nodes ?? []) if (n.level > before && n.level <= after) events.push({ type: "unlock", skill: skillId, text: `New ${noun}: ${n.name}` });
   for (const r of recipesBySkill.get(skillId) ?? [])
     if (r.level > before && r.level <= after) events.push({ type: "unlock", skill: skillId, text: `New recipe: ${itemById.get(r.output.item)?.name ?? r.id}` });
 }
@@ -299,6 +312,8 @@ export interface GatherResult {
   item: string;
   qty: Decimal;
   xp: number;
+  /** a farm tap that only tended the crops (nothing was ripe) */
+  tended?: boolean;
 }
 
 export function clickGather(s: GameState, skillId: string): GatherResult | null {
@@ -307,6 +322,12 @@ export function clickGather(s: GameState, skillId: string): GatherResult | null 
   if (!node) return null;
   const m = computeMods(s);
   if (m.flags.has("noClicks")) return null;
+  if (skillById.get(skillId)?.station.kind === "field") {
+    const r = tapFarm(s, m, node, (i, q) => addItem(s, i, q), (xp) => addXp(s, skillId, xp));
+    if (!r) return null;
+    s.stats.clicks++;
+    return { item: r.item, qty: r.qty, xp: r.xp, tended: r.tended };
+  }
   const qty = D(clickPower(m, skillId) * yieldMult(m, skillId));
   const xp = node.xp * xpMult(m, skillId);
   addItem(s, node.item, qty);
@@ -532,6 +553,10 @@ export function advance(s: GameState, dt: number): void {
 
   for (const sk of skills) {
     if (sk.kind !== "gathering" || !skillUnlocked(s, sk.id)) continue;
+    if (sk.station.kind === "field") {
+      tickFarm(s, m, dt, currentNode(s, sk.id, plan), factor, (i, q) => addItem(s, i, q), (xp) => addXp(s, sk.id, xp));
+      continue;
+    }
     const rate = autoRate(m, sk.id);
     if (rate <= 0) continue;
     const node = currentNode(s, sk.id, plan);
@@ -559,6 +584,8 @@ export function advance(s: GameState, dt: number): void {
   advanceCombat(s, dt, m);
   tickTrial(s, dt);
   tickOrders(s, dt);
+  tickBuffs(s, dt);
+  tickExpeditions(s, dt);
 
   if (m.flags.has("noAutoSell")) return;
   // auto-sell never sells the tool or gear you're actually using

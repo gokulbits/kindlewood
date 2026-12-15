@@ -38,6 +38,10 @@ function paint(g: CanvasRenderingContext2D, it: ItemDef): void {
     case "goods": return crate(g, col);
     case "rare": return gem(g, col);
     case "tools": return tool(g, col, it.toolFor);
+    case "crops": return crop(g, col);
+    case "herbs": return herb(g, col);
+    case "meals": return meal(g, col);
+    case "potions": return potion(g, col);
     default: {
       // counter gear reuses the piece the fighter wears in the arena
       const worn = it.ward ? wearPainter(it.id) : undefined;
@@ -341,4 +345,105 @@ function charm(g: CanvasRenderingContext2D, col: string): void {
   g.arc(20, 18, 4, 0, Math.PI * 2);
   g.fillStyle = "rgba(255,255,255,0.5)";
   g.fill();
+}
+
+function crop(g: CanvasRenderingContext2D, col: string): void {
+  // leafy top over a round crop
+  g.fillStyle = "#5fa043";
+  for (const [x, a] of [[16, -0.5], [20, 0], [24, 0.5]] as const) {
+    g.save();
+    g.translate(x, 13);
+    g.rotate(a);
+    g.beginPath();
+    g.ellipse(0, -4, 3, 7, 0, 0, Math.PI * 2);
+    g.fill();
+    outline(g, 1.5);
+    g.restore();
+  }
+  g.beginPath();
+  g.ellipse(20, 25, 11, 9, 0, 0, Math.PI * 2);
+  const grad = g.createRadialGradient(16, 21, 1, 20, 25, 12);
+  grad.addColorStop(0, shade(col, 0.3));
+  grad.addColorStop(1, shade(col, -0.2));
+  g.fillStyle = grad;
+  g.fill();
+  outline(g);
+  g.beginPath();
+  g.arc(16, 22, 2.2, 0, Math.PI * 2);
+  g.fillStyle = "rgba(255,255,255,0.5)";
+  g.fill();
+}
+
+function herb(g: CanvasRenderingContext2D, col: string): void {
+  // a small tied bundle of stems
+  g.strokeStyle = "#4f8f3a";
+  g.lineWidth = 2;
+  for (const dx of [-5, 0, 5]) {
+    g.beginPath();
+    g.moveTo(20, 34);
+    g.quadraticCurveTo(20 + dx * 0.6, 22, 20 + dx * 1.4, 10);
+    g.stroke();
+  }
+  for (const [x, y] of [[13, 12], [20, 8], [27, 12], [16, 18], [24, 18]]) {
+    g.beginPath();
+    g.arc(x, y, 3.6, 0, Math.PI * 2);
+    g.fillStyle = col;
+    g.fill();
+    outline(g, 1.2);
+  }
+  g.fillStyle = "#c9a26e";
+  g.fillRect(16, 26, 8, 3);
+}
+
+function meal(g: CanvasRenderingContext2D, col: string): void {
+  // a bowl from slightly above
+  g.beginPath();
+  g.ellipse(20, 24, 15, 9, 0, 0, Math.PI * 2);
+  g.fillStyle = "#8a5f38";
+  g.fill();
+  outline(g);
+  g.beginPath();
+  g.ellipse(20, 21, 12, 6, 0, 0, Math.PI * 2);
+  g.fillStyle = col;
+  g.fill();
+  g.fillStyle = shade(col, 0.35);
+  for (const [x, y] of [[15, 20], [22, 19], [25, 22]]) {
+    g.beginPath();
+    g.arc(x, y, 1.8, 0, Math.PI * 2);
+    g.fill();
+  }
+  // steam
+  g.strokeStyle = "rgba(255,255,255,0.55)";
+  g.lineWidth = 1.5;
+  for (const x of [15, 21, 27]) {
+    g.beginPath();
+    g.moveTo(x, 13);
+    g.quadraticCurveTo(x - 3, 9, x, 5);
+    g.stroke();
+  }
+}
+
+function potion(g: CanvasRenderingContext2D, col: string): void {
+  g.beginPath();
+  g.moveTo(17, 7);
+  g.lineTo(23, 7);
+  g.lineTo(23, 14);
+  g.arc(20, 25, 10, -Math.PI * 0.35, Math.PI * 1.35);
+  g.closePath();
+  g.fillStyle = "rgba(220,235,240,0.35)";
+  g.fill();
+  outline(g);
+  g.beginPath();
+  g.arc(20, 25, 8.2, Math.PI * 0.05, Math.PI * 0.95);
+  g.closePath();
+  g.fillStyle = col;
+  g.fill();
+  g.beginPath();
+  g.arc(20, 25, 8.2, -Math.PI * 0.05, Math.PI * 1.05, true);
+  g.fillStyle = shade(col, -0.1);
+  g.fill();
+  g.fillStyle = "#8a5f38";
+  g.fillRect(16.5, 4, 7, 4);
+  g.fillStyle = "rgba(255,255,255,0.6)";
+  g.fillRect(14, 21, 2, 6);
 }

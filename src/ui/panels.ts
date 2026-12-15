@@ -1,6 +1,10 @@
+import { growSpeed, plotCount, ripePlots } from "../engine/farm";
+import { describeEffects, useItem } from "../engine/buffs";
+import { itemIcon } from "../render/icons";
 import { h, setDisabled, setText, toggleClass } from "./dom";
 import type { Game } from "../game";
-import { D, fmt, fmtInt } from "../engine/num";
+import { D, fmt, fmtInt, fmtTime } from "../engine/num";
+import { toast } from "./toast";
 import type { Decimal } from "../engine/num";
 import { buildingById, buildings, combatConfig, deep, deepLevel, deepNode, foods, handmadeZoneCount, itemById, items, parseDeep, recipesBySkill, skillById, skills, toolsBySkill, upgrades } from "../engine/content";
 import type { ItemCategory, SkillDef } from "../engine/content";
@@ -304,7 +308,17 @@ export class SkillsPanel extends KeyedPanel {
     let toolText = "";
     if (def.kind === "gathering") {
       const node = currentNode(s, def.id);
-      helperText = rate > 0 ? `${def.workerName}s: ${fmt(rate * yieldMult(m, def.id), n)} ${itemName(node?.item ?? "")}/s` : `No ${def.workerName.toLowerCase()}s yet, so it's all you.`;
+      if (def.station.kind === "field") {
+        // plots ripen on their own clock, so the rate is plots × yield over the growing time
+        const plots = plotCount(m);
+        const ripe = ripePlots(s);
+        const per = node?.grow ? (plots * (node.yield ?? 6) * yieldMult(m, def.id) * growSpeed(m)) / node.grow : 0;
+        helperText =
+          rate > 0
+            ? `${plots} plots · ${def.workerName}s harvest about ${fmt(per * 60, n)} ${itemName(node?.item ?? "")}/min`
+            : `${plots} plots · ${ripe ? `${ripe} ripe, tap the field to harvest` : "tap the field to tend the crops"}. Hire farmhands to harvest for you.`;
+      } else
+        helperText = rate > 0 ? `${def.workerName}s: ${fmt(rate * yieldMult(m, def.id), n)} ${itemName(node?.item ?? "")}/s` : `No ${def.workerName.toLowerCase()}s yet, so it's all you.`;
       const goal = s.selection[def.id] === "auto" ? autoGoal(s, node?.item) : null;
       if (goal) helperText += ` · Auto: ${itemName(node!.item)} for the ${goal}`;
       const tool = bestOwned(s, toolsBySkill.get(def.id) ?? []);
@@ -365,9 +379,10 @@ export class SkillsPanel extends KeyedPanel {
       const verdict =
         status === "outmatched" ? (foe.boss ? `${foe.name} guards the way on and is too strong for you. Level up or get better gear.` : "Too strong for you: no progress. Level up or get better gear.") :
         status === "resting" ? "Out of food: resting between fights (slow)." :
+        status === "tired" ? `Worn out: resting for ${fmtTime(s.combat.rest)} before the next fight. Fighters need a break after every ${fmtTime(combatConfig.rest.fightSeconds)} of fighting.` :
         foe.boss ? `Boss fight: ${foe.name}, about ${odds.killTime.toFixed(0)}s. When it winds up a big swing, tap the arena to dodge and counter.` :
         `Fighting ${foe.name}: ${odds.killTime.toFixed(1)}s per fight, ${odds.net > 0 ? `${fmt(odds.net, n)} HP of food per fight` : "no food needed"}.`;
-      setText(c.fight, verdict);
+      setText(c.fight, status === "fighting" ? `${verdict} Stamina: ${fmtTime(s.combat.stamina)} until a rest.` : verdict);
       toggleClass(c.fight, "warn", status !== "fighting");
     } else setText(c.fight, "Resting at camp. Press Start fighting, or tap a zone below.");
     c.start.hidden = !!zone;
@@ -545,8 +560,12 @@ const CATEGORY_LABEL: Record<ItemCategory, string> = {
   logs: "Logs",
   ore: "Ore",
   fish: "Fish (food)",
+  crops: "Crops",
+  herbs: "Herbs",
   planks: "Planks",
   bars: "Bars",
+  meals: "Meals (food)",
+  potions: "Potions",
   tools: "Tools",
   gear: "Weapons & armor",
   goods: "Goods",
@@ -554,7 +573,8 @@ const CATEGORY_LABEL: Record<ItemCategory, string> = {
 };
 
 export class StockPanel extends KeyedPanel {
-  private refs: { id: string; qty: HTMLElement; price: HTMLElement; total: HTMLElement; sell: HTMLButtonElement; use: HTMLElement }[] = [];
+  private refs: { id: string; qty: HTMLElement; price: HTMLElement; total: HTMLElement; sell: HTMLButtonElement; use: HTMLElement; eat?: HTMLButtonElement }[] = [];
+  private boosts = h("div", { class: "boosts" });
   private totalEl = h("span", { class: "gold" });
   private sellAllBtn = h("button", { class: "btn btn-primary", onclick: () => this.game.sellEverything() }, "Sell everything") as HTMLButtonElement;
 
@@ -583,6 +603,7 @@ export class StockPanel extends KeyedPanel {
     const s = this.game.state;
     this.el.append(h("div", { class: "row-between stock-head" }, h("span", {}, "Stock value: ", this.totalEl), this.sellAllBtn));
     this.el.append(h("p", { class: "muted small" }, "Auto-sell sells an item as soon as it's made, except when one of your recipes uses it: planks stay for crates, bars for tools. Sell everything keeps one of each tool and gear piece you're using."));
+    this.el.append(this.boosts);
     this.refs = [];
     const byCat = new Map<ItemCategory, string[]>();
     for (const id of this.visibleItems()) {
@@ -598,6 +619,9 @@ export class StockPanel extends KeyedPanel {
         const total = h("span", { class: "small" });
         const use = h("span", { class: "in-use small" });
         const sell = h("button", { class: "btn btn-small", onclick: () => this.game.sell(id) }, "Sell") as HTMLButtonElement;
+        const eat = it.buff
+          ? (h("button", { class: "btn btn-small btn-primary", title: describeEffects(it.buff.effects), onclick: () => this.use(id) }, it.category === "potions" ? "Drink" : "Eat") as HTMLButtonElement)
+          : undefined;
         const auto = h("input", { type: "checkbox", checked: !!s.autoSell[id], onchange: (e: Event) => { this.game.state.autoSell[id] = (e.target as HTMLInputElement).checked; } });
         table.append(
           h(
@@ -607,11 +631,11 @@ export class StockPanel extends KeyedPanel {
             h("span", { class: "stock-name" }, it.name, " ", use, h("br"), price),
             qty,
             total,
-            sell,
+            eat ? h("span", { class: "stock-btns" }, eat, sell) : sell,
             h("label", { class: "auto small", title: "Auto-sell" }, auto, "Auto"),
           ),
         );
-        this.refs.push({ id, qty, price, total, sell, use });
+        this.refs.push({ id, qty, price, total, sell, use, eat });
       }
       this.el.append(table);
     }
@@ -630,8 +654,11 @@ export class StockPanel extends KeyedPanel {
       const t = p.mul(q);
       sum = sum.add(t);
       setText(r.qty, fmtInt(q, n));
-      const heal = itemById.get(r.id)?.heal;
-      setText(r.price, `${fmt(p, n)}g each${heal ? ` · heals ${heal}` : ""}`);
+      const def = itemById.get(r.id);
+      const heal = def?.heal;
+      const buff = def?.buff ? ` · ${describeEffects(def.buff.effects)} for ${fmtTime(def.buff.seconds)}` : "";
+      setText(r.price, `${fmt(p, n)}g each${heal ? ` · heals ${heal}` : ""}${buff}`);
+      if (r.eat) setDisabled(r.eat, q.lt(1));
       setText(r.total, q.gte(1) ? `${fmt(t, n)}g` : "");
       const forRecipe = s.autoSell[r.id] && !inUse.has(r.id) ? mats.get(r.id) : undefined;
       setText(r.use, inUse.has(r.id) ? "in use" : forRecipe ? `kept for ${itemName(forRecipe)}` : "");
@@ -639,5 +666,37 @@ export class StockPanel extends KeyedPanel {
     }
     setText(this.totalEl, `${fmt(sum, n)} gold`);
     setDisabled(this.sellAllBtn, sum.lte(0));
+    this.showBoosts();
+  }
+
+  private boostKey = "";
+  private showBoosts(): void {
+    const s = this.game.state;
+    const key = s.buffs.map((b) => `${b.item}:${Math.ceil(b.left)}`).join();
+    if (key === this.boostKey) return;
+    this.boostKey = key;
+    this.boosts.replaceChildren(
+      ...s.buffs.map((b) => {
+        const def = itemById.get(b.item);
+        return h(
+          "span",
+          { class: "boost", title: def?.buff ? describeEffects(def.buff.effects) : "" },
+          h("img", { src: itemIcon(b.item), alt: "" }),
+          `${def?.name ?? b.item} `,
+          h("b", {}, fmtTime(b.left)),
+        );
+      }),
+    );
+    this.boosts.hidden = !s.buffs.length;
+  }
+
+  private use(id: string): void {
+    const err = useItem(this.game.state, id);
+    if (err) toast(err, "warn");
+    else {
+      const def = itemById.get(id)!;
+      toast(`${def.name}: ${describeEffects(def.buff!.effects)}. Counts down only while you play.`, "good", undefined, 4000);
+    }
+    this.update();
   }
 }

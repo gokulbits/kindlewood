@@ -970,5 +970,268 @@
       "qty": 1
     },
     "xp": 290
+  },
+  {
+    "id": "grilled_sunfish",
+    "skill": "cooking",
+    "level": 1,
+    "inputs": {
+      "sunfish": 2
+    },
+    "output": {
+      "item": "grilled_sunfish",
+      "qty": 1
+    },
+    "xp": 6
+  },
+  {
+    "id": "wheat_bread",
+    "skill": "cooking",
+    "level": 5,
+    "inputs": {
+      "wheat": 4
+    },
+    "output": {
+      "item": "wheat_bread",
+      "qty": 1
+    },
+    "xp": 9
+  },
+  {
+    "id": "trout_stew",
+    "skill": "cooking",
+    "level": 10,
+    "inputs": {
+      "trout": 2,
+      "carrot": 2
+    },
+    "output": {
+      "item": "trout_stew",
+      "qty": 1
+    },
+    "xp": 16
+  },
+  {
+    "id": "potato_bake",
+    "skill": "cooking",
+    "level": 16,
+    "inputs": {
+      "potato": 3,
+      "salmon": 1
+    },
+    "output": {
+      "item": "potato_bake",
+      "qty": 1
+    },
+    "xp": 26
+  },
+  {
+    "id": "pumpkin_pie",
+    "skill": "cooking",
+    "level": 24,
+    "inputs": {
+      "pumpkin": 2,
+      "wheat": 4
+    },
+    "output": {
+      "item": "pumpkin_pie",
+      "qty": 1
+    },
+    "xp": 40
+  },
+  {
+    "id": "pike_skewers",
+    "skill": "cooking",
+    "level": 33,
+    "inputs": {
+      "pike": 2,
+      "sunberry": 2
+    },
+    "output": {
+      "item": "pike_skewers",
+      "qty": 1
+    },
+    "xp": 60
+  },
+  {
+    "id": "eel_curry",
+    "skill": "cooking",
+    "level": 44,
+    "inputs": {
+      "mud_eel": 2,
+      "emberpepper": 1
+    },
+    "output": {
+      "item": "eel_curry",
+      "qty": 1
+    },
+    "xp": 90
+  },
+  {
+    "id": "frost_feast",
+    "skill": "cooking",
+    "level": 58,
+    "inputs": {
+      "silverfin": 2,
+      "frostmelon": 2
+    },
+    "output": {
+      "item": "frost_feast",
+      "qty": 1
+    },
+    "xp": 130
+  },
+  {
+    "id": "starlit_platter",
+    "skill": "cooking",
+    "level": 72,
+    "inputs": {
+      "glowfin": 2,
+      "starbean": 2
+    },
+    "output": {
+      "item": "starlit_platter",
+      "qty": 1
+    },
+    "xp": 180
+  },
+  {
+    "id": "heartroot_banquet",
+    "skill": "cooking",
+    "level": 88,
+    "inputs": {
+      "stormray": 2,
+      "heartroot": 2
+    },
+    "output": {
+      "item": "heartroot_banquet",
+      "qty": 1
+    },
+    "xp": 250
+  },
+  {
+    "id": "mint_tonic",
+    "skill": "brewing",
+    "level": 1,
+    "inputs": {
+      "mint": 3
+    },
+    "output": {
+      "item": "mint_tonic",
+      "qty": 1
+    },
+    "xp": 6
+  },
+  {
+    "id": "sage_draught",
+    "skill": "brewing",
+    "level": 6,
+    "inputs": {
+      "sage": 3,
+      "wheat": 2
+    },
+    "output": {
+      "item": "sage_draught",
+      "qty": 1
+    },
+    "xp": 9
+  },
+  {
+    "id": "lavender_calm",
+    "skill": "brewing",
+    "level": 12,
+    "inputs": {
+      "lavender": 3,
+      "carrot": 2
+    },
+    "output": {
+      "item": "lavender_calm",
+      "qty": 1
+    },
+    "xp": 14
+  },
+  {
+    "id": "moonpetal_elixir",
+    "skill": "brewing",
+    "level": 20,
+    "inputs": {
+      "moonpetal": 3,
+      "potato": 2
+    },
+    "output": {
+      "item": "moonpetal_elixir",
+      "qty": 1
+    },
+    "xp": 22
+  },
+  {
+    "id": "ember_brew",
+    "skill": "brewing",
+    "level": 30,
+    "inputs": {
+      "emberroot": 3,
+      "pumpkin": 1
+    },
+    "output": {
+      "item": "ember_brew",
+      "qty": 1
+    },
+    "xp": 34
+  },
+  {
+    "id": "frost_tonic",
+    "skill": "brewing",
+    "level": 42,
+    "inputs": {
+      "frostcap": 3,
+      "sunberry": 2
+    },
+    "output": {
+      "item": "frost_tonic",
+      "qty": 1
+    },
+    "xp": 50
+  },
+  {
+    "id": "glow_draught",
+    "skill": "brewing",
+    "level": 55,
+    "inputs": {
+      "glowshroom": 3,
+      "emberpepper": 1
+    },
+    "output": {
+      "item": "glow_draught",
+      "qty": 1
+    },
+    "xp": 72
+  },
+  {
+    "id": "star_elixir",
+    "skill": "brewing",
+    "level": 70,
+    "inputs": {
+      "starbloom": 3,
+      "frostmelon": 1
+    },
+    "output": {
+      "item": "star_elixir",
+      "qty": 1
+    },
+    "xp": 100
+  },
+  {
+    "id": "heartvine_philter",
+    "skill": "brewing",
+    "level": 85,
+    "inputs": {
+      "heartvine": 3,
+      "starbean": 1
+    },
+    "output": {
+      "item": "heartvine_philter",
+      "qty": 1
+    },
+    "xp": 140
   }
 ]

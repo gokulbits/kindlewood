@@ -48,7 +48,10 @@ export type EffectType =
   | "researchDiscount"
   | "autoRekindle"
   | "relicBag"
-  | "relicSlots";
+  | "relicSlots"
+  // homestead
+  | "farmPlots"
+  | "expeditionSlots";
 
 export interface Effect {
   type: EffectType;
@@ -58,7 +61,7 @@ export interface Effect {
   add: number;
 }
 
-export type ItemCategory = "logs" | "ore" | "fish" | "planks" | "bars" | "tools" | "gear" | "goods" | "rare";
+export type ItemCategory = "logs" | "ore" | "fish" | "crops" | "herbs" | "planks" | "bars" | "meals" | "potions" | "tools" | "gear" | "goods" | "rare";
 
 export interface ItemDef {
   id: string;
@@ -78,6 +81,8 @@ export interface ItemDef {
   fuel?: number;
   /** owning one cancels this terrain hazard */
   ward?: string;
+  /** meals and potions: eaten or drunk from Stock for a boost that counts down while you play */
+  buff?: { seconds: number; effects: Effect[] };
 }
 
 export interface NodeDef {
@@ -89,6 +94,9 @@ export interface NodeDef {
   color: string;
   /** extra item that comes up with every action (coal from ore rocks) */
   byproduct?: { item: string; qty: number };
+  /** crops: seconds to ripen in a plot, and how many one plot gives */
+  grow?: number;
+  yield?: number;
 }
 
 export interface UnlockDef {
@@ -97,7 +105,7 @@ export interface UnlockDef {
   effects: Effect[];
 }
 
-export type StationKind = "tree" | "rock" | "pond" | "bench" | "forge" | "arena";
+export type StationKind = "tree" | "rock" | "pond" | "bench" | "forge" | "arena" | "field" | "meadow" | "hearth" | "cauldron";
 
 export interface SkillDef {
   id: string;
@@ -244,7 +252,7 @@ export const researchById = new Map(research.map((r) => [r.id, r]));
 export const hazards = new Map<string, HazardDef>(
   Object.entries(zonesJson.hazards as Record<string, Omit<HazardDef, "id">>).map(([id, h]) => [id, { id, ...h }]),
 );
-export const combatConfig = { unlockKills: zonesJson.unlockKills, respawnSeconds: zonesJson.respawnSeconds, boss: zonesJson.boss };
+export const combatConfig = { unlockKills: zonesJson.unlockKills, respawnSeconds: zonesJson.respawnSeconds, boss: zonesJson.boss, rest: zonesJson.rest };
 const handmadeZones: ZoneDef[] = (zonesJson.zones as unknown as Omit<ZoneDef, "index">[]).map((z, index) => ({ ...z, index }));
 const proc = zonesJson.procedural as unknown as ProceduralZones;
 

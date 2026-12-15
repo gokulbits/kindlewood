@@ -182,5 +182,145 @@
         "add": 0.1
       }
     ]
+  },
+  {
+    "id": "sharp_hoe",
+    "name": "Sharp Hoe",
+    "baseCost": 300,
+    "costGrowth": 1.55,
+    "requires": {
+      "skill": "farming",
+      "level": 1
+    },
+    "effects": [
+      {
+        "type": "clickPower",
+        "skill": "farming",
+        "add": 1
+      }
+    ]
+  },
+  {
+    "id": "farmhand",
+    "name": "Hire a Farmhand",
+    "baseCost": 900,
+    "costGrowth": 3.2,
+    "slotSkill": "farming",
+    "requires": {
+      "skill": "farming",
+      "level": 1
+    },
+    "effects": [
+      {
+        "type": "autoRate",
+        "skill": "farming",
+        "add": 0.2
+      }
+    ]
+  },
+  {
+    "id": "iron_skillet",
+    "name": "Iron Skillet",
+    "baseCost": 1500,
+    "costGrowth": 1.55,
+    "requires": {
+      "skill": "cooking",
+      "level": 1
+    },
+    "effects": [
+      {
+        "type": "clickPower",
+        "skill": "cooking",
+        "add": 1
+      }
+    ]
+  },
+  {
+    "id": "kitchen_hand",
+    "name": "Hire a Cook",
+    "baseCost": 3000,
+    "costGrowth": 3.2,
+    "slotSkill": "cooking",
+    "requires": {
+      "skill": "cooking",
+      "level": 1
+    },
+    "effects": [
+      {
+        "type": "autoRate",
+        "skill": "cooking",
+        "add": 0.2
+      }
+    ]
+  },
+  {
+    "id": "gathering_basket",
+    "name": "Gathering Basket",
+    "baseCost": 2500,
+    "costGrowth": 1.55,
+    "requires": {
+      "skill": "herbalism",
+      "level": 1
+    },
+    "effects": [
+      {
+        "type": "clickPower",
+        "skill": "herbalism",
+        "add": 1
+      }
+    ]
+  },
+  {
+    "id": "herbalist",
+    "name": "Hire a Herbalist",
+    "baseCost": 7000,
+    "costGrowth": 3.2,
+    "slotSkill": "herbalism",
+    "requires": {
+      "skill": "herbalism",
+      "level": 1
+    },
+    "effects": [
+      {
+        "type": "autoRate",
+        "skill": "herbalism",
+        "add": 0.2
+      }
+    ]
+  },
+  {
+    "id": "long_ladle",
+    "name": "Long Ladle",
+    "baseCost": 6000,
+    "costGrowth": 1.55,
+    "requires": {
+      "skill": "brewing",
+      "level": 1
+    },
+    "effects": [
+      {
+        "type": "clickPower",
+        "skill": "brewing",
+        "add": 1
+      }
+    ]
+  },
+  {
+    "id": "brewer",
+    "name": "Hire a Brewer",
+    "baseCost": 12000,
+    "costGrowth": 3.2,
+    "slotSkill": "brewing",
+    "requires": {
+      "skill": "brewing",
+      "level": 1
+    },
+    "effects": [
+      {
+        "type": "autoRate",
+        "skill": "brewing",
+        "add": 0.2
+      }
+    ]
   }
 ]

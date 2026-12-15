@@ -1,0 +1,143 @@
+// Farming: crops grow in plots on their own clock. Farmhands harvest and replant ripe plots;
+// with none, a ripe plot just waits for the player to come and harvest it.
+import { skillById } from "./content";
+import type { NodeDef } from "./content";
+import { D, Decimal } from "./num";
+import type { Mods } from "./modifiers";
+import { autoRate, clickPower, yieldMult, xpMult } from "./modifiers";
+import type { GameState } from "./state";
+
+export interface Plot {
+  /** crop id, or null for bare earth */
+  crop: string | null;
+  /** 0 to 1 = ripe */
+  grown: number;
+}
+
+export interface FarmState {
+  plots: Plot[];
+}
+
+export const FARM = {
+  basePlots: 4,
+  maxPlots: 12,
+  /** a tap on a field with nothing ripe tends it: every plot grows this much per click power */
+  tend: 0.04,
+  /** each farmhand also makes the crops grow this much faster */
+  handGrow: 2.5,
+};
+
+export const newFarm = (): FarmState => ({ plots: [] });
+
+export const cropDef = (id: string | null): NodeDef | undefined =>
+  id ? skillById.get("farming")?.nodes?.find((n) => n.id === id) : undefined;
+
+export const plotCount = (m: Mods) => Math.min(FARM.maxPlots, FARM.basePlots + Math.floor(m.get("farmPlots")));
+
+/** Growth per second as a fraction of the crop's growing time. */
+export function growSpeed(m: Mods): number {
+  return Math.max(0.1, 1 + m.get("autoRateMult", "farming")) * (1 + autoRate(m, "farming") * FARM.handGrow);
+}
+
+function fitPlots(s: GameState, m: Mods): void {
+  const n = plotCount(m);
+  while (s.farm.plots.length < n) s.farm.plots.push({ crop: null, grown: 0 });
+  if (s.farm.plots.length > n) s.farm.plots.length = n;
+}
+
+export interface Harvest {
+  item: string;
+  qty: Decimal;
+  xp: number;
+  plots: number;
+}
+
+function reap(_s: GameState, m: Mods, plot: Plot, out: Harvest | null, xpFactor: number, add: (item: string, q: Decimal) => void, addXp: (xp: number) => void): Harvest | null {
+  const def = cropDef(plot.crop);
+  if (!def) return out;
+  const qty = D((def.yield ?? 6) * yieldMult(m, "farming"));
+  const xp = def.xp * (def.yield ?? 6) * xpMult(m, "farming") * xpFactor;
+  add(def.item, qty);
+  addXp(xp);
+  if (!out || out.item !== def.item) out = { item: def.item, qty: D(0), xp: 0, plots: 0 };
+  out.qty = out.qty.add(qty);
+  out.xp += xp;
+  out.plots++;
+  return out;
+}
+
+/** Time passing on the farm. Farmhands harvest and replant; ripe plots wait for the player otherwise. */
+export function tickFarm(
+  s: GameState,
+  m: Mods,
+  dt: number,
+  crop: NodeDef | undefined,
+  xpFactor: number,
+  add: (item: string, q: Decimal) => void,
+  addXp: (xp: number) => void,
+): void {
+  fitPlots(s, m);
+  const hands = autoRate(m, "farming") > 0;
+  const speed = growSpeed(m);
+  for (const p of s.farm.plots) {
+    if (!p.crop) {
+      if (hands && crop) p.crop = crop.id;
+      continue;
+    }
+    const def = cropDef(p.crop);
+    if (!def) {
+      p.crop = null;
+      continue;
+    }
+    p.grown += (dt * speed) / (def.grow ?? 60);
+    if (!hands) {
+      p.grown = Math.min(1, p.grown);
+      continue;
+    }
+    // a long offline stretch can ripen a plot more than once
+    let guard = 0;
+    while (p.grown >= 1 && guard++ < 1000) {
+      reap(s, m, p, null, xpFactor, add, addXp);
+      p.grown -= 1;
+      if (crop && p.crop !== crop.id) {
+        p.crop = crop.id;
+        p.grown = 0;
+      }
+    }
+  }
+}
+
+/** A tap on the field: harvest whatever's ripe and replant, or tend the crops if nothing is. */
+export function tapFarm(
+  s: GameState,
+  m: Mods,
+  crop: NodeDef | undefined,
+  add: (item: string, q: Decimal) => void,
+  addXp: (xp: number) => void,
+): (Harvest & { tended: boolean }) | null {
+  fitPlots(s, m);
+  let out: Harvest | null = null;
+  for (const p of s.farm.plots) {
+    if (p.crop && p.grown >= 1) {
+      out = reap(s, m, p, out, 1, add, addXp);
+      p.crop = crop?.id ?? null;
+      p.grown = 0;
+    }
+  }
+  if (out) return { ...out, tended: false };
+  // nothing ripe: plant bare plots and give everything a nudge
+  let planted = false;
+  for (const p of s.farm.plots) {
+    if (!p.crop && crop) {
+      p.crop = crop.id;
+      p.grown = 0;
+      planted = true;
+    }
+    if (p.crop) p.grown = Math.min(1, p.grown + FARM.tend * clickPower(m, "farming"));
+  }
+  if (!crop && !planted && !s.farm.plots.some((p) => p.crop)) return null;
+  const item = crop?.item ?? cropDef(s.farm.plots.find((p) => p.crop)?.crop ?? null)?.item ?? "wheat";
+  return { item, qty: D(0), xp: 0, plots: 0, tended: true };
+}
+
+export const ripePlots = (s: GameState) => s.farm.plots.filter((p) => p.crop && p.grown >= 1).length;

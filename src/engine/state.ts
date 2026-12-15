@@ -1,6 +1,13 @@
+import type { FarmState } from "./farm";
+import { newFarm } from "./farm";
+import type { Buff } from "./buffs";
+import type { ExpeditionState } from "./expeditions";
+import { newExpeditions } from "./expeditions";
+import type { DailyState } from "./daily";
+import { newDaily } from "./daily";
 import { Decimal, D } from "./num";
 import type { Notation } from "./num";
-import { config, items, skills } from "./content";
+import { combatConfig, config, items, skills } from "./content";
 import { newOrders } from "./orders";
 import type { OrdersState } from "./orders";
 
@@ -43,6 +50,10 @@ export interface CombatState {
   /** rare drop progress per item: chance accumulates per kill, a whole drop at 1 */
   dropProgress: Record<string, number>;
   totalKills: number;
+  /** seconds of fighting left before the fighter has to stop and rest */
+  stamina: number;
+  /** seconds of rest left; no fighting until it's 0 */
+  rest: number;
 }
 
 export interface PrestigeState {
@@ -146,6 +157,14 @@ export interface GameState {
   grove: GroveState;
   /** visitors waiting on goods */
   orders: OrdersState;
+  /** crop plots on the farm */
+  farm: FarmState;
+  /** meals and potions working right now */
+  buffs: Buff[];
+  /** crews out on trips */
+  expeditions: ExpeditionState;
+  /** today's tasks and the login streak */
+  daily: DailyState;
   /** the player's local hour while they're playing, null offline; not saved */
   clockHour: number | null;
   /** skillId -> what auto is sticking with and for how many more seconds; not saved */
@@ -163,7 +182,7 @@ export function defaultAutoSell(itemId: string): boolean {
 }
 
 export function newCombat(): CombatState {
-  return { zone: null, progress: 0, zoneKills: {}, dropProgress: {}, totalKills: 0 };
+  return { zone: null, progress: 0, zoneKills: {}, dropProgress: {}, totalKills: 0, stamina: combatConfig.rest.fightSeconds, rest: 0 };
 }
 
 export function newPrestige(now: number): PrestigeState {
@@ -201,6 +220,10 @@ export function newGame(now: number = Date.now()): GameState {
     rng: (now ^ 0x9e3779b9) >>> 0,
     grove: newGrove(),
     orders: newOrders(),
+    farm: newFarm(),
+    buffs: [],
+    expeditions: newExpeditions(),
+    daily: newDaily(),
     clockHour: null,
     autoHold: {},
   };
@@ -249,5 +272,9 @@ export function cloneState(s: GameState): GameState {
       active: s.trials.active ? { ...s.trials.active, start: { ...s.trials.active.start, gold: new Decimal(s.trials.active.start.gold) } } : null,
       completed: { ...s.trials.completed },
     },
+    farm: { plots: s.farm.plots.map((p) => ({ ...p })) },
+    buffs: s.buffs.map((b) => ({ ...b })),
+    expeditions: { ...s.expeditions, trips: s.expeditions.trips.map((t) => ({ ...t })) },
+    daily: { ...s.daily, tasks: s.daily.tasks.map((t) => ({ ...t })), xp: { ...s.daily.xp } },
   };
 }

@@ -32,7 +32,7 @@ function maxed(s: GameState, skill: string): void {
 describe("Deepwild tiers", () => {
   it("open with skill level and the matching Deepwild zone reached once", () => {
     const s = newGame(0);
-    for (const b of ["quarry", "dock", "forge", "training_yard"]) s.buildings[b] = 1;
+    for (const b of ["quarry", "dock", "forge", "training_yard", "farmstead", "kitchen", "herb_garden", "brewhouse"]) s.buildings[b] = 1;
     const forestry = skillById.get("forestry")!;
     maxed(s, "forestry");
     maxed(s, "joinery");

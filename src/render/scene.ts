@@ -1,4 +1,7 @@
-import { Atlas, rnd, shade } from "./atlas";
+import { Atlas, METALS, rnd, shade } from "./atlas";
+import { CAULDRON, FIELD, HEARTH, MEADOW, drawBrewers, drawCauldron, drawCooks, drawFarmhands, drawField, drawHearth, drawHerbalists, drawMeadow } from "./homestead";
+import { dockExtension, drawBanners, drawBoat, drawChimney, drawCrucibles, drawDockExtension, drawDummies, drawFishRack, drawMineCart, drawPlankStack, drawToolRack, drawWoodpile, upgradeStage } from "./growth";
+import type { Pen } from "./homestead";
 import { CAMP_EVENTS } from "../engine/camp";
 import type { CampEventKind } from "../engine/camp";
 import { WEAR_GLOW, WEAR_UNDER } from "./wear";
@@ -7,14 +10,14 @@ import { enemyFrame, enemyLook } from "./beasts";
 import { FLOOR_PAD, bakeArenaFloor, drawFloorGlow, drawWeather, themeFor } from "./arenaFloor";
 import type { ArenaFloor, ArenaTheme } from "./arenaFloor";
 import type { EnemyLook } from "./beasts";
-import { fmt } from "../engine/num";
+import { fmt, fmtTime } from "../engine/num";
 import type { Decimal } from "../engine/num";
-import { buildingById, itemById, skillById, skills, upgrades, zoneById } from "../engine/content";
+import { buildingById, combatConfig, itemById, recipesBySkill, skillById, skills, toolsBySkill, upgrades, zoneById } from "../engine/content";
 import type { SkillDef, StationKind } from "../engine/content";
 import type { GameState } from "../engine/state";
 import { currentNode, currentRecipe, skillUnlocked } from "../engine/sim";
 import { combatStats, combatStatus, currentFoe, fightOdds, foeOf } from "../engine/combat";
-import { computeMods } from "../engine/modifiers";
+import { bestOwned, computeMods } from "../engine/modifiers";
 import type { Mods } from "../engine/modifiers";
 
 /** Particles live on the ground plane plus a height (z) so chips arc and bounce. */
@@ -236,6 +239,32 @@ const BENCH_W = 150;
 const BENCH_H = 68;
 const ARENA_R = 120;
 
+/**
+ * Metal colour a skill's workers carry: the best tool owned if the skill has tools, otherwise
+ * the best bar the smiths can make, since that's what the camp's tools would be forged from.
+ */
+function tierColor(s: GameState, skill: string): string | null {
+  const list = toolsBySkill.get(skill);
+  if (list) return bestOwned(s, list)?.color ?? null;
+  if (!skillUnlocked(s, "smithing")) return null;
+  let best: string | null = null;
+  for (const r of recipesBySkill.get("smithing") ?? []) {
+    if (!r.output.item.endsWith("_bar") || (s.skills.smithing?.level ?? 1) < r.level) continue;
+    best = itemById.get(r.output.item)?.color ?? best;
+  }
+  return best;
+}
+
+function toolColor(s: GameState, skill: string, fallback: string): string {
+  return tierColor(s, skill) ?? fallback;
+}
+
+/** Tool frame tinted to the skill's metal, e.g. `axe@#c8794a`. */
+function toolFrame(s: GameState, skill: string, tool: string): string {
+  const c = tierColor(s, skill);
+  return c && METALS.includes(c) ? `${tool}@${c}` : tool;
+}
+
 function helperCount(s: GameState, skill: string): number {
   let n = 0;
   for (const u of upgrades) if (u.effects.some((e) => e.type === "autoRate" && e.skill === skill)) n += s.upgrades[u.id] ?? 0;
@@ -268,6 +297,14 @@ function stationHalfSize(kind: StationKind): { w: number; h: number } {
       return { w: 85, h: 60 };
     case "arena":
       return { w: ARENA_R, h: ARENA_R };
+    case "field":
+      return FIELD;
+    case "meadow":
+      return MEADOW;
+    case "hearth":
+      return HEARTH;
+    case "cauldron":
+      return CAULDRON;
   }
 }
 
@@ -660,7 +697,7 @@ export class Scene {
       const hs = stationHalfSize(st.kind);
       const nx = (p.x - st.x) / hs.w;
       const ny = (p.y - st.y) / hs.h;
-      const boxy = st.kind === "bench" || st.kind === "forge";
+      const boxy = st.kind === "bench" || st.kind === "forge" || st.kind === "field" || st.kind === "hearth";
       const inside = boxy ? Math.abs(nx) < 1 && Math.abs(ny) < 1 : nx * nx + ny * ny < 1.05;
       if (inside) return { skill: sk.id, locked: !skillUnlocked(s, sk.id) };
     }
@@ -969,6 +1006,8 @@ export class Scene {
       }
     }
     if (s.settings.floatingText) {
+      // a farm tap with nothing ripe just tends the crops
+      if (qty.lte(0)) return this.float("Tended", p.x, p.y - 12, "#c8f0a0", 15);
       this.float(`+${fmt(qty, s.settings.notation)} ${itemName}`, p.x, p.y - 12, "#fff4d6", 17);
       this.float(`+${fmt(xp, s.settings.notation)} XP`, p.x, p.y + 10, "#9be58a", 14);
     }
@@ -1283,20 +1322,79 @@ export class Scene {
   }
 
   private drawStation(s: GameState, sk: SkillDef, mods: Mods): void {
+    const { x, y } = sk.station;
+    const pen = this.pen;
     switch (sk.station.kind) {
       case "tree":
+        drawWoodpile(pen, s, x + 122, y + 66, itemById.get(currentNode(s, sk.id)?.item ?? "")?.color ?? "#7a5230");
         return this.drawTree(s, sk);
       case "rock":
+        drawMineCart(pen, upgradeStage(s, ["sturdy_pick", "miner"]), x - 122, y - 6, currentNode(s, sk.id)?.color ?? "#c8794a", tierColor(s, sk.id));
         return this.drawRock(s, sk);
       case "pond":
+        drawFishRack(pen, s, x + 118, y - POND_RY - 8, currentNode(s, sk.id)?.color ?? "#d9a441");
         return this.drawPond(s, sk);
-      case "bench":
+      case "bench": {
+        const r = currentRecipe(s, sk.id);
+        const wood = itemById.get(r ? Object.keys(r.inputs)[0] : "")?.color ?? "#c9a26e";
+        drawToolRack(pen, s, x - BENCH_W / 2 - 46, y - 14, toolColor(s, sk.id, "#9aa0a6"));
+        drawPlankStack(pen, s, x + BENCH_W / 2 + 46, y, wood);
         return this.drawBench(s, sk);
+      }
       case "forge":
-        return this.drawForge(s, sk);
+        drawCrucibles(pen, s, x - 70, y + 50, toolColor(s, sk.id, "#ff9a40"));
+        this.drawForge(s, sk);
+        drawChimney(pen, s, x - 84, y - 34, this.lowFx);
+        return;
       case "arena":
-        return this.drawArena(s, sk, mods);
+        this.drawArena(s, sk, mods);
+        drawDummies(pen, upgradeStage(s, ["sparring"]), x, y, ARENA_R);
+        drawBanners(pen, s, x, y, ARENA_R + 8, "#b0452f");
+        return;
+      case "field":
+        return this.drawFarm(s, sk);
+      case "meadow":
+        return this.drawHerbs(s, sk);
+      case "hearth":
+        return this.drawKitchen(s, sk);
+      case "cauldron":
+        return this.drawBrewery(s, sk);
     }
+  }
+
+  private get pen(): Pen {
+    return { ctx: this.ctx, atlas: this.atlas, time: this.time };
+  }
+
+  private drawFarm(s: GameState, sk: SkillDef): void {
+    const { x, y } = sk.station;
+    drawField(this.pen, x, y, s.farm.plots);
+    drawFarmhands(this.pen, x, y, s.farm.plots, Math.min(helperCount(s, sk.id), MAX_VISIBLE_HELPERS), toolColor(s, sk.id, "#9aa0a6"));
+  }
+
+  private drawHerbs(s: GameState, sk: SkillDef): void {
+    const { x, y } = sk.station;
+    const node = currentNode(s, sk.id);
+    const herb = itemById.get(node?.item ?? "")?.color ?? node?.color ?? "#5fd08a";
+    drawMeadow(this.pen, x, y, herb, s.skills[sk.id]?.level ?? 1);
+    drawHerbalists(this.pen, x, y, Math.min(helperCount(s, sk.id), MAX_VISIBLE_HELPERS), toolColor(s, sk.id, "#c8ccd0"), herb);
+  }
+
+  private drawKitchen(s: GameState, sk: SkillDef): void {
+    const { x, y } = sk.station;
+    const r = currentRecipe(s, sk.id);
+    const veg = Object.keys(r?.inputs ?? {}).map((id) => itemById.get(id)?.color ?? "#e08a3a");
+    drawHearth(this.pen, x, y, itemById.get(r?.output.item ?? "")?.color ?? "#c9773a", (s.skills[sk.id]?.level ?? 1) >= 10, veg);
+    drawCooks(this.pen, x, y, Math.min(helperCount(s, sk.id), MAX_VISIBLE_HELPERS), toolColor(s, sk.id, "#d0d4d8"), veg, (s.skills[sk.id]?.level ?? 1) >= 10);
+  }
+
+  private drawBrewery(s: GameState, sk: SkillDef): void {
+    const { x, y } = sk.station;
+    const r = currentRecipe(s, sk.id);
+    const brew = itemById.get(r?.output.item ?? "")?.color ?? "#6fe0a0";
+    drawCauldron(this.pen, x, y, brew, 2 + Math.floor((s.skills[sk.id]?.level ?? 1) / 10));
+    const herb = itemById.get(Object.keys(r?.inputs ?? {})[0] ?? "")?.color ?? "#6dbb4a";
+    drawBrewers(this.pen, x, y, Math.min(helperCount(s, sk.id), MAX_VISIBLE_HELPERS), "#8a5f38", brew, herb);
   }
 
   private drawTree(s: GameState, sk: SkillDef): void {
@@ -1320,6 +1418,7 @@ export class Scene {
    */
   private woodcutters(s: GameState, sk: SkillDef, nodeId: string, chip: string, canopyScale: number): void {
     const ctx = this.ctx;
+    const axe = toolFrame(s, sk.id, "axe");
     const { x: cx, y: cy } = sk.station;
     const n = helperCount(s, sk.id);
     const shown = Math.min(n, MAX_VISIBLE_HELPERS);
@@ -1366,7 +1465,7 @@ export class Scene {
       ctx.translate(hx, hy);
       ctx.rotate(rot);
       ctx.scale(1 - raise * 0.45, 1);
-      this.atlas.draw(ctx, "axe", 0, 0, 1.1);
+      this.atlas.draw(ctx, axe, 0, 0, 1.1);
       ctx.restore();
       const prev = last[i] ?? u;
       if (prev < 0.65 && u >= 0.65 && s.settings.particles && this.particles.length < MAX_PARTICLES - 50) {
@@ -1775,12 +1874,17 @@ export class Scene {
     ctx.fill();
     ctx.restore();
     this.atlas.draw(ctx, "dock", x - 20, y - POND_RY + 30, 1.2);
+    // the dock reaches further out, and a boat turns up, as fishing is upgraded
+    const stage = upgradeStage(s, ["fine_bait", "angler"]);
+    const ext = dockExtension(stage);
+    drawDockExtension(this.pen, stage, x - 20, y - POND_RY + 84);
+    if (stage >= 2) drawBoat(this.pen, x + 24, y - POND_RY + 84 + ext * 0.4);
     // anglers on the dock and shore, with lines and bobbers
     const n = Math.min(helperCount(s, sk.id), MAX_VISIBLE_HELPERS);
     // anglers stand on the bank, just outside the wobbly shore
     const bank = (a: number, k = 1.1) => [x + Math.cos(a) * POND_RX * Scene.shore(a) * k, y + Math.sin(a) * POND_RY * Scene.shore(a) * k];
     const spots: [number, number, number][] = [
-      [x - 20, y - POND_RY + 72, Math.PI / 2],
+      [x - 20, y - POND_RY + 72 + ext, Math.PI / 2],
       [...bank(Math.PI), 0] as [number, number, number],
       [...bank(0), Math.PI] as [number, number, number],
       [...bank(1.15), -Math.PI / 2 - 0.4] as [number, number, number],
@@ -1886,6 +1990,17 @@ export class Scene {
     ctx.moveTo(hx + (tipX - hx) * 0.4, hy + (tipY - hy) * 0.4);
     ctx.lineTo(tipX, tipY);
     ctx.stroke();
+    // the reel shows the rod's metal
+    const reel = tierColor(s, "fishing");
+    if (reel) {
+      ctx.fillStyle = reel;
+      ctx.beginPath();
+      ctx.arc(hx + (tipX - hx) * 0.12, hy + (tipY - hy) * 0.12, 2.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(20,14,8,0.7)";
+      ctx.lineWidth = 0.8;
+      ctx.stroke();
+    }
     // splashes and the catch
     const last = (this.lastSwing[`angler${i}`] ??= [u]);
     const prev = last[0];
@@ -2066,6 +2181,11 @@ export class Scene {
       if (boss && fighting && !dying) this.bossSwing(s, px, py, elx, ely, size);
       else this.bossWarn = false;
       const msg = status === "outmatched" ? "Too strong! Level up or forge better gear" : status === "resting" ? "Out of food: resting between fights" : "";
+      if (status === "tired") {
+        this.drawRest(s, x, y);
+        if (theme && s.settings.particles) drawWeather(ctx, theme, x, y, ARENA_R, this.time, this.floorMix);
+        return;
+      }
       if (msg) this.outlined(msg, x, y - ARENA_R + 18, "#ffcf8a", 13);
     } else {
       this.outlined("Resting: press Start fighting in the Combat panel", x, y - 30, "#ffe2b0", 13);
@@ -2096,6 +2216,63 @@ export class Scene {
     this.bar(px, py - 30, 50, zone ? this.hp.player : playerFrac, "#6ad06a");
     if (theme && s.settings.particles) drawWeather(ctx, theme, x, y, ARENA_R, this.time, this.floorMix);
     if (st.hazard) this.hazardMark(s, st.hazard.id, st.hazard.name, st.warded, fx, fy, x, y, dt);
+  }
+
+  /**
+   * Mandatory rest: the fighter sits on a bedroll at the edge of the ring, sword stuck in the
+   * dirt beside them, breathing slowly, with a ring counting down the rest.
+   */
+  private drawRest(s: GameState, x: number, y: number): void {
+    const ctx = this.ctx;
+    const bx = x - ARENA_R * 0.5;
+    const by = y + ARENA_R * 0.42;
+    const t = this.time;
+    // bedroll
+    ctx.fillStyle = "rgba(20,12,4,0.3)";
+    ctx.beginPath();
+    ctx.roundRect(bx - 20 + 3, by - 11 + 4, 40, 22, 8);
+    ctx.fill();
+    ctx.fillStyle = "#3d6fa8";
+    ctx.beginPath();
+    ctx.roundRect(bx - 20, by - 11, 40, 22, 8);
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "#1d2a3a";
+    ctx.stroke();
+    ctx.fillStyle = "#e9dcc0";
+    ctx.beginPath();
+    ctx.roundRect(bx + 8, by - 8, 10, 16, 4);
+    ctx.fill();
+    ctx.fillStyle = "rgba(255,255,255,0.25)";
+    ctx.fillRect(bx - 16, by - 9, 22, 3);
+    // sword stuck in the dirt
+    this.atlas.draw(ctx, "softshadow", bx - 30, by + 2, 0.12);
+    this.atlas.draw(ctx, "sword", bx - 30, by - 10, 1.1, Math.PI / 2 + 0.25);
+    // the fighter sits up on the roll, breathing slow
+    const breathe = 1 + Math.sin(t * 1.4) * 0.035;
+    this.atlas.draw(ctx, "softshadow", bx + 3, by + 5, 0.4);
+    this.atlas.draw(ctx, "fighter", bx, by, 1.25 * breathe, -Math.PI / 2 + Math.sin(t * 0.7) * 0.05);
+    // drifting z's
+    for (let i = 0; i < 3; i++) {
+      const u = (t * 0.45 + i / 3) % 1;
+      ctx.globalAlpha = Math.sin(u * Math.PI);
+      this.outlined("z", bx + 10 + u * 16 + Math.sin(u * 6 + i) * 3, by - 18 - u * 30, "#e8f0ff", 10 + u * 6);
+    }
+    ctx.globalAlpha = 1;
+    // rest left, as a ring filling back up
+    const { restSeconds } = combatConfig.rest;
+    const k = 1 - s.combat.rest / restSeconds;
+    ctx.lineCap = "round";
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = "rgba(0,0,0,0.45)";
+    ctx.beginPath();
+    ctx.arc(bx, by - 2, 30, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = "#9be06a";
+    ctx.beginPath();
+    ctx.arc(bx, by - 2, 30, -Math.PI / 2, -Math.PI / 2 + k * Math.PI * 2);
+    ctx.stroke();
+    this.outlined(`Resting ${fmtTime(s.combat.rest)}`, x, y - ARENA_R + 18, "#c8f0a0", 13);
   }
 
   /** Lantern light, the charm's glint, the talisman's hum: a soft pulse at the piece. */
@@ -2451,6 +2628,7 @@ export class Scene {
   /** Miners round the rock, bringing their picks down onto its edge. */
   private minerHelpers(s: GameState, sk: SkillDef, rock: string, rockScale: number, chip: string): void {
     const ctx = this.ctx;
+    const pick = toolFrame(s, sk.id, "pick");
     const n = helperCount(s, sk.id);
     const shown = Math.min(n, MAX_VISIBLE_HELPERS);
     const { x: cx, y: cy } = sk.station;
@@ -2475,7 +2653,7 @@ export class Scene {
       ctx.translate(hx, hy);
       ctx.rotate(face);
       ctx.scale(reach, 1);
-      this.atlas.draw(ctx, "pick", 0, 0, 1.15);
+      this.atlas.draw(ctx, pick, 0, 0, 1.15);
       ctx.restore();
       const prev = last[i] ?? t;
       if (prev < STRIKE_AT && t >= STRIKE_AT) {
@@ -2521,7 +2699,7 @@ export class Scene {
       ctx.translate(hx, hy);
       ctx.rotate(face);
       ctx.scale(reach, 1);
-      this.atlas.draw(ctx, tool, 0, 0, 1);
+      this.atlas.draw(ctx, toolFrame(s, sk.id, tool), 0, 0, 1);
       ctx.restore();
       const prev = last[i] ?? t;
       if (prev < STRIKE_AT && t >= STRIKE_AT && s.settings.particles && this.particles.length < MAX_PARTICLES - 50)
@@ -2537,6 +2715,7 @@ export class Scene {
    */
   private smithHelpers(s: GameState, sk: SkillDef): void {
     const ctx = this.ctx;
+    const hammer = toolFrame(s, sk.id, "hammer");
     const n = helperCount(s, sk.id);
     const shown = Math.min(n, 4);
     const { x, y } = sk.station;
@@ -2604,7 +2783,7 @@ export class Scene {
       ctx.translate(hx, hy);
       ctx.rotate(aim);
       ctx.scale(reach, 1);
-      this.atlas.draw(ctx, "hammer", 0, 0, 1.1);
+      this.atlas.draw(ctx, hammer, 0, 0, 1.1);
       ctx.restore();
       const prev = last[i] ?? t;
       if (prev < STRIKE_AT && t >= STRIKE_AT && s.settings.particles && this.particles.length < MAX_PARTICLES - 50) {
@@ -2648,6 +2827,10 @@ export class Scene {
       else if (kind === "pond") label = `${currentNode(s, sk.id)?.name} pond`;
       else if (kind === "bench") label = "Workbench";
       else if (kind === "forge") label = "Forge";
+      else if (kind === "field") label = `${currentNode(s, sk.id)?.name} field`;
+      else if (kind === "meadow") label = `${currentNode(s, sk.id)?.name} meadow`;
+      else if (kind === "hearth") label = "Kitchen";
+      else if (kind === "cauldron") label = "Brewery";
       else if (kind === "arena") label = (s.combat.zone && zoneById(s.combat.zone)?.name) || "Training yard";
       ctx.globalAlpha = s.focus === sk.id ? 1 : 0.85;
       this.outlined(label, x, ly, "#ffffff", 14);

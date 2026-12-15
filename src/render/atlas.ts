@@ -259,10 +259,116 @@ function paintPerson(tunic: string, hair: string): Painter {
 }
 
 /** Axe lying along +x from its grip. */
-const paintAxe: Painter = (g, w, h) => {
+/** Metal colours tools come in, one per smithing tier. Tinted tool frames are named `axe@<colour>`. */
+export const METALS = [...new Set(items.filter((i) => i.category === "tools").map((i) => i.color))];
+
+type Hat = "straw" | "scarf" | "toque" | "brim";
+
+/**
+ * A homestead worker: the usual body with a bold outline and a hat that says what they do.
+ * Faces +x like everyone else; the hat sits on the head at (cx + w*0.04, cy).
+ */
+function paintWorker(tunic: string, hair: string, hat: Hat, apron?: string): Painter {
+  const body = paintPerson(tunic, hair);
+  return (g, w, h) => {
+    const cx = w * 0.45;
+    const cy = h / 2;
+    const ink = "rgba(28,18,10,0.9)";
+    // chunky outline round the shoulders first, so the body paints over its inner half
+    g.lineWidth = w * 0.07;
+    g.strokeStyle = ink;
+    g.beginPath();
+    g.ellipse(cx, cy, w * 0.2, h * 0.4, 0, 0, Math.PI * 2);
+    g.stroke();
+    body(g, w, h);
+    if (apron) {
+      g.fillStyle = apron;
+      g.beginPath();
+      g.ellipse(cx + w * 0.08, cy, w * 0.07, h * 0.24, 0, 0, Math.PI * 2);
+      g.fill();
+    }
+    const hx = cx + w * 0.04;
+    const hy = cy;
+    const disc = (r: number, fill: string, x = hx, y = hy) => {
+      g.fillStyle = fill;
+      g.beginPath();
+      g.arc(x, y, r, 0, Math.PI * 2);
+      g.fill();
+    };
+    const outline = (r: number, x = hx, y = hy) => {
+      g.lineWidth = w * 0.045;
+      g.strokeStyle = ink;
+      g.beginPath();
+      g.arc(x, y, r, 0, Math.PI * 2);
+      g.stroke();
+    };
+    switch (hat) {
+      case "straw": {
+        // wide straw hat with a red band
+        outline(w * 0.27);
+        disc(w * 0.27, "#e6c46a");
+        g.strokeStyle = "rgba(150,110,40,0.55)";
+        g.lineWidth = w * 0.02;
+        for (let i = 0; i < 10; i++) {
+          const a = (i / 10) * Math.PI * 2;
+          g.beginPath();
+          g.moveTo(hx + Math.cos(a) * w * 0.14, hy + Math.sin(a) * w * 0.14);
+          g.lineTo(hx + Math.cos(a) * w * 0.26, hy + Math.sin(a) * w * 0.26);
+          g.stroke();
+        }
+        disc(w * 0.14, "#c0392b");
+        disc(w * 0.115, "#f0d27e");
+        disc(w * 0.05, "rgba(255,255,255,0.45)", hx - w * 0.04, hy - w * 0.04);
+        break;
+      }
+      case "scarf": {
+        // headscarf knotted at the back
+        disc(w * 0.06, "#3f8f4a", hx - w * 0.2, hy);
+        outline(w * 0.18);
+        disc(w * 0.18, "#4fae5c");
+        g.fillStyle = "#e8f0c8";
+        for (const [dx, dy] of [[-0.06, -0.08], [0.05, 0.06], [-0.02, 0.1], [0.08, -0.05]]) {
+          g.beginPath();
+          g.arc(hx + dx * w, hy + dy * w, w * 0.022, 0, Math.PI * 2);
+          g.fill();
+        }
+        disc(w * 0.05, "rgba(255,255,255,0.35)", hx - w * 0.05, hy - w * 0.05);
+        break;
+      }
+      case "toque": {
+        // puffy cook's hat
+        outline(w * 0.2);
+        for (const [dx, dy] of [[-0.07, -0.06], [0.06, -0.07], [-0.06, 0.07], [0.07, 0.06]]) {
+          outline(w * 0.1, hx + dx * w, hy + dy * w);
+        }
+        disc(w * 0.2, "#f7f4ee");
+        for (const [dx, dy] of [[-0.07, -0.06], [0.06, -0.07], [-0.06, 0.07], [0.07, 0.06]]) disc(w * 0.1, "#ffffff", hx + dx * w, hy + dy * w);
+        disc(w * 0.08, "#e4ddd0");
+        break;
+      }
+      case "brim": {
+        // wide floppy brim with a tall crown, seen from above
+        outline(w * 0.29);
+        disc(w * 0.29, "#4a2f6a");
+        disc(w * 0.2, "#5e3d86");
+        disc(w * 0.13, "#7550a6");
+        disc(w * 0.06, "#8d68c0", hx - w * 0.03, hy - w * 0.02);
+        g.strokeStyle = "#e0b84a";
+        g.lineWidth = w * 0.035;
+        g.beginPath();
+        g.arc(hx, hy, w * 0.2, 0, Math.PI * 2);
+        g.stroke();
+        break;
+      }
+    }
+  };
+}
+
+const paintAxe: Painter = (g, w, h) => tintAxe("#c9d1d8")(g, w, h);
+const tintAxe = (metal: string): Painter => (g, w, h) => {
   g.fillStyle = "#8a5a33";
   g.fillRect(0, h * 0.42, w * 0.85, h * 0.16);
-  g.fillStyle = "#c9d1d8";
+  g.fillStyle = metal;
   g.beginPath();
   g.moveTo(w * 0.7, h * 0.45);
   g.lineTo(w * 0.78, h * 0.02);
@@ -271,11 +377,15 @@ const paintAxe: Painter = (g, w, h) => {
   g.fill();
 };
 
-const paintHammer: Painter = (g, w, h) => {
+const paintHammer: Painter = (g, w, h) => tintHammer("#8f979e")(g, w, h);
+const tintHammer = (metal: string): Painter => (g, w, h) => {
   g.fillStyle = "#8a5a33";
   g.fillRect(0, h * 0.4, w * 0.8, h * 0.2);
-  g.fillStyle = "#8f979e";
+  g.fillStyle = metal;
   g.fillRect(w * 0.72, h * 0.08, w * 0.26, h * 0.84);
+  // a darker face so pale metals still read against the ground
+  g.fillStyle = "rgba(0,0,0,0.25)";
+  g.fillRect(w * 0.92, h * 0.08, w * 0.06, h * 0.84);
 };
 
 /** A worn plank workbench from above: boards, a vise, tools, a stack of planks and shavings round it. */
@@ -1300,10 +1410,11 @@ const paintSword: Painter = (g, w, h) => {
   g.fill();
 };
 
-const paintPick: Painter = (g, w, h) => {
+const paintPick: Painter = (g, w, h) => tintPick("#9aa1a8")(g, w, h);
+const tintPick = (metal: string): Painter => (g, w, h) => {
   g.fillStyle = "#8a5a33";
   g.fillRect(0, h * 0.42, w * 0.82, h * 0.16);
-  g.fillStyle = "#9aa1a8";
+  g.fillStyle = metal;
   g.beginPath();
   g.moveTo(w * 0.82, h * 0.5);
   g.quadraticCurveTo(w * 0.95, h * 0.1, w * 0.68, h * 0.0);
@@ -1396,8 +1507,17 @@ export class Atlas {
     defs.push(["visitor_b", 28, 28, paintPerson("#9a7a3a", "#2a1a10")]);
     defs.push(["visitor_c", 28, 28, paintPerson("#6a5a8a", "#c8c0b0")]);
     defs.push(["porter", 28, 28, paintPerson("#7a6040", "#4a2a14")]);
+    defs.push(["farmhand", 28, 28, paintWorker("#5d86c4", "#6a4a24", "straw", "#3e5f92")]);
+    defs.push(["herbalist", 28, 28, paintWorker("#8a6a44", "#d8c8a8", "scarf")]);
+    defs.push(["cook", 28, 28, paintWorker("#e8e0d0", "#3a2a1a", "toque", "#c0392b")]);
+    defs.push(["brewer", 28, 28, paintWorker("#3d6b5a", "#2a1a10", "brim")]);
     defs.push(["sword", 30, 10, paintSword]);
     defs.push(["pick", 24, 14, paintPick]);
+    for (const c of METALS) {
+      defs.push([`axe@${c}`, 26, 12, tintAxe(c)]);
+      defs.push([`pick@${c}`, 24, 14, tintPick(c)]);
+      defs.push([`hammer@${c}`, 20, 10, tintHammer(c)]);
+    }
     defs.push(["dock", 40, 90, paintJetty]);
     defs.push(["anvil", 66, 58, paintAnvil]);
     defs.push(["furnace", 104, 80, paintFurnace]);
@@ -1448,7 +1568,8 @@ export class Atlas {
       if (name.startsWith("rock_") || name.startsWith("canopy_")) this.edges.set(name, edgeProfile(g, w, h));
       ctx.drawImage(c, fx, fy);
       // tools pivot at their grip, everything else at the centre
-      const grip = name === "axe" || name === "hammer" || name === "sword" || name === "pick";
+      const base = name.split("@")[0];
+      const grip = base === "axe" || base === "hammer" || base === "sword" || base === "pick";
       this.frames.set(name, { x: fx, y: fy, w, h, ax: grip ? 0 : w / 2, ay: h / 2 });
     }
   }

@@ -1240,5 +1240,491 @@
     "value": 150000,
     "color": "#4aa87a",
     "ward": "tangle"
+  },
+  {
+    "id": "wheat",
+    "name": "Wheat",
+    "kind": "resource",
+    "category": "crops",
+    "value": 1.5,
+    "color": "#e4c25a"
+  },
+  {
+    "id": "carrot",
+    "name": "Carrot",
+    "kind": "resource",
+    "category": "crops",
+    "value": 4,
+    "color": "#ee8a2e"
+  },
+  {
+    "id": "potato",
+    "name": "Potato",
+    "kind": "resource",
+    "category": "crops",
+    "value": 10,
+    "color": "#b98d55"
+  },
+  {
+    "id": "pumpkin",
+    "name": "Pumpkin",
+    "kind": "resource",
+    "category": "crops",
+    "value": 28,
+    "color": "#e9762b"
+  },
+  {
+    "id": "sunberry",
+    "name": "Sunberry",
+    "kind": "resource",
+    "category": "crops",
+    "value": 85,
+    "color": "#f4d03f"
+  },
+  {
+    "id": "emberpepper",
+    "name": "Emberpepper",
+    "kind": "resource",
+    "category": "crops",
+    "value": 250,
+    "color": "#d8342a"
+  },
+  {
+    "id": "frostmelon",
+    "name": "Frostmelon",
+    "kind": "resource",
+    "category": "crops",
+    "value": 750,
+    "color": "#9fd8e8"
+  },
+  {
+    "id": "starbean",
+    "name": "Starbean",
+    "kind": "resource",
+    "category": "crops",
+    "value": 2300,
+    "color": "#a58cf0"
+  },
+  {
+    "id": "heartroot",
+    "name": "Heartroot",
+    "kind": "resource",
+    "category": "crops",
+    "value": 6900,
+    "color": "#c93a5a"
+  },
+  {
+    "id": "mint",
+    "name": "Mint",
+    "kind": "resource",
+    "category": "herbs",
+    "value": 1.5,
+    "color": "#5fd08a"
+  },
+  {
+    "id": "sage",
+    "name": "Sage",
+    "kind": "resource",
+    "category": "herbs",
+    "value": 4,
+    "color": "#9bb59a"
+  },
+  {
+    "id": "lavender",
+    "name": "Lavender",
+    "kind": "resource",
+    "category": "herbs",
+    "value": 10,
+    "color": "#a487e0"
+  },
+  {
+    "id": "moonpetal",
+    "name": "Moonpetal",
+    "kind": "resource",
+    "category": "herbs",
+    "value": 28,
+    "color": "#dfe6ff"
+  },
+  {
+    "id": "emberroot",
+    "name": "Emberroot",
+    "kind": "resource",
+    "category": "herbs",
+    "value": 85,
+    "color": "#e2602a"
+  },
+  {
+    "id": "frostcap",
+    "name": "Frostcap",
+    "kind": "resource",
+    "category": "herbs",
+    "value": 250,
+    "color": "#8fd0f0"
+  },
+  {
+    "id": "glowshroom",
+    "name": "Glowshroom",
+    "kind": "resource",
+    "category": "herbs",
+    "value": 750,
+    "color": "#b8f05a"
+  },
+  {
+    "id": "starbloom",
+    "name": "Starbloom",
+    "kind": "resource",
+    "category": "herbs",
+    "value": 2300,
+    "color": "#c6a0ff"
+  },
+  {
+    "id": "heartvine",
+    "name": "Heartvine",
+    "kind": "resource",
+    "category": "herbs",
+    "value": 6900,
+    "color": "#e0406a"
+  },
+  {
+    "id": "grilled_sunfish",
+    "name": "Grilled Sunfish",
+    "kind": "product",
+    "category": "meals",
+    "value": 6,
+    "color": "#e9a84e",
+    "heal": 16,
+    "buff": {
+      "seconds": 300,
+      "effects": [
+        {
+          "type": "xpMult",
+          "skill": "combat",
+          "add": 0.1
+        }
+      ]
+    }
+  },
+  {
+    "id": "wheat_bread",
+    "name": "Wheat Bread",
+    "kind": "product",
+    "category": "meals",
+    "value": 9,
+    "color": "#d9a85a",
+    "heal": 20,
+    "buff": {
+      "seconds": 300,
+      "effects": [
+        {
+          "type": "xpMult",
+          "add": 0.05
+        }
+      ]
+    }
+  },
+  {
+    "id": "trout_stew",
+    "name": "Trout Stew",
+    "kind": "product",
+    "category": "meals",
+    "value": 24,
+    "color": "#c9773a",
+    "heal": 45,
+    "buff": {
+      "seconds": 300,
+      "effects": [
+        {
+          "type": "maxHpAdd",
+          "add": 30
+        }
+      ]
+    }
+  },
+  {
+    "id": "potato_bake",
+    "name": "Potato Bake",
+    "kind": "product",
+    "category": "meals",
+    "value": 60,
+    "color": "#d8b06a",
+    "heal": 80,
+    "buff": {
+      "seconds": 300,
+      "effects": [
+        {
+          "type": "defenseAdd",
+          "add": 4
+        }
+      ]
+    }
+  },
+  {
+    "id": "pumpkin_pie",
+    "name": "Pumpkin Pie",
+    "kind": "product",
+    "category": "meals",
+    "value": 140,
+    "color": "#e58a3a",
+    "heal": 140,
+    "buff": {
+      "seconds": 300,
+      "effects": [
+        {
+          "type": "xpMult",
+          "add": 0.1
+        }
+      ]
+    }
+  },
+  {
+    "id": "pike_skewers",
+    "name": "Pike Skewers",
+    "kind": "product",
+    "category": "meals",
+    "value": 360,
+    "color": "#c8644a",
+    "heal": 260,
+    "buff": {
+      "seconds": 300,
+      "effects": [
+        {
+          "type": "attackMult",
+          "add": 0.15
+        }
+      ]
+    }
+  },
+  {
+    "id": "eel_curry",
+    "name": "Eel Curry",
+    "kind": "product",
+    "category": "meals",
+    "value": 950,
+    "color": "#d2552c",
+    "heal": 480,
+    "buff": {
+      "seconds": 300,
+      "effects": [
+        {
+          "type": "attackMult",
+          "add": 0.25
+        },
+        {
+          "type": "dropMult",
+          "add": 0.1
+        }
+      ]
+    }
+  },
+  {
+    "id": "frost_feast",
+    "name": "Frost Feast",
+    "kind": "product",
+    "category": "meals",
+    "value": 2800,
+    "color": "#9cd6e6",
+    "heal": 900,
+    "buff": {
+      "seconds": 300,
+      "effects": [
+        {
+          "type": "maxHpAdd",
+          "add": 300
+        },
+        {
+          "type": "regenMult",
+          "add": 0.5
+        }
+      ]
+    }
+  },
+  {
+    "id": "starlit_platter",
+    "name": "Starlit Platter",
+    "kind": "product",
+    "category": "meals",
+    "value": 8500,
+    "color": "#b49cf2",
+    "heal": 1700,
+    "buff": {
+      "seconds": 300,
+      "effects": [
+        {
+          "type": "xpMult",
+          "add": 0.25
+        }
+      ]
+    }
+  },
+  {
+    "id": "heartroot_banquet",
+    "name": "Heartroot Banquet",
+    "kind": "product",
+    "category": "meals",
+    "value": 26000,
+    "color": "#c8405e",
+    "heal": 3200,
+    "buff": {
+      "seconds": 300,
+      "effects": [
+        {
+          "type": "globalMult",
+          "add": 0.15
+        }
+      ]
+    }
+  },
+  {
+    "id": "mint_tonic",
+    "name": "Mint Tonic",
+    "kind": "product",
+    "category": "potions",
+    "value": 7,
+    "color": "#6fe0a0",
+    "buff": {
+      "seconds": 180,
+      "effects": [
+        {
+          "type": "xpMult",
+          "add": 0.15
+        }
+      ]
+    }
+  },
+  {
+    "id": "sage_draught",
+    "name": "Sage Draught",
+    "kind": "product",
+    "category": "potions",
+    "value": 20,
+    "color": "#a6c79e",
+    "buff": {
+      "seconds": 180,
+      "effects": [
+        {
+          "type": "yieldMult",
+          "add": 0.2
+        }
+      ]
+    }
+  },
+  {
+    "id": "lavender_calm",
+    "name": "Lavender Calm",
+    "kind": "product",
+    "category": "potions",
+    "value": 50,
+    "color": "#b293ee",
+    "buff": {
+      "seconds": 300,
+      "effects": [
+        {
+          "type": "autoRateMult",
+          "add": 0.25
+        }
+      ]
+    }
+  },
+  {
+    "id": "moonpetal_elixir",
+    "name": "Moonpetal Elixir",
+    "kind": "product",
+    "category": "potions",
+    "value": 130,
+    "color": "#e6ecff",
+    "buff": {
+      "seconds": 300,
+      "effects": [
+        {
+          "type": "sellMult",
+          "add": 0.25
+        }
+      ]
+    }
+  },
+  {
+    "id": "ember_brew",
+    "name": "Ember Brew",
+    "kind": "product",
+    "category": "potions",
+    "value": 380,
+    "color": "#f0703a",
+    "buff": {
+      "seconds": 300,
+      "effects": [
+        {
+          "type": "attackMult",
+          "add": 0.3
+        }
+      ]
+    }
+  },
+  {
+    "id": "frost_tonic",
+    "name": "Frost Tonic",
+    "kind": "product",
+    "category": "potions",
+    "value": 1100,
+    "color": "#9ad8f4",
+    "buff": {
+      "seconds": 300,
+      "effects": [
+        {
+          "type": "yieldMult",
+          "add": 0.4
+        }
+      ]
+    }
+  },
+  {
+    "id": "glow_draught",
+    "name": "Glow Draught",
+    "kind": "product",
+    "category": "potions",
+    "value": 3300,
+    "color": "#c4f46a",
+    "buff": {
+      "seconds": 300,
+      "effects": [
+        {
+          "type": "xpMult",
+          "add": 0.5
+        }
+      ]
+    }
+  },
+  {
+    "id": "star_elixir",
+    "name": "Star Elixir",
+    "kind": "product",
+    "category": "potions",
+    "value": 10000,
+    "color": "#cfaeff",
+    "buff": {
+      "seconds": 300,
+      "effects": [
+        {
+          "type": "sellMult",
+          "add": 0.75
+        }
+      ]
+    }
+  },
+  {
+    "id": "heartvine_philter",
+    "name": "Heartvine Philter",
+    "kind": "product",
+    "category": "potions",
+    "value": 30000,
+    "color": "#ea4f78",
+    "buff": {
+      "seconds": 300,
+      "effects": [
+        {
+          "type": "globalMult",
+          "add": 0.3
+        }
+      ]
+    }
   }
 ]

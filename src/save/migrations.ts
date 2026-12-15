@@ -3,9 +3,15 @@
  * Add a new entry (and bump CURRENT_VERSION) whenever the save shape changes;
  * never edit an old one, since players may still have saves at that version.
  */
-export const CURRENT_VERSION = 5;
+import config from "../data/config.json";
+import { rescaleXp, xpTable } from "../engine/xp";
+
+export const CURRENT_VERSION = 6;
 
 type Raw = Record<string, unknown>;
+
+/** xpCurveScale up to save v5 */
+const V5_XP_SCALE = 4;
 
 const MIGRATIONS: Record<number, (save: Raw) => Raw> = {
   // 0 = hand-written or very early saves without a version field
@@ -28,6 +34,21 @@ const MIGRATIONS: Record<number, (save: Raw) => Raw> = {
       prestige: { ...prestige, cycleGold: prestige.cycleGold ?? stats.lifetimeGold ?? "0" },
       grove: save.grove ?? {},
     };
+  },
+  // v6: the homestead. Farm plots, boosts, expeditions and daily tasks all start empty.
+  // Levels got slower to earn, so XP moves to the new curve: everyone keeps their level and
+  // how far they were into it.
+  5: (save) => {
+    const from = xpTable(V5_XP_SCALE);
+    const to = xpTable(config.xpCurveScale);
+    const skills = Object.fromEntries(
+      Object.entries(obj(save.skills)).map(([id, raw]) => {
+        const sk = obj(raw);
+        const xp = Number(sk.xp);
+        return [id, Number.isFinite(xp) && xp >= 0 ? { ...sk, xp: Math.min(config.maxXp, Math.round(rescaleXp(xp, from, to))) } : sk];
+      }),
+    );
+    return { ...save, saveVersion: 6, skills, farm: save.farm ?? {}, buffs: save.buffs ?? [], expeditions: save.expeditions ?? {}, daily: save.daily ?? {} };
   },
 };
 
