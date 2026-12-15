@@ -1,0 +1,45 @@
+# Changelog
+
+How Kindlewood was built, phase by phase. The newest work is at the bottom.
+
+- **Phase 1 (MVP):** done.
+- **Phase 2:** done. All 6 skills (Forestry, Mining, Fishing, Joinery, Smithing, Combat), crafting chains, buildings, helper automation, auto-battle with endless scaled zones and rare drops, and an in-game save editor (since removed: saves are now sealed).
+- **Phase 3:** done. Rekindling (prestige layer 1) trades the camp for embers worth sqrt(lifetime gold / 100K). Each ember ever earned gives +10% to everything. Embers buy research: 8 branches, 256 nodes, rising costs per level. Auto modes now work toward the next skill building on their own.
+- **Phase 4:** done.
+  - **Relics** drop from fights (more often deeper in), roll random stats, and can be equipped, upgraded with dust, fused 3-into-1 and salvaged. They survive rekindling.
+  - **Trials** open after the first rekindle: six timed handicap runs on your current camp. Each clear pays a relic and a permanent trophy, and makes that trial harder.
+  - **Achievements:** 91 of them (8 added for replanting in phase 5), from the first coin to a year of play. Each one gives +1% to everything, and every 15 add a relic slot.
+  - **Calendar:** a daily boon and a weekly season (with a trade-off) are picked from the date.
+  - **Deepwild tiers:** endless resource tiers past the hand-made ones, opened by skill level plus how deep you've fought.
+- **Phase 5:** done.
+  - **Replanting** (prestige layer 2) unlocks at 10K embers earned. It trades embers and research for heartseeds worth sqrt(embers earned this glade / 10K). Each heartseed ever earned gives ×1.25 to everything on top of the ember bonus, makes embers 10% stronger and gives 10% more of them.
+  - **The Grove:** heartseeds buy 12 permanent perks. These include auto-rekindle (Tireless Keeper), starting embers, keeping research roots, cheaper research, more relic slots and bag space, and longer offline time.
+  - **PWA:** installable, works offline, and shows an update prompt for new versions.
+  - **Polish:** settings moved behind the gear in the top bar, and the tab row scrolls instead of squashing labels. The Settings screen has an App section and more lifetime stats.
+  - **Art pass:** hand-painted look. Trees have lumpy leafy crowns and layered pine boughs, rocks are faceted, shadows are soft, and the ground has patchy grass, tufts, wildflowers and worn dirt paths. The campfire has a stone ring, charred logs, flickering flames, smoke and sparks.
+  - **Map zoom:** mouse wheel, pinch, the +/− buttons on the map, or the + / − / 0 keys. The zoom is kept per browser, not in the save.
+  - **Steadier auto picks:** "Best" mode holds its choice for 20 s of game time (`autoHoldSeconds` in config.json) instead of flipping every tick.
+- **After phase 5:**
+  - **Terrain:** each zone has a hazard (thorns, chill, heat, cold, starsick, gloom, tangle) that weakens the fighter until you make its counter gear. The gear shows on the fighter in the arena.
+  - **Rest:** after 10 minutes of fighting the fighter has to rest for 4 minutes. They camp in the arena until they're ready to go again.
+  - **Zone bosses:** from Mossy Barrows on, the 20th fight in a zone is its boss. Tap the arena during the red wind-up to dodge and counter. A boss win pays extra and drops two of the zone's rare.
+  - **Orders:** visitors wait by the fire and ask for a batch of something you craft, paying 3× market price plus XP. Auto-sell holds back what they need. See the Orders tab.
+  - **Camp events:** while you play, a fallen tree, a big fish, a night-time ore seam or a trader's cart turns up every few minutes. Tap it before its ring runs out. Not saved; they only happen while someone's watching.
+  - **Time of day:** dawn helps fishing, daylight crafting, dusk woodcutting and night mining, by the player's own clock, during active play only.
+  - **Porters** carry logs to the workbench, ore to the forge and fish to the fighter once a skill has helpers.
+  - **Slow devices:** if frames average over 28 ms for 5 s, particles, smoke and cloud shadows turn off once, with a toast.
+- **The homestead (save v6):**
+  - **Farming:** crops grow in plots on their own clock (40 s to 9 min). Tap the field to harvest what's ripe or tend what isn't; farmhands harvest and replant. The Fields building adds plots.
+  - **Herbalism:** gathered like the other skills, at the meadow.
+  - **Cooking and Brewing:** meals (better food in fights) and potions. Either one eaten or drunk from Stock gives a boost that only counts down while you're playing, stacking up to three doses.
+  - **Trips:** send a crew for 1, 4 or 12 hours to a place your fighter has reached. They come back with its materials, gold and maybe a relic. Offline counts. The Trail Lodge adds crews.
+  - **Daily tasks:** three a day in Goals, a chest for clearing them, and a streak that grows the chest (a relic every 7th day).
+  - **Stations grow:** log piles, ore carts and rails, a longer dock and a boat, a smoke rack, a tool rack and saw horse, a taller chimney and crucibles, banners and training dummies all appear as the matching building or upgrade goes up. Workers' tools are coloured by the best metal reached.
+  - **Slower pace:** XP per level doubled.
+  - **Balance:** research costs ×5 per depth, auto gathering keeps crafters supplied, and relics drop less often. At the slower pace a simulated 10 days (`BALANCE=1 DAYS=10`) replants for the first time after about 6½ days. A freshly replanted camp catches back up within about a day.
+- **After the homestead:**
+  - **Bolder art:** thick dark outlines, highlights and drop shadows on the homestead stations and every upgrade prop. Workers walk, chop, stir and carry instead of standing still.
+  - **Away screen:** skill tiles with a gem and a progress bar instead of a long scrolling list.
+  - **Herbs in bunches:** each pick gives two herbs, potions need two instead of three, and More Fields costs planks and copper bars instead of wheat.
+  - **Faster first fights:** the first two zones give 14 and 28 XP a kill (were 4 and 12), so Combat is around level 10 after the first hour instead of 3.
+  - **Loading splash:** a campfire screen shows while the game loads, instead of the unstyled page.

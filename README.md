@@ -1,70 +1,131 @@
 # Kindlewood
 
-An idle woodland camp seen from above. Ten skills feed each other: chop, mine, fish, farm and pick herbs; turn logs into planks and ore into bars, forge tools and gear, cook meals and brew potions; then send your fighter into the wilds for rare drops. Helpers keep working while you're away.
+An idle game about a woodland camp, seen from above. Chop, mine, fish, farm and pick herbs; turn what you gather into planks, bars, tools, meals and potions; send a fighter into the wilds for rare drops. Hire helpers and the camp keeps working while you're away. Then burn it all down for embers and start again stronger.
 
-Tap a station on the map to work it, and drag empty ground to look around. Locked stations show a build site; tap one to jump to the Build tab. The **?** button in the top bar opens a How to play guide, which also opens by itself on a player's first visit. The guide's text is in `src/ui/guide.ts`, and each skill's one-line hint is in `src/data/skills.json`.
+It runs in the browser, installs as an app, and plays offline. There's no server and no account: your camp is saved in the browser.
+
+![The camp: the Emberwood tree, workbench, forge and rocks around the campfire, with the Skills panel open](docs/screenshot.jpg)
+
+## How to play
+
+- **Tap a station** on the map to work it: the tree to chop, the rocks to mine, the pond to fish, the workbench to craft. Each tap gives materials and XP.
+- **Drag** empty ground to look around. Zoom with the mouse wheel, a pinch, the +/− buttons on the map, or the `+` `-` `0` keys.
+- **Sell** what you don't need from Stock, or turn on auto-sell. Gold buys tools and helpers in the **Shop** and new stations in **Build**. Locked stations show a build site; tap one to jump to the Build tab.
+- **Hire helpers.** They work a skill on their own, online and offline, and each skill has a limited number of helper slots that grow with its level.
+- **Come back later.** Time away counts, up to 8 hours (more with Grove perks), and a summary shows what the camp did while you were gone.
+
+The **?** button in the top bar opens a How to play guide. It also opens by itself the first time someone visits.
+
+## What's in the camp
+
+### Ten skills
+
+| Skill | Station | What it does |
+| --- | --- | --- |
+| Forestry | Tree | Logs, from pine to heartwood |
+| Mining | Rocks | Ore and stone |
+| Fishing | Pond | Fish, eaten in fights |
+| Farming | Field | Crops that grow on their own clock; harvest when ripe |
+| Herbalism | Meadow | Herbs for potions |
+| Joinery | Workbench | Planks, crates and other wood goods |
+| Smithing | Forge | Bars, then tools and fighting gear |
+| Cooking | Kitchen | Meals: better food in fights, and boosts |
+| Brewing | Brewery | Potions that boost the camp while you play |
+| Combat | Arena | An auto-battling fighter clears zones for gold, XP and rare drops |
+
+Every skill goes to level 99, and better materials open as it levels. Stations grow as you upgrade them: log piles, ore carts, a longer dock and a boat, a taller chimney, banners and training dummies. Workers carry tools in the colour of the best metal you've reached.
+
+### Fighting
+
+- Pick a zone in the Combat panel and the fighter fights there on their own. There are six named zones, then the endless Deepwild past them.
+- Each zone has a **hazard** (thorns, chill, heat and more) that weakens the fighter until you make its counter gear.
+- After 10 minutes of fighting the fighter **rests** for 4.
+- From Mossy Barrows on, every 20th fight is a **boss**. Tap the arena during its red wind-up to dodge and hit back.
+- Fights drop **relics**: random-stat trinkets you equip, upgrade, fuse and salvage.
+
+### Things to do every session
+
+- **Orders:** visitors at the fire ask for a batch of something you craft and pay 3× market price.
+- **Trips:** send a crew for 1, 4 or 12 hours to a place your fighter has reached. They bring back materials, gold and sometimes a relic.
+- **Daily tasks:** three a day in Goals, with a chest for clearing them and a streak that makes the chest bigger.
+- **Camp events:** a fallen tree, a big fish or a trader's cart turns up every few minutes while you're playing. Tap it before its ring runs out.
+- **Time of day:** dawn helps fishing, daylight crafting, dusk woodcutting and night mining, by your own clock.
+- **Calendar:** a daily boon and a weekly season, picked from the date.
+
+### Starting over, stronger
+
+- **Rekindle** trades the camp for **embers**. Every ember you've ever earned makes everything better, and embers buy **research**: 256 nodes across 8 branches.
+- **Trials** open after the first rekindle: six timed runs with a handicap, each paying a relic and a permanent trophy.
+- **Replant** (later) trades embers and research for **heartseeds**, which buy 12 permanent **Grove** perks, including one that rekindles for you.
+- **Achievements:** 91 of them, each worth +1% to everything.
+
+Roughly: the first rekindle comes after about an hour, then one every 10 hours or so; the first replant comes after about a week.
+
+## Your save
+
+The camp saves to the browser every 30 seconds and when you leave the page. Saves are sealed, so they can't be edited by hand. Use **Settings → Export / import** to copy your save to another browser or keep a backup. Once the game is installed, or you've rekindled, it asks the browser not to clear its storage. Settings → App shows whether the browser agreed. The format is documented in [SAVE_FORMAT.md](SAVE_FORMAT.md).
+
+## Running it yourself
+
+You need Node 20.19 or newer (22 recommended). The browser tests use Microsoft Edge through Playwright, and the data generators need Python 3.
 
 ```
 npm install
-npm run dev        # http://localhost:5230  (?debug shows fps, ?stress keeps 300+ particles alive)
-npm test           # engine + save tests
-npm run test:e2e   # browser tests (Playwright, uses the installed Edge; builds to dist-e2e and serves on :5232)
-npm run build      # static site in dist/, works from any subpath
-npm run preview    # serve the build on :5231 (the service worker only runs here, not in dev)
+npm run dev
 ```
 
-The build is a PWA: it installs from the browser (or Settings → App) and plays with no connection. `vite.config.ts` writes `sw.js` at build time with every built file listed, and the cache name changes with the build, so a new deploy shows an "Update" toast instead of serving a stale mix. Once the game is installed or the camp has been rekindled, it asks the browser to keep its storage so the save isn't cleared when space runs low. Settings → App shows whether the browser agreed and has a button to ask again.
+Then open http://localhost:5230.
 
-Data generators live in `tools/`; see [DEVELOPMENT.md](DEVELOPMENT.md) for which files they write, and for the dos and don'ts of changing the game.
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Dev server on :5230. Add `?debug` for an fps counter, or `?stress` to keep 300+ particles alive |
+| `npm run build` | Type-checks, then builds the release site into `dist/`. It works from any subpath |
+| `npm run build:qa` | The same build with a test hook (`window.kindlewood`) for checking things in the browser. Never ship it |
+| `npm run preview` | Serves `dist/` on :5231. The service worker only runs here, not in dev |
+| `npm test` | Engine, save and content tests (Vitest) |
+| `npm run test:e2e` | Browser tests (Playwright). Builds into `dist-e2e/` and serves it on :5232 |
+| `npm run typecheck` | TypeScript only |
 
-Balance sim: `BALANCE=1 npx vitest run tests/balance.test.ts --silent=false` prints a no-prestige curve, a week of rekindling and three weeks with replanting (`DAYS=n` to change). Each takes several minutes.
+The dev server, the preview and the browser tests each run on their own port, so each keeps its own save. Testing a build never touches the camp you play in dev.
 
-## Layout
+### Deploying
 
-- `tools/`: Python generators for the research tree, relics, trials, achievements, calendar, deep tiers, the homestead skills and app icons.
-- `src/data/`: all game content (skills, nodes, items, recipes, upgrades, buildings, combat zones and their terrain hazards, config). To add a skill, tree or recipe, edit the JSON. No code changes needed.
-- `src/engine/`: deterministic simulation. `advance(state, dt)` is used for both live ticks and offline catch-up.
-- `src/save/`: sealed (scrambled and signed) saves, zod-validated loading, migrations, backup rotation and plausibility checks. Outside edits are rejected. See [SAVE_FORMAT.md](SAVE_FORMAT.md).
-- `src/render/`: Canvas 2D top-down scene. A procedural sprite atlas and a painted ground image are both drawn once at boot, so each frame only copies images.
-- `src/ui/`: HTML panels on smoked glass, floating over the map. On phones the panel is a sheet over the lower half.
+`npm run build` and upload `dist/` to any static host. It's a PWA: it installs from the browser (or Settings → App) and works with no connection. Each build gets its own cache name, so players see an **Update** prompt for a new version instead of a stale mix of files.
 
-The simulation runs on a fixed 10 Hz tick anchored to timestamps. Rendering uses `requestAnimationFrame`, which stops in hidden tabs. A 1 s timer keeps the simulation and autosave going until the tab comes back.
+## Project layout
 
-## Phase status
+```
+src/
+  data/      all game content as JSON: skills, items, recipes, upgrades, buildings, zones, research, relics, perks
+  engine/    the simulation: one advance(state, dt) for live play and offline catch-up
+  save/      sealed saves, validation, migrations and backups
+  render/    the top-down canvas scene, the sprite atlas and the station art
+  ui/        HTML panels over the map, modals, the guide
+tests/       unit tests and the balance simulator
+e2e/         Playwright browser tests
+tools/       Python generators for the larger data files and the app icons
+public/      icons and the web app manifest
+```
 
-- **Phase 1 (MVP):** done.
-- **Phase 2:** done. All 6 skills (Forestry, Mining, Fishing, Joinery, Smithing, Combat), crafting chains, buildings, helper automation, auto-battle with endless scaled zones and rare drops, and an in-game save editor (since removed: saves are now sealed).
-- **Phase 3:** done. Rekindling (prestige layer 1) trades the camp for embers worth sqrt(lifetime gold / 100K). Each ember ever earned gives +10% to everything. Embers buy research: 8 branches, 256 nodes, rising costs per level. Auto modes now work toward the next skill building on their own.
-- **Phase 4:** done.
-  - **Relics** drop from fights (more often deeper in), roll random stats, and can be equipped, upgraded with dust, fused 3-into-1 and salvaged. They survive rekindling.
-  - **Trials** open after the first rekindle: six timed handicap runs on your current camp. Each clear pays a relic and a permanent trophy, and makes that trial harder.
-  - **Achievements:** 91 of them (8 added for replanting in phase 5), from the first coin to a year of play. Each one gives +1% to everything, and every 15 add a relic slot.
-  - **Calendar:** a daily boon and a weekly season (with a trade-off) are picked from the date.
-  - **Deepwild tiers:** endless resource tiers past the hand-made ones, opened by skill level plus how deep you've fought.
-- **Phase 5:** done.
-  - **Replanting** (prestige layer 2) unlocks at 10K embers earned. It trades embers and research for heartseeds worth sqrt(embers earned this glade / 10K). Each heartseed ever earned gives ×1.25 to everything on top of the ember bonus, makes embers 10% stronger and gives 10% more of them.
-  - **The Grove:** heartseeds buy 12 permanent perks. These include auto-rekindle (Tireless Keeper), starting embers, keeping research roots, cheaper research, more relic slots and bag space, and longer offline time.
-  - **PWA:** installable, works offline, and shows an update prompt for new versions.
-  - **Polish:** settings moved behind the gear in the top bar, and the tab row scrolls instead of squashing labels. The Settings screen has an App section and more lifetime stats.
-  - **Art pass:** hand-painted look. Trees have lumpy leafy crowns and layered pine boughs, rocks are faceted, shadows are soft, and the ground has patchy grass, tufts, wildflowers and worn dirt paths. The campfire has a stone ring, charred logs, flickering flames, smoke and sparks.
-  - **Map zoom:** mouse wheel, pinch, the +/− buttons on the map, or the + / − / 0 keys. The zoom is kept per browser, not in the save.
-  - **Steadier auto picks:** "Best" mode holds its choice for 20 s of game time (`autoHoldSeconds` in config.json) instead of flipping every tick.
-- **After phase 5:**
-  - **Terrain:** each zone has a hazard (thorns, chill, heat, cold, starsick, gloom, tangle) that weakens the fighter until you make its counter gear. The gear shows on the fighter in the arena.
-  - **Rest:** after 10 minutes of fighting the fighter has to rest for 4 minutes. They camp in the arena until they're ready to go again.
-  - **Zone bosses:** from Mossy Barrows on, the 20th fight in a zone is its boss. Tap the arena during the red wind-up to dodge and counter. A boss win pays extra and drops two of the zone's rare.
-  - **Orders:** visitors wait by the fire and ask for a batch of something you craft, paying 3× market price plus XP. Auto-sell holds back what they need. See the Orders tab.
-  - **Camp events:** while you play, a fallen tree, a big fish, a night-time ore seam or a trader's cart turns up every few minutes. Tap it before its ring runs out. Not saved; they only happen while someone's watching.
-  - **Time of day:** dawn helps fishing, daylight crafting, dusk woodcutting and night mining, by the player's own clock, during active play only.
-  - **Porters** carry logs to the workbench, ore to the forge and fish to the fighter once a skill has helpers.
-  - **Slow devices:** if frames average over 28 ms for 5 s, particles, smoke and cloud shadows turn off once, with a toast.
-- **The homestead (save v6):**
-  - **Farming:** crops grow in plots on their own clock (40 s to 9 min). Tap the field to harvest what's ripe or tend what isn't; farmhands harvest and replant. The Fields building adds plots.
-  - **Herbalism:** gathered like the other skills, at the meadow.
-  - **Cooking and Brewing:** meals (better food in fights) and potions. Either one eaten or drunk from Stock gives a boost that only counts down while you're playing, stacking up to three doses.
-  - **Trips:** send a crew for 1, 4 or 12 hours to a place your fighter has reached. They come back with its materials, gold and maybe a relic. Offline counts. The Trail Lodge adds crews.
-  - **Daily tasks:** three a day in Goals, a chest for clearing them, and a streak that grows the chest (a relic every 7th day).
-  - **Stations grow:** log piles, ore carts and rails, a longer dock and a boat, a smoke rack, a tool rack and saw horse, a taller chimney and crucibles, banners and training dummies all appear as the matching building or upgrade goes up. Workers' tools are coloured by the best metal reached.
-  - **Slower pace:** XP per level doubled.
+- Content lives in `src/data/`. A new tree, recipe, zone or perk is a JSON edit with no code change. Some files are generated; [DEVELOPMENT.md](DEVELOPMENT.md) says which generator writes each one.
+- The simulation runs on a fixed 10 Hz tick anchored to timestamps, so a tab that was hidden, or a player who was away, catches up to exactly the same state.
+- The map is drawn once into a sprite atlas and a baked ground image at startup, so each frame mostly copies images. On a slow device, particles and smoke turn themselves down.
+- On screens under 820 px wide, the panel becomes a sheet over the lower half of the map.
 
-  - **Balance:** research costs ×5 per depth, auto gathering keeps crafters supplied, and relics drop less often. A simulated 10 days (`BALANCE=1 DAYS=10`) replants for the first time within 5 days, then every 2–3 days (seeds 1 → 2 → 4). A freshly replanted camp catches back up within about a day.
+Built with TypeScript, Vite, Canvas 2D, [break_infinity.js](https://github.com/Patashu/break_infinity.js) for big numbers and [zod](https://zod.dev) for save validation.
+
+## Balance
+
+`tests/balance.test.ts` has a bot that plays the game and prints how fast it levels. It's skipped in normal test runs. Turn it on with `BALANCE=1`:
+
+```
+BALANCE=1 npx vitest run tests/balance.test.ts -t "prints a curve" --silent=false
+```
+
+The other runs are `-t "prints a prestige curve"` (a week of rekindling) and `-t "prints a replant curve"`, which you can shorten with `DAYS=10`. Each takes 15 minutes to an hour, and Vitest prints the log only when a run finishes. The targets are in [DEVELOPMENT.md](DEVELOPMENT.md#balance). Forestry should be around level 18 after an hour, 45 after a day, 77 after a week and 99 after about a month.
+
+## More
+
+- [DEVELOPMENT.md](DEVELOPMENT.md): rules for changing content, the save and the balance without breaking existing players. Read it before making changes.
+- [SAVE_FORMAT.md](SAVE_FORMAT.md): what's in a save and how old versions are migrated.
+- [CHANGELOG.md](CHANGELOG.md): how the game was built, phase by phase.
