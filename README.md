@@ -14,7 +14,7 @@ Then burn it all down for embers and build it back stronger.
 ![Platform](https://img.shields.io/badge/platform-browser%20%C2%B7%20desktop%20%C2%B7%20mobile-2ea44f)
 ![License: MIT](https://img.shields.io/badge/license-MIT-yellow)
 
-<img src="docs/screenshots/camp.jpg" alt="The camp from above: the Frostpine tree, workbench, forge and rocks around the campfire, with the side panel open and its pull tab on the left edge" width="800">
+<img src="docs/screenshots/camp.jpg" alt="The camp from above: an elite hunt in the arena, the Frostpine tree, workbench, forge and rocks around a campfire ringed with lanterns, banners and a statue, with the elite's hunt card open in the side panel" width="800">
 
 [Features](#features) · [Screenshots](#screenshots) · [How to play](#how-to-play) · [Controls](#controls) · [Run it](#run-it-locally) · [Development](#development)
 
