@@ -9,7 +9,7 @@ Then burn it all down for embers and build it back stronger.
 
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
 ![Vite](https://img.shields.io/badge/Vite-646CFF?logo=vite&logoColor=white)
-![Canvas 2D](https://img.shields.io/badge/Canvas-2D-E34F26)
+![WebGL](https://img.shields.io/badge/WebGL-PixiJS-E34F26)
 ![PWA](https://img.shields.io/badge/PWA-installable%20%C2%B7%20offline-5A0FC8?logo=pwa&logoColor=white)
 ![Platform](https://img.shields.io/badge/platform-browser%20%C2%B7%20desktop%20%C2%B7%20mobile-2ea44f)
 ![License: MIT](https://img.shields.io/badge/license-MIT-yellow)
@@ -149,7 +149,7 @@ The dev server, the preview and the browser tests each run on a different port, 
 
 **Built with:**
 - TypeScript and Vite;
-- Canvas 2D, with every sprite painted in code: no image assets;
+- [PixiJS](https://pixijs.com) on WebGL for the map, with every sprite painted in code: no image assets. The art is written against Canvas 2D, and a small bridge turns it into GPU geometry;
 - [break_infinity.js](https://github.com/Patashu/break_infinity.js) for very large numbers;
 - [zod](https://zod.dev) to validate saves;
 - Vitest and Playwright for tests.
@@ -161,7 +161,7 @@ src/
   data/      all game content as JSON: skills, items, recipes, buildings, zones, research, perks
   engine/    the simulation: one advance(state, dt) for both live play and offline catch-up
   save/      sealed saves, validation, migrations and backups
-  render/    the top-down canvas scene, sprite atlas and station art
+  render/    the top-down scene, sprite atlas and station art; gpu/ holds the WebGL bridge
   ui/        the panels, dialogs and guide
 tests/       unit tests and a balance-simulating bot
 e2e/         browser tests

@@ -5,7 +5,7 @@ import type { Pen } from "./homestead";
 import { TIERS } from "./quality";
 import { Sprites } from "./sprites";
 import { RecPath } from "./gpu/recpath";
-import type { Stage } from "./gpu/stage";
+import type { Layer, Stage } from "./gpu/stage";
 import type { Quality } from "./quality";
 import { CAMP_EVENTS } from "../engine/camp";
 import type { CampEventKind } from "../engine/camp";
@@ -370,6 +370,15 @@ export class Scene {
   ) {
     // the art still speaks Canvas 2D; this context turns it into GPU geometry
     this.ctx = gpu.live.ctx as unknown as CanvasRenderingContext2D;
+    // flames and sparks drawn live go out a second time to the bloom pass
+    const live = gpu.live.ctx as unknown as CanvasRenderingContext2D;
+    const bloom = gpu.glow.ctx as unknown as CanvasRenderingContext2D;
+    this.atlas.echo = (ctx, name, x, y, sc, rot, a) => {
+      if (ctx !== live || (name !== "flame" && name !== "spark") || this.lowFx) return;
+      bloom.setTransform(ctx.getTransform());
+      bloom.globalAlpha = ctx.globalAlpha;
+      this.atlas.paint(bloom, name, x, y, sc * 1.15, rot, a);
+    };
     for (let i = 0; i < 4; i++)
       this.shadows.push({ x: BOUNDS.x0 + Math.random() * 1600, y: BOUNDS.y0 + i * 380, s: 1.2 + Math.random() * 0.8, v: 6 + Math.random() * 6 });
     this.bakeGround();
@@ -421,7 +430,7 @@ export class Scene {
    * every couple of seconds without one, to pick up upgrades); `sway` and `crew` art rebuild at
    * the graphics level's rates, since it moves. The box is only for debugging.
    */
-  private layer(id: string, x0: number, y0: number, x1: number, y1: number, kind: LayerKind, draw: (p: Pen) => void, key?: string): void {
+  private layer(id: string, x0: number, y0: number, x1: number, y1: number, kind: LayerKind, draw: (p: Pen) => void, key?: string): Layer {
     const l = this.gpu.layer(id);
     const tier = TIERS[this.quality];
     const every = kind === "still" ? (key === undefined ? 2 : Infinity) : kind === "sway" ? tier.sway : tier.crew;
@@ -455,6 +464,7 @@ export class Scene {
       this.ctx.lineWidth = 1;
       this.ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
     }
+    return l;
   }
 
   /** Zoom that fits the camp; the player's zoom multiplies this. */
@@ -1386,8 +1396,9 @@ export class Scene {
 
     this.layerBudget = TIERS[this.quality].budget;
     const z = this.zoom;
-    this.gpu.beginFrame();
+    this.gpu.beginFrame(dt);
     this.gpu.setCamera(z, this.cam.x, this.cam.y, this.W, this.H);
+    this.gpu.bloom = !this.lowFx;
     const pad = 120;
     const view = {
       x0: this.cam.x - this.W / 2 / z - pad,
@@ -1443,18 +1454,13 @@ export class Scene {
     this.updateParticles(ctx, dt);
 
     if (this.dark > 0) {
-      ctx.fillStyle = `rgba(12,18,52,${this.dark})`;
-      ctx.fillRect(view.x0, view.y0, view.x1 - view.x0, view.y1 - view.y0);
+      this.nightLights(s);
+      // a soft warm haze over the brightest lights
+      ctx.globalAlpha = 0.2;
       this.drawFire(ctx, CAMPFIRE.x, CAMPFIRE.y, true);
-      const forge = skills.find((k) => k.station.kind === "forge");
-      if (forge && skillUnlocked(s, forge.id)) this.glow(ctx, forge.station.x - 40, forge.station.y, 1.2);
-      for (const w of WORKS) {
-        const l = workLight(w.id, w.x, w.y, s.works[w.id]?.stage ?? 0);
-        if (l) this.glow(ctx, l.x, l.y, l.sc);
-      }
-      if (sealLevel(s, "lanterns") > 0) for (const p of this.lanternSpots(s)) this.glow(ctx, p.x + 8, p.y - 25, 0.35);
-      if (sealLevel(s, "statue") > 0) this.glow(ctx, STATUE.x + 12, STATUE.y - 59, 0.3);
+      ctx.globalAlpha = 1;
     }
+    this.gpu.placeGlow();
 
     if (this.campEvent) this.drawCampEvent(ctx, s, dt);
     this.drawLabels(s);
@@ -1492,6 +1498,35 @@ export class Scene {
     this.atlas.draw(ctx, "softshadow", CAMPFIRE.x - 100, CAMPFIRE.y + 42, 0.6);
     this.atlas.draw(ctx, "logpile", CAMPFIRE.x - 105, CAMPFIRE.y + 35, 1);
     this.atlas.draw(ctx, "firepit", CAMPFIRE.x, CAMPFIRE.y, 1);
+  }
+
+  /**
+   * Night: every light goes into a light map that's multiplied over the camp, so the ground
+   * and buildings round a fire are really lit rather than just washed over.
+   */
+  private nightLights(s: GameState): void {
+    const d = this.dark / 0.55;
+    const mix = (day: number, night: number) => Math.round(day + (night - day) * d);
+    this.gpu.placeLightMap((mix(255, 92) << 16) | (mix(255, 104) << 8) | mix(255, 158));
+    const flick = 1 + Math.sin(this.time * 11) * 0.05 + Math.sin(this.time * 17.3) * 0.04;
+    const L = (x: number, y: number, r: number, color: number, a: number) => this.gpu.light(x, y, r, color, a * d);
+    if (this.fireLit > 0) {
+      L(CAMPFIRE.x, CAMPFIRE.y, 330 * this.fireBoost * flick, 0xff9f58, this.fireLit * 0.9);
+      L(CAMPFIRE.x, CAMPFIRE.y, 110 * flick, 0xffc890, this.fireLit * 0.45);
+    }
+    for (const sk of skills) {
+      if (!skillUnlocked(s, sk.id)) continue;
+      const { x, y, kind } = sk.station;
+      if (kind === "forge") L(x - 40, y, 210 * flick, 0xff9a50, 1);
+      else if (kind === "hearth") L(x, y, 150 * flick, 0xffaa60, 0.85);
+      else if (kind === "cauldron") L(x, y, 140 * flick, 0xffb070, 0.75);
+    }
+    for (const w of WORKS) {
+      const l = workLight(w.id, w.x, w.y, s.works[w.id]?.stage ?? 0);
+      if (l) L(l.x, l.y, 230 * l.sc, 0xffe2a0, 1);
+    }
+    if (sealLevel(s, "lanterns") > 0) for (const p of this.lanternSpots(s)) L(p.x + 8, p.y - 25, 95 * flick, 0xffc878, 0.9);
+    if (sealLevel(s, "statue") > 0) L(STATUE.x + 12, STATUE.y - 59, 80, 0xd8e8ff, 0.7);
   }
 
   private glow(ctx: CanvasRenderingContext2D, x: number, y: number, sc: number): void {
@@ -2060,6 +2095,23 @@ export class Scene {
       this.swim(f, dt);
       this.drawFish(ctx, x + f.x, y + f.y, f, fishColor);
     }
+    // caustics: light through the ripples, two sheets drifting across each other
+    if (!this.lowFx) {
+      const img = (this.caustics ??= Scene.makeCaustics());
+      ctx.globalCompositeOperation = "lighter";
+      for (const [T, vx, vy, a] of [
+        [170, 7, 3, 0.2],
+        [250, -5, 4, 0.13],
+      ]) {
+        ctx.globalAlpha = a;
+        const ox = (((t * vx) % T) + T) % T;
+        const oy = (((t * vy) % T) + T) % T;
+        for (let gx = x - POND_RX - T + ox; gx < x + POND_RX; gx += T)
+          for (let gy = y - POND_RY - T + oy; gy < y + POND_RY; gy += T) ctx.drawImage(img, gx, gy, T, T);
+      }
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = "source-over";
+    }
     // sky glinting on the surface, drifting slowly
     ctx.fillStyle = "rgba(235,248,255,0.13)";
     for (let i = 0; i < 4; i++) {
@@ -2081,6 +2133,33 @@ export class Scene {
     }
     ctx.globalAlpha = 1;
     ctx.restore();
+  }
+
+  private caustics: HTMLCanvasElement | null = null;
+
+  /** Tileable web of bright wavy lines, like sun through ripples on a pond floor. */
+  private static makeCaustics(): HTMLCanvasElement {
+    const N = 128;
+    const c = document.createElement("canvas");
+    c.width = c.height = N;
+    const g = c.getContext("2d")!;
+    const img = g.createImageData(N, N);
+    const k = (Math.PI * 2) / N;
+    for (let y = 0; y < N; y++)
+      for (let x = 0; x < N; x++) {
+        // whole-number frequencies keep it seamless at the edges
+        const u = x * k;
+        const v = y * k;
+        const s = Math.sin(u * 3 + Math.sin(v * 2) * 1.3) + Math.sin(v * 3 + Math.sin(u * 2) * 1.3) + Math.sin((u + v) * 2 + Math.sin(u - v) * 0.8);
+        const line = Math.max(0, 1 - Math.abs(s) * 1.6);
+        const i = (y * N + x) * 4;
+        img.data[i] = 225;
+        img.data[i + 1] = 245;
+        img.data[i + 2] = 255;
+        img.data[i + 3] = Math.round(255 * line * line * line);
+      }
+    g.putImageData(img, 0, 0);
+    return c;
   }
 
   /** A lily pad at 0,0 with its shadow, notch turned by `rot`; a flower on some. */
@@ -2256,7 +2335,8 @@ export class Scene {
     const P = Scene.POND_PAD;
     ctx.drawImage(this.pondImg, x - POND_RX - P, y - POND_RY - P, (POND_RX + P) * 2, (POND_RY + P) * 2);
     const fishColor = node?.color ?? "#d9a441";
-    this.layer(`${sk.id}:water`, x - POND_RX, y - POND_RY, x + POND_RX, y + POND_RY, "crew", () => this.pondWater(x, y, fishColor));
+    const water = this.layer(`${sk.id}:water`, x - POND_RX, y - POND_RY, x + POND_RX, y + POND_RY, "crew", () => this.pondWater(x, y, fishColor));
+    this.gpu.waterOn(water, !this.lowFx);
     const stage = upgradeStage(s, ["fine_bait", "angler"]);
     const ext = dockExtension(stage);
     this.layer(`${sk.id}:dress`, x - POND_RX - 50, y - POND_RY - 60, x + POND_RX + 50, y + POND_RY + 50, "sway", (p) => this.pondDressing(p, s, x, y));

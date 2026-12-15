@@ -1,4 +1,4 @@
-import { Container, Graphics, autoDetectRenderer } from "pixi.js";
+import { BlurFilter, Container, DisplacementFilter, Graphics, ImageSource, RenderTexture, Sprite, Texture, autoDetectRenderer } from "pixi.js";
 import type { GraphicsContext, Renderer } from "pixi.js";
 import { GpuCanvas } from "./canvas";
 import { track, untrack } from "./textures";
@@ -165,9 +165,71 @@ export interface Layer {
   built: boolean;
 }
 
+/** A soft round falloff, white in the middle: lights and glows are this, tinted and scaled. */
+function falloff(): Texture {
+  const c = document.createElement("canvas");
+  c.width = c.height = 128;
+  const g = c.getContext("2d")!;
+  const grd = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  grd.addColorStop(0, "rgba(255,255,255,1)");
+  grd.addColorStop(0.35, "rgba(255,255,255,0.6)");
+  grd.addColorStop(0.7, "rgba(255,255,255,0.18)");
+  grd.addColorStop(1, "rgba(255,255,255,0)");
+  g.fillStyle = grd;
+  g.fillRect(0, 0, 128, 128);
+  return new Texture({ source: new ImageSource({ resource: c }) });
+}
+
+/** Tileable ripples for the water: red pushes sideways, green up and down. */
+function ripples(): Texture {
+  const N = 128;
+  const c = document.createElement("canvas");
+  c.width = c.height = N;
+  const g = c.getContext("2d")!;
+  const img = g.createImageData(N, N);
+  const k = (Math.PI * 2) / N;
+  for (let y = 0; y < N; y++)
+    for (let x = 0; x < N; x++) {
+      const u = Math.sin(x * k * 2 + Math.sin(y * k * 3) * 1.4) + Math.sin((x + y) * k * 3) * 0.5;
+      const v = Math.sin(y * k * 2 + Math.sin(x * k * 2) * 1.6) + Math.sin((x - y) * k * 2) * 0.5;
+      const i = (y * N + x) * 4;
+      img.data[i] = 128 + u * 80;
+      img.data[i + 1] = 128 + v * 80;
+      img.data[i + 2] = 128;
+      img.data[i + 3] = 255;
+    }
+  g.putImageData(img, 0, 0);
+  return new Texture({ source: new ImageSource({ resource: c, addressMode: "repeat" }) });
+}
+
 export class Stage {
   readonly world = new Container();
   private root = new Container();
+  private w = 1;
+  private h = 1;
+  private cam = { x: 0, y: 0 };
+
+  // night: a light map drawn at half size, then multiplied over the world at its place in the order
+  private glowTex = falloff();
+  private lightScene = new Container();
+  private lightPool: Sprite[] = [];
+  private nLights = 0;
+  private lightRT: RenderTexture | null = null;
+  private lightHolder = new Container();
+  private lightSprite = new Sprite();
+  private ambient = 0xffffff;
+  private lightOn = false;
+
+  /** bright things (flames, sparks) drawn a second time, blurred and added on top */
+  readonly glow: Run;
+  private glowBox: Container | null = null;
+  private blur = new BlurFilter({ strength: 10, quality: 3, resolution: 0.5 });
+
+  // water: a slow ripple map, kept in world space so it doesn't slide when the camera moves
+  private fxWorld = new Container();
+  private rippleMap = new Sprite(ripples());
+  private water = new DisplacementFilter({ sprite: this.rippleMap, scale: 7 });
+  private time = 0;
   /** what gets drawn fresh this frame */
   readonly live: Run;
   readonly layers = new Map<string, Layer>();
@@ -176,7 +238,17 @@ export class Stage {
   private dpr = 1;
 
   private constructor(readonly renderer: Renderer) {
-    this.root.addChild(this.world);
+    this.root.addChild(this.fxWorld, this.world);
+    this.lightHolder.addChild(this.lightSprite);
+    this.lightSprite.blendMode = "multiply";
+    this.rippleMap.renderable = false;
+    this.rippleMap.scale.set(1.6);
+    this.fxWorld.addChild(this.rippleMap);
+    this.blur.blendMode = "add";
+    this.glow = new Run(
+      () => this.zoom * this.dpr,
+      (box) => (this.glowBox = box),
+    );
     this.live = new Run(
       () => this.zoom * this.dpr,
       (box) => this.order.push(box),
@@ -208,8 +280,83 @@ export class Stage {
 
   setCamera(zoom: number, x: number, y: number, w: number, h: number): void {
     this.zoom = zoom;
+    this.w = w;
+    this.h = h;
+    this.cam = { x, y };
     this.world.scale.set(zoom);
     this.world.position.set(w / 2 - x * zoom, h / 2 - y * zoom);
+    this.fxWorld.scale.set(zoom);
+    this.fxWorld.position.copyFrom(this.world.position);
+  }
+
+  /** A light at world x,y reaching r units, in a 0xRRGGBB colour at strength a (0..1). */
+  light(x: number, y: number, r: number, color: number, a: number): void {
+    if (r <= 0 || a <= 0) return;
+    let s = this.lightPool[this.nLights];
+    if (!s) {
+      s = new Sprite(this.glowTex);
+      s.anchor.set(0.5);
+      s.blendMode = "add";
+      this.lightPool.push(s);
+      this.lightScene.addChild(s);
+    }
+    this.nLights++;
+    s.visible = true;
+    s.position.set(x, y);
+    s.scale.set((r * 2) / 128);
+    s.tint = color;
+    s.alpha = a;
+  }
+
+  /** Darken everything drawn so far to `ambient`, lit by this frame's lights. */
+  placeLightMap(ambient: number): void {
+    this.live.cut();
+    this.ambient = ambient;
+    this.lightOn = true;
+    this.order.push(this.lightHolder);
+  }
+
+  /** Put the bloom (whatever was drawn into `glow` this frame) here in the order. */
+  placeGlow(): void {
+    this.live.cut();
+    if (this.glowBox) this.order.push(this.glowBox);
+  }
+
+  /** Ripple whatever this layer holds, as if seen through water; off when `on` is false. */
+  waterOn(l: Layer, on: boolean): void {
+    const box = l.run.first;
+    if (!box) return;
+    const want = on ? [this.water] : null;
+    if ((box.filters?.length ?? 0) !== (want?.length ?? 0)) box.filters = want;
+  }
+
+  set bloom(on: boolean) {
+    this.blurOn = on;
+  }
+  private blurOn = true;
+
+  private renderLights(): void {
+    const q = 0.5;
+    // the whole canvas, which can run on under the panel past the camera's view
+    const sw = this.renderer.screen.width;
+    const sh = this.renderer.screen.height;
+    const w = Math.max(1, Math.ceil(sw * q));
+    const h = Math.max(1, Math.ceil(sh * q));
+    if (!this.lightRT || this.lightRT.width !== w || this.lightRT.height !== h) {
+      this.lightRT?.destroy(true);
+      this.lightRT = RenderTexture.create({ width: w, height: h, resolution: 1 });
+      this.lightSprite.texture = this.lightRT;
+    }
+    for (let i = this.nLights; i < this.lightPool.length; i++) this.lightPool[i].visible = false;
+    this.lightScene.scale.set(this.zoom * q);
+    this.lightScene.position.set((this.w / 2 - this.cam.x * this.zoom) * q, (this.h / 2 - this.cam.y * this.zoom) * q);
+    const a = this.ambient;
+    this.renderer.render({ container: this.lightScene, target: this.lightRT, clear: true, clearColor: [((a >> 16) & 255) / 255, ((a >> 8) & 255) / 255, (a & 255) / 255, 1] });
+    // the holder undoes the camera, so the light map lies flat over the screen
+    this.lightHolder.scale.set(1 / this.zoom);
+    this.lightHolder.position.set(this.cam.x - this.w / 2 / this.zoom, this.cam.y - this.h / 2 / this.zoom);
+    this.lightSprite.width = sw;
+    this.lightSprite.height = sh;
   }
 
   /** Detail for building retained art: at least what the screen needs now. */
@@ -217,9 +364,15 @@ export class Stage {
     return Math.max(1.5, this.zoom * this.dpr);
   }
 
-  beginFrame(): void {
+  beginFrame(dt = 0): void {
     this.order = [];
     this.live.begin();
+    this.glow.begin();
+    this.nLights = 0;
+    this.lightOn = false;
+    this.time += dt;
+    // the ripples drift slowly, so the water seems to move
+    this.rippleMap.position.set((this.time * 9) % 205, (this.time * 5) % 205);
   }
 
   layer(id: string): Layer {
@@ -250,6 +403,14 @@ export class Stage {
 
   endFrame(): void {
     this.live.end();
+    this.glow.end();
+    if (this.glowBox) {
+      const want = this.blurOn ? [this.blur] : null;
+      if ((this.glowBox.filters?.length ?? 0) !== (want?.length ?? 0)) this.glowBox.filters = want;
+      // the glow pass only adds light; without the blur it isn't worth drawing twice
+      this.glowBox.visible = this.blurOn;
+    }
+    if (this.lightOn) this.renderLights();
     const kids = this.world.children;
     let same = kids.length === this.order.length;
     for (let i = 0; same && i < kids.length; i++) same = kids[i] === this.order[i];

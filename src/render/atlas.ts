@@ -1588,7 +1588,15 @@ export class Atlas {
   }
 
   /** Draw a frame at (x, y); scale 1 = the sprite's design size in CSS pixels. */
+  /** Called after every draw, so a renderer can send some frames (flames, sparks) somewhere else too. */
+  echo: ((ctx: CanvasRenderingContext2D, name: string, x: number, y: number, scale: number, rot: number, alpha: number) => void) | null = null;
+
   draw(ctx: CanvasRenderingContext2D, name: string, x: number, y: number, scale = 1, rot = 0, alpha = 1): void {
+    this.paint(ctx, name, x, y, scale, rot, alpha);
+    if (this.echo) this.echo(ctx, name, x, y, scale, rot, alpha);
+  }
+
+  paint(ctx: CanvasRenderingContext2D, name: string, x: number, y: number, scale = 1, rot = 0, alpha = 1): void {
     const f = this.frames.get(name);
     if (!f) return;
     const k = scale / RES;
