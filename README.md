@@ -66,6 +66,17 @@ There's no account and no server. The game runs entirely in your browser, saves 
       <sub><b>On a phone:</b> swipe the sheet down to its tabs to see the whole camp.</sub>
     </td>
   </tr>
+  <tr>
+    <td colspan="2" align="center"><b>Past level 60</b></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/hunt.jpg" alt="The fighter battling Thornjaw the Old, an elite Hollow Knight, in a dark arena, with the elite's trait and counter boosts in the Combat panel"><br><sub><b>Elite hunts:</b> a named elite turns up every few hours. Eat or drink the counter to its trait, then go after it for a trophy.</sub></td>
+    <td width="50%"><img src="docs/screenshots/works.jpg" alt="A finished lighthouse by the pond and the Great Hall beside it, with the Great works list open in Build"><br><sub><b>Great works:</b> a lighthouse, a glasshouse, a watchtower and a great hall, raised stage by stage with goods, gold and trophies.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/commissions.jpg" alt="The campfire ringed with lanterns, banners and a statue, with a master commission and the seal shop open in Orders"><br><sub><b>Master commissions:</b> patrons pay seals for your best goods. Seals buy master tools and lanterns, banners and a statue for the camp.</sub></td>
+    <td width="50%"><img src="docs/screenshots/mastery.jpg" alt="The Smithing card at level 99 with a mastery rank bar, and star ranks under the Forge and Kitchen on the map"><br><sub><b>Mastery:</b> past level 99, XP goes into mastery ranks, shown as stars under each station.</sub></td>
+  </tr>
 </table>
 
 ## How to play
