@@ -1,4 +1,4 @@
-import { Decimal, D, fmt, fmtTime } from "./engine/num";
+import { Decimal, D, fmt } from "./engine/num";
 import { achievementById, buildingById, checkContent, config, itemById, rarities, skillById, trialById, zoneAt, zoneById } from "./engine/content";
 import type { GameState } from "./engine/state";
 import { newGame } from "./engine/state";
@@ -31,6 +31,7 @@ import type { SaveIssue } from "./save/schema";
 
 import { Scene } from "./render/scene";
 import { toast } from "./ui/toast";
+import { awayReport } from "./ui/away";
 import { modal } from "./ui/modal";
 import { h } from "./ui/dom";
 
@@ -235,27 +236,7 @@ export class Game {
       close();
       this.away = sum;
     }
-    const n = this.state.settings.notation;
-    const rows: Node[] = [];
-    rows.push(h("p", {}, `You were away for ${fmtTime(sum.awaySeconds)}.`));
-    if (sum.owedSeconds > 0)
-      rows.push(h("p", { class: "muted" }, `${fmtTime(sum.owedSeconds)} of it was already counted earlier, when this device's clock was set ahead.`));
-    if (sum.simulatedSeconds < sum.awaySeconds - sum.owedSeconds)
-      rows.push(h("p", { class: "muted" }, `Offline progress is capped at ${sum.capHours}h, so ${fmtTime(sum.simulatedSeconds)} was counted.`));
-    const list = h("ul", { class: "away-list" });
-    if (sum.gold.gt(0)) list.append(h("li", {}, h("b", { class: "gold" }, `+${fmt(sum.gold, n)} gold`)));
-    if (sum.kills >= 1) list.append(h("li", {}, `${fmt(Math.floor(sum.kills), n)} fights won`));
-    for (const [id, qty] of Object.entries(sum.items))
-      list.append(h("li", {}, `${qty.gt(0) ? "+" : ""}${fmt(qty, n)} ${itemById.get(id)?.name ?? id}`));
-    for (const [id, xp] of Object.entries(sum.xp)) {
-      const lv = sum.levels[id];
-      list.append(h("li", {}, `+${fmt(xp, n)} ${skillById.get(id)?.name} XP`, lv ? h("b", {}, `  (level ${lv.from} → ${lv.to})`) : ""));
-    }
-    if (sum.relics > 0) list.append(h("li", {}, h("b", {}, `${sum.relics} relic${sum.relics > 1 ? "s" : ""} found`)));
-    for (const t of sum.trials) list.append(h("li", {}, t));
-    if (!list.children.length) list.append(h("li", { class: "muted" }, "Nothing happened. Hire some workers so the camp keeps busy while you're gone."));
-    rows.push(list);
-    this.closeAway = modal("While you were away", h("div", {}, ...rows), [{ label: "Collect", kind: "primary" }], () => {
+    this.closeAway = modal("While you were away", awayReport(this.state, sum), [{ label: "Collect", kind: "primary" }], () => {
       this.away = null;
       this.closeAway = null;
     });
