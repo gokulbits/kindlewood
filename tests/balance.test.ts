@@ -1,7 +1,15 @@
 // Balance simulator, not a regular test. Run with:
 //   BALANCE=1 npx vitest run tests/balance.test.ts --silent=false
+// HOURS=1440 runs the curve past a month; XP_SCALE=16 or XP_LATE=3 tries another XP curve without touching config.
 declare const process: { env: Record<string, string | undefined> };
-import { describe, it } from "vitest";
+import { describe, it, vi } from "vitest";
+
+vi.mock("../src/data/config.json", async (load) => {
+  const c = (await load()) as { default: Record<string, unknown> };
+  const scale = Number(process.env.XP_SCALE) || c.default.xpCurveScale;
+  const late = Number(process.env.XP_LATE) || c.default.xpLateStretch;
+  return { ...c, default: { ...c.default, xpCurveScale: scale, xpLateStretch: late } };
+});
 import { newGame } from "../src/engine/state";
 import type { GameState } from "../src/engine/state";
 import { buildings, itemById, skills, upgrades } from "../src/engine/content";
@@ -101,7 +109,7 @@ describe.skipIf(!process.env.BALANCE)("balance", () => {
       h = target;
       log.push(line(`${h}h`, s));
     }
-    for (const target of [48, 96, 168, 336, 720]) {
+    for (const target of [48, 96, 168, 336, 720, 1080, 1440].filter((x) => x <= Number(process.env.HOURS ?? 720))) {
       playIdle(s, (target - h) * 3600, 8 * 3600);
       h = target;
       log.push(line(`${h}h`, s));

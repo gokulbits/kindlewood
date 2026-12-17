@@ -11,6 +11,7 @@
   "autoHoldSeconds": 20,
   "startingGold": 0,
   "xpCurveScale": 8,
+  "xpLateStretch": 2.5,
   "prestige": {
     "revealGold": 100000,
     "emberBaseGold": 100000,

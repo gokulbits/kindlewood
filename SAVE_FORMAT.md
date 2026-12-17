@@ -127,6 +127,8 @@ Both are stored; they're reconciled on load.
 - **3 → 4:** adds `relics` and `trials`, empty. `stats.kills` and `stats.bestZone` are filled in from the current camp's combat record.
 - **4 → 5:** adds an empty `grove`. Everything so far counts as the first glade: `prestige.cycleGold` starts at `stats.lifetimeGold`, and `stats.lifetimeEmbers` at `prestige.embersEarned`.
 - **5 → 6:** adds an empty `farm`, `buffs`, `expeditions` and `daily`. The four homestead skills start locked until their building is up. Levels got about twice as slow in v6, so every skill's XP is moved onto the new curve: same level, same share of the way to the next one. A save without `combat.stamina` gets a fresh fighter.
+- **6 → 7:** adds empty `works`, `hunts` and `commissions`. XP past level 99 moves into `mastery` for that skill.
+- **7 → 8:** the top levels got slower (level 99 now takes about two months), so skill XP moves onto the new curve the same way as in 5 → 6, keeping every level. Mastery XP is scaled by how much dearer 99 got, so mastery ranks stay the same.
 
 ## Example
 

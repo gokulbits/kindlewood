@@ -6,12 +6,14 @@
 import config from "../data/config.json";
 import { rescaleXp, xpTable } from "../engine/xp";
 
-export const CURRENT_VERSION = 7;
+export const CURRENT_VERSION = 8;
 
 type Raw = Record<string, unknown>;
 
 /** xpCurveScale up to save v5 */
 const V5_XP_SCALE = 4;
+/** xpCurveScale for saves v6 and v7 */
+const V7_XP_SCALE = 8;
 
 const MIGRATIONS: Record<number, (save: Raw) => Raw> = {
   // 0 = hand-written or very early saves without a version field
@@ -40,7 +42,7 @@ const MIGRATIONS: Record<number, (save: Raw) => Raw> = {
   // how far they were into it.
   5: (save) => {
     const from = xpTable(V5_XP_SCALE);
-    const to = xpTable(config.xpCurveScale);
+    const to = xpTable(V7_XP_SCALE);
     const skills = Object.fromEntries(
       Object.entries(obj(save.skills)).map(([id, raw]) => {
         const sk = obj(raw);
@@ -53,7 +55,7 @@ const MIGRATIONS: Record<number, (save: Raw) => Raw> = {
   // v7: the late game. XP already earned past 99 becomes mastery, so nobody loses what they put
   // in; great works, elite hunts and commissions start fresh.
   6: (save) => {
-    const cap = xpTable(config.xpCurveScale)[config.maxLevel];
+    const cap = xpTable(V7_XP_SCALE)[config.maxLevel];
     const mastery: Raw = { ...obj(save.mastery) };
     const skills = Object.fromEntries(
       Object.entries(obj(save.skills)).map(([id, raw]) => {
@@ -65,6 +67,22 @@ const MIGRATIONS: Record<number, (save: Raw) => Raw> = {
       }),
     );
     return { ...save, saveVersion: 7, skills, mastery, works: save.works ?? {}, hunts: save.hunts ?? {}, commissions: save.commissions ?? {} };
+  },
+  // v8: levels got slower again. Same move as v6: everyone keeps their level and how far into it
+  // they were. Mastery ranks are priced off the XP for 99, so mastery XP scales the same way.
+  7: (save) => {
+    const from = xpTable(V7_XP_SCALE);
+    const to = xpTable(config.xpCurveScale, config.xpLateStretch);
+    const skills = Object.fromEntries(
+      Object.entries(obj(save.skills)).map(([id, raw]) => {
+        const sk = obj(raw);
+        const xp = Number(sk.xp);
+        return [id, Number.isFinite(xp) && xp >= 0 ? { ...sk, xp: Math.min(config.maxXp, Math.round(rescaleXp(xp, from, to))) } : sk];
+      }),
+    );
+    const k = to[config.maxLevel] / from[config.maxLevel];
+    const mastery = Object.fromEntries(Object.entries(obj(save.mastery)).map(([id, v]) => [id, typeof v === "number" ? Math.floor(v * k) : v]));
+    return { ...save, saveVersion: 8, skills, mastery };
   },
 };
 

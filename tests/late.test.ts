@@ -4,7 +4,7 @@ import { newGame } from "../src/engine/state";
 import type { GameState } from "../src/engine/state";
 import { addXp, advance, advanceBulk, events } from "../src/engine/sim";
 import { computeMods, yieldMult } from "../src/engine/modifiers";
-import { MAX_LEVEL, xpForLevel } from "../src/engine/xp";
+import { MAX_LEVEL, levelForXp, levelProgress, xpForLevel, xpTable } from "../src/engine/xp";
 import { masteryOf, masteryRank, rankCost } from "../src/engine/mastery";
 import { HUNTS, countered, huntOdds, startHunt } from "../src/engine/hunts";
 import { WORKS, canRaise, contribute, raiseStage, workById, workItemErrors } from "../src/engine/works";
@@ -45,12 +45,24 @@ describe("mastery", () => {
   });
 
   it("old saves turn XP past 99 into mastery", () => {
-    const cap = xpForLevel(MAX_LEVEL);
-    const { save } = migrate({ saveVersion: 6, skills: { cooking: { level: 99, xp: cap + 5000 }, mining: { level: 40, xp: 1000 } } });
-    expect(save.saveVersion).toBe(7);
-    expect((save.skills as Record<string, { xp: number }>).cooking.xp).toBe(cap);
-    expect((save.mastery as Record<string, number>).cooking).toBe(5000);
+    const old = xpTable(8)[MAX_LEVEL];
+    const { save } = migrate({ saveVersion: 6, skills: { cooking: { level: 99, xp: old + 5000 }, mining: { level: 40, xp: 1000 } } });
+    expect(save.saveVersion).toBe(8);
+    expect((save.skills as Record<string, { xp: number }>).cooking.xp).toBe(xpForLevel(MAX_LEVEL));
+    // mastery moves onto the new curve along with levels
+    expect((save.mastery as Record<string, number>).cooking).toBe(Math.floor(5000 * (xpForLevel(MAX_LEVEL) / old)));
     expect((save.mastery as Record<string, number>).mining).toBeUndefined();
+  });
+
+  it("v7 saves keep their levels and mastery ranks on the slower curve", () => {
+    const old = xpTable(8);
+    const { save } = migrate({ saveVersion: 7, skills: { forestry: { level: 40, xp: (old[40] + old[41]) / 2 }, mining: { level: 99, xp: old[99] } }, mastery: { mining: old[99] * 0.25 } });
+    const sk = save.skills as Record<string, { xp: number }>;
+    expect(levelForXp(sk.forestry.xp)).toBe(40);
+    expect(levelProgress(sk.forestry.xp)).toBeCloseTo(0.5, 1);
+    expect(sk.mining.xp).toBe(xpForLevel(MAX_LEVEL));
+    // 0.1 + 0.115 of the XP for 99 buys two ranks on either curve
+    expect(masteryOf((save.mastery as Record<string, number>).mining).rank).toBe(2);
   });
 });
 
