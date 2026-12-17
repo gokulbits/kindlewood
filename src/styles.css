@@ -56,14 +56,10 @@ button { font-family: inherit; }
 .gear.help { font: 600 15px/1 var(--sans); border-color: var(--hair-soft); }
 
 /* how-to-play guide */
-.guide-nav { display: flex; flex-wrap: wrap; gap: 5px; margin: 2px 0 12px; }
-.guide-nav .chip { padding: 4px 9px; font-size: 12px; }
 .guide-sec { padding: 10px 0 4px; border-top: 1px solid var(--hair-soft); scroll-margin-top: 8px; }
 .guide-sec h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; }
 .guide-sec ul { margin: 0; padding-left: 18px; display: grid; gap: 5px; }
 .guide-sec li { line-height: 1.45; }
-.guide-sec.later { opacity: 0.6; }
-.guide-tag { font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); border: 1px solid var(--hair-soft); border-radius: 999px; padding: 1px 7px; }
 
 .skill-hint { margin: 6px 0 2px; color: var(--muted); line-height: 1.4; }
 

@@ -168,7 +168,6 @@ export class SkillsPanel extends KeyedPanel {
     const wrap = h(
       "div",
       { class: "chips" },
-      h("button", { class: "btn btn-primary btn-small", onclick: () => this.game.act(def.id) }, `${def.verb} now`),
       h("button", { class: `chip ${sel === "auto" ? "on" : ""}`, onclick: () => pick("auto"), title: "Always work the best one you can" }, "Best"),
     );
     for (const n of def.nodes ?? []) {
@@ -217,7 +216,6 @@ export class SkillsPanel extends KeyedPanel {
         "div",
         { class: "recipe-tools" },
         h("button", { class: `chip ${sel === "auto" ? "on" : ""}`, onclick: () => pick("auto"), title: "Craft the best recipe you have materials for" }, "Auto: best available"),
-        h("button", { class: "btn btn-primary btn-small", onclick: () => this.game.act(def.id) }, `${def.verb} now`),
       ),
     );
     let shownLocked = 0;
