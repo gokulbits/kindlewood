@@ -115,3 +115,33 @@ test("a visitor's order can be delivered", async ({ page }) => {
   await expect.poll(() => kw(page, (k) => k.game.state.gold.toNumber())).toBeGreaterThan(gold0);
   await expect.poll(() => kw(page, (k) => k.game.state.orders.done)).toBe(1);
 });
+
+test("the camp's art comes back after a phone wipes it while asleep", async ({ page }) => {
+  test.setTimeout(60_000);
+  await start(page);
+  await closeModals(page);
+  await page.evaluate(() => {
+    const w = window as any;
+    w.__hidden = true;
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => w.__hidden });
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => (w.__hidden ? "hidden" : "visible") });
+    document.dispatchEvent(new Event("visibilitychange"));
+    // what the phone did: the atlas canvas came back empty
+    const a = w.kindlewood.scene.atlas.canvas as HTMLCanvasElement;
+    a.getContext("2d")!.clearRect(0, 0, a.width, a.height);
+    const gap = 3600_000;
+    const pn = performance.now.bind(performance);
+    performance.now = () => pn() + gap;
+    const dn = Date.now;
+    Date.now = () => dn() + gap;
+    w.__hidden = false;
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  const alpha = await kw(page, (k) => {
+    const at = k.scene.atlas;
+    const f = at.frames.get("canopy_pine");
+    return at.canvas.getContext("2d").getImageData(f.x + f.w / 2, f.y + f.h / 2, 1, 1).data[3];
+  });
+  expect(alpha).toBeGreaterThan(0);
+});
+

@@ -4,6 +4,7 @@ import { dockExtension, drawBanners, drawBoat, drawChimney, drawCrucibles, drawD
 import type { Pen } from "./homestead";
 import { TIERS } from "./quality";
 import { Sprites } from "./sprites";
+import { forget, reuploadAll } from "./gpu/textures";
 import { RecPath } from "./gpu/recpath";
 import type { Layer, Stage } from "./gpu/stage";
 import type { Quality } from "./quality";
@@ -333,7 +334,7 @@ function stationHalfSize(kind: StationKind): { w: number; h: number } {
 }
 
 export class Scene {
-  readonly atlas = new Atlas();
+  atlas = new Atlas();
   private ctx: CanvasRenderingContext2D;
   private dpr = 1;
   W = 0;
@@ -393,6 +394,36 @@ export class Scene {
       this.shadows.push({ x: BOUNDS.x0 + Math.random() * 1600, y: BOUNDS.y0 + i * 380, s: 1.2 + Math.random() * 0.8, v: 6 + Math.random() * 6 });
     this.bakeGround();
     this.placeDecor();
+    this.watch(this.atlas.canvas);
+  }
+
+  /** The browser says it wiped a canvas (it can, under memory pressure): put the art back. */
+  private watch(c: HTMLCanvasElement): void {
+    c.addEventListener("contextrestored", () => this.recover());
+  }
+
+  /**
+   * Phones can throw away a sleeping tab's canvases or their GPU copies, and the camp came back
+   * as bare clearings. Repaint whatever came back blank, upload everything again and rebuild
+   * the station art.
+   */
+  recover(): void {
+    const pine = this.atlas.frames.get("canopy_pine");
+    const atlasGone = !pine || blank(this.atlas.canvas, pine.x + pine.w / 2, pine.y + pine.h / 2);
+    const groundGone = !!this.ground && blank(this.ground, this.ground.width / 2, this.ground.height / 2);
+    const old = { atlas: this.atlas.canvas, ground: this.ground };
+    if (atlasGone) {
+      const next = new Atlas();
+      next.echo = this.atlas.echo;
+      this.atlas = next;
+      this.watch(next.canvas);
+    }
+    if (groundGone) this.bakeGround();
+    this.gpu.dropLayers();
+    this.sprites.clear();
+    if (atlasGone) forget(old.atlas);
+    if (groundGone && old.ground) forget(old.ground);
+    reuploadAll();
   }
 
   // screen px covered by the floating panel, so stations center in what's visible
@@ -1093,6 +1124,7 @@ export class Scene {
     g.globalCompositeOperation = "source-over";
     g.globalAlpha = 1;
     this.ground = c;
+    this.watch(c);
 
     // tufts and flowers on the plain grass too, with their own dice so the main ground doesn't shift
     const gg = bakeCtx(grassOnly);
@@ -3478,4 +3510,9 @@ export class Scene {
     }
     ctx.globalAlpha = 1;
   }
+}
+
+/** A pixel that's always painted reads as see-through: the canvas lost its contents. */
+function blank(c: HTMLCanvasElement, x: number, y: number): boolean {
+  return bakeCtx(c).getImageData(Math.floor(x), Math.floor(y), 1, 1).data[3] === 0;
 }

@@ -478,14 +478,23 @@ setInterval(() => {
   if (document.hidden) game.step();
 }, 1000);
 setInterval(() => game.saveNow(), config.autosaveSeconds * 1000);
+// a phone can drop a sleeping tab's art, so a long sleep gets it checked and sent up again
+const LONG_SLEEP_MS = 30_000;
+let hiddenAt = 0;
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden) game.saveNow();
-  else {
+  if (document.hidden) {
+    hiddenAt = performance.now();
+    game.saveNow();
+  } else {
     lastFrame = performance.now();
+    if (hiddenAt && lastFrame - hiddenAt > LONG_SLEEP_MS) scene.recover();
+    // the catch-up frames are slow for a moment; don't take that as this device being slow
+    graphics.governor.pause(3000);
     game.step();
     game.flushAway();
   }
 });
+canvas.addEventListener("webglcontextrestored", () => scene.recover());
 window.addEventListener("pagehide", () => game.saveNow());
 window.addEventListener("beforeunload", () => game.saveNow());
 window.addEventListener("storage", (e) => {

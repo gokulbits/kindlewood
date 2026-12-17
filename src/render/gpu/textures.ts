@@ -4,6 +4,7 @@ import { CanvasSource, Rectangle, Texture } from "pixi.js";
 // caches. Uploaded once; a canvas that gets repainted has to say so with markDirty.
 
 const bases = new WeakMap<object, Texture>();
+const all = new Set<Texture>();
 const subs = new WeakMap<Texture, Map<string, Texture>>();
 
 export function textureOf(img: HTMLCanvasElement | OffscreenCanvas): Texture {
@@ -13,6 +14,7 @@ export function textureOf(img: HTMLCanvasElement | OffscreenCanvas): Texture {
     const source = new CanvasSource({ resource: img as HTMLCanvasElement, autoGenerateMipmaps: true, scaleMode: "linear" });
     t = new Texture({ source });
     bases.set(img, t);
+    all.add(t);
   }
   return t;
 }
@@ -65,7 +67,13 @@ export function forget(img: HTMLCanvasElement | OffscreenCanvas): void {
   const t = bases.get(img);
   if (!t) return;
   bases.delete(img);
+  all.delete(t);
   for (const s of subs.get(t)?.values() ?? []) s.destroy(false);
   subs.delete(t);
   t.destroy(true);
+}
+
+/** Drop every GPU copy so each canvas goes up again on its next draw. */
+export function reuploadAll(): void {
+  for (const t of all) t.source.unload();
 }
