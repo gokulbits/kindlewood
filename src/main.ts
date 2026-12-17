@@ -250,6 +250,9 @@ const spread = () => {
 };
 canvas.addEventListener("pointerdown", (e) => {
   const p = local(e);
+  // every finger that lands on something taps it, so two thumbs tap twice as fast;
+  // only fingers on open ground pan and pinch
+  if (game.tap(p.x, p.y)) return;
   touches.set(e.pointerId, p);
   try {
     canvas.setPointerCapture(e.pointerId);
@@ -263,7 +266,6 @@ canvas.addEventListener("pointerdown", (e) => {
     return;
   }
   if (touches.size > 2) return;
-  if (game.tap(p.x, p.y)) return;
   drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
   canvas.style.cursor = "grabbing";
 });
