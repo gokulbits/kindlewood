@@ -69,3 +69,4 @@ How Kindlewood was built, phase by phase. The newest work is at the bottom.
   - **Balance pass:**
     - Combat XP per kill eases off from Cinder Flats on (36, 45, 70, 115, then Deepwild 180 growing ×1.3 a tier, was 30, 65, 130, 230, 380 ×1.5). Combat used to hit 98 in a week, three weeks before the other skills; now it keeps pace with Smithing and Joinery. Cinder Flats also stops being a dip: it was worth less XP per second than the zone before it.
     - Auto modes now work toward the cheapest building upgrade you already have the gold for, once the one-off buildings are up. The upgrades cost early goods that auto had stopped making, so most stalled for days. They now all max out in about two weeks, and Farming and Brewing catch up with the other skills.
+    - The Watchtower asks for barrow bones on its first build only; later levels cost iron bars and gold. Bones only drop in Mossy Barrows, which the fighter leaves early, so the tower used to stop at level 2.

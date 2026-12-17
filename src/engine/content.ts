@@ -155,6 +155,8 @@ export interface BuildingDef {
   items: Record<string, number>;
   goldGrowth: number;
   itemGrowth: number;
+  /** asked for on the first build only, like drops a camp stops getting once it moves on */
+  firstItems?: Record<string, number>;
   maxLevel: number;
   unlocksSkill?: string;
   effects: Effect[];
@@ -600,7 +602,7 @@ export function checkContent(): string[] {
     for (const k of Object.keys(r.inputs)) if (k !== FUEL && !itemById.has(k)) errs.push(`recipe ${r.id}: unknown input ${k}`);
   }
   for (const s of skills) if (s.requires && !buildings.some((b) => b.id === s.requires!.building)) errs.push(`${s.id}: unknown building ${s.requires.building}`);
-  for (const b of buildings) for (const k of Object.keys(b.items)) if (!itemById.has(k)) errs.push(`building ${b.id}: unknown item ${k}`);
+  for (const b of buildings) for (const k of Object.keys({ ...b.items, ...b.firstItems })) if (!itemById.has(k)) errs.push(`building ${b.id}: unknown item ${k}`);
   for (const z of handmadeZones) for (const d of z.drops) if (!itemById.has(d.item)) errs.push(`zone ${z.id}: unknown drop ${d.item}`);
   for (const d of proc.drops) if (!itemById.has(d.item)) errs.push(`procedural zones: unknown drop ${d.item}`);
   for (const u of upgrades) {

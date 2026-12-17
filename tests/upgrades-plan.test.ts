@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { newGame } from "../src/engine/state";
-import { buildings } from "../src/engine/content";
-import { buildPlan } from "../src/engine/sim";
+import { buildingById, buildings } from "../src/engine/content";
+import { buildPlan, buildingCost } from "../src/engine/sim";
 import { D } from "../src/engine/num";
 
 // a camp with every one-off building up, so the plan moves on to upgrades
@@ -29,10 +29,18 @@ describe("build plan upgrades", () => {
 
   it("skips an upgrade that's short on a drop", () => {
     const s = settled();
+    s.buildings.watchtower = 0;
     for (const b of buildings) if (b.maxLevel > 1 && b.id !== "watchtower") s.buildings[b.id] = b.maxLevel;
     s.gold = D(1e9);
     expect(buildPlan(s).has("barrow_bone")).toBe(false);
     s.inventory.barrow_bone = D(100);
     expect(buildPlan(s).get("barrow_bone")?.building).toBe("Watchtower");
+  });
+
+  it("asks for barrow bones on the watchtower's first build only", () => {
+    const w = buildingById.get("watchtower")!;
+    expect(buildingCost(w, 0).items.barrow_bone).toBe(3);
+    expect(buildingCost(w, 1).items.barrow_bone).toBeUndefined();
+    expect(buildingCost(w, 9).items.iron_bar).toBeGreaterThan(buildingCost(w, 0).items.iron_bar);
   });
 });

@@ -532,6 +532,7 @@ export function buyUpgrade(s: GameState, id: string, count: number): boolean {
 export function buildingCost(def: BuildingDef, level: number): { gold: Decimal; items: Record<string, number> } {
   const items: Record<string, number> = {};
   for (const [id, qty] of Object.entries(def.items)) items[id] = Math.ceil(qty * Math.pow(def.itemGrowth, level));
+  if (level === 0) Object.assign(items, def.firstItems);
   return { gold: D(def.gold).mul(Decimal.pow(def.goldGrowth, level)), items };
 }
 

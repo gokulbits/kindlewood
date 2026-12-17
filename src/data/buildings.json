@@ -243,8 +243,10 @@
     "desc": "+10% attack and +5% rare drops per level.",
     "gold": 8000,
     "items": {
-      "barrow_bone": 3,
       "iron_bar": 10
+    },
+    "firstItems": {
+      "barrow_bone": 3
     },
     "goldGrowth": 3,
     "itemGrowth": 1.8,
