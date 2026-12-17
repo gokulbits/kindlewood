@@ -2,8 +2,10 @@
 const CACHE = "kindlewood-__VERSION__";
 const FILES = __FILES__;
 
+// take over as soon as the new files are in; waiting for every tab to close left phones on an
+// old version for days
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (e) => {
@@ -11,14 +13,26 @@ self.addEventListener("activate", (e) => {
     caches
       .keys()
       .then((keys) => Promise.all(keys.filter((k) => k.startsWith("kindlewood-") && k !== CACHE).map((k) => caches.delete(k))))
-      .then(() => self.clients.claim()),
+      .then(() => self.clients.claim())
+      .then(rescueOldPages),
   );
 });
 
-// the page asks for this when the player taps "Update"
+// Pages that answer show their own countdown and reload. Older ones never set up the update
+// check, so they'd sit on the old version until every tab closed; reload those here.
+const answered = new Set();
 self.addEventListener("message", (e) => {
+  if (e.data === "pong" && e.source) answered.add(e.source.id);
+  // older pages ask for this from their Update button
   if (e.data === "skipWaiting") self.skipWaiting();
 });
+
+async function rescueOldPages() {
+  const pages = await self.clients.matchAll({ type: "window" });
+  for (const p of pages) p.postMessage("ping");
+  await new Promise((r) => setTimeout(r, 2000));
+  for (const p of pages) if (!answered.has(p.id)) p.navigate(p.url).catch(() => undefined);
+}
 
 // cache first: everything the game needs is in the cache, and it never talks to a server during play
 self.addEventListener("fetch", (e) => {

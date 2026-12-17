@@ -131,7 +131,8 @@ export function buildPlan(s: GameState): Map<string, PlanEntry> {
     const short = qty - have(item);
     const r = recipeFor.get(item);
     if (short <= 0 || !r || depth > 3) return;
-    const crafts = short / r.output.qty;
+    // whole crafts: asking for 0.02 ore when a bar takes 2 left the smith waiting forever
+    const crafts = Math.ceil(short / r.output.qty - 1e-9);
     for (const [inp, q] of Object.entries(r.inputs)) if (inp !== FUEL) want(inp, crafts * q, building, depth + 1);
   };
   // one building at a time, in order, so auto modes don't pull in four directions
@@ -297,13 +298,22 @@ function autoRecipe(s: GameState, open: RecipeDef[], plan?: Map<string, PlanEntr
   open = open.filter((r) => !isWard(r));
   const p = plan ?? buildPlan(s);
   for (let i = open.length - 1; i >= 0; i--) if (planWants(s, p, open[i].output.item) && maxCraftable(s, open[i]).gte(1)) return open[i];
-  // filler crafting leaves alone rare drops that a missing counter is waiting on
-  const spares = (r: RecipeDef) =>
-    Object.entries(r.inputs).every(([k, q]) => itemById.get(k)?.category !== "rare" || !p.has(k) || (s.inventory[k]?.toNumber() ?? 0) - q >= p.get(k)!.qty);
+  // filler crafting only uses what's left over after the plan, or joinery turned the planks a
+  // building was waiting on into crates as fast as they were made
   // wait for a few crafts' worth before moving up, or a smith flips bar, mail, bar, mail as each bar lands
   for (const need of [FILLER_BATCH, 1])
-    for (let i = open.length - 1; i >= 0; i--) if (spares(open[i]) && maxCraftable(s, open[i]).gte(need)) return open[i];
+    for (let i = open.length - 1; i >= 0; i--) if (spareCrafts(s, open[i], p) >= need && maxCraftable(s, open[i]).gte(need)) return open[i];
   return undefined;
+}
+
+/** Crafts of `r` the stock covers without dipping into anything the plan is holding. */
+function spareCrafts(s: GameState, r: RecipeDef, plan: Map<string, PlanEntry>): number {
+  let n = Infinity;
+  for (const [k, q] of Object.entries(r.inputs)) {
+    const keep = plan.get(k)?.qty;
+    if (keep) n = Math.min(n, ((s.inventory[k]?.toNumber() ?? 0) - keep) / q);
+  }
+  return n;
 }
 
 /** Which building the auto pick is working toward, if any. */
@@ -398,7 +408,12 @@ export interface CraftResult {
 
 export function clickCraft(s: GameState, skillId: string): CraftResult | { error: string } {
   if (!skillUnlocked(s, skillId)) return { error: "Not built yet" };
-  const recipe = currentRecipe(s, skillId);
+  // a tap always makes something; leaving stock for the plan is the idle workers' job
+  const recipe =
+    currentRecipe(s, skillId) ??
+    (s.selection[skillId] === "auto"
+      ? unlockedRecipes(s, skillId).filter((r) => !itemById.get(r.output.item)?.ward && maxCraftable(s, r).gte(1)).at(-1)
+      : undefined);
   if (!recipe) return { error: "Nothing to craft: gather more materials." };
   const m = computeMods(s);
   if (m.flags.has("noClicks")) return { error: "Trial: no tapping" };
@@ -629,7 +644,9 @@ export function advance(s: GameState, dt: number): void {
     if (rate <= 0) continue;
     const r = currentRecipe(s, sk.id, plan);
     if (!r) continue;
-    const n = Decimal.min(D(rate * dt), maxCraftable(s, r));
+    let n = Decimal.min(D(rate * dt), maxCraftable(s, r));
+    // auto filler stops at the plan's share, even partway through a tick
+    if (s.selection[sk.id] === "auto" && !planWants(s, plan, r.output.item)) n = Decimal.min(n, D(Math.max(0, Math.floor(spareCrafts(s, r, plan)))));
     if (n.lte(0)) continue;
     craft(s, r, n, xpMult(m, sk.id) * craftXpBoost(m), factor);
   }

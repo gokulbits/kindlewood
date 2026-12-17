@@ -54,11 +54,15 @@ export async function keepStorage(): Promise<boolean | null> {
 /** Seconds the update notice counts down before it reloads. */
 const UPDATE_COUNTDOWN = 5;
 
+/** Set once a newer worker has taken over this page, so the swap is just a reload. */
+let swapped = false;
+
 /**
- * A new version is waiting: say so and swap it in after a short countdown. A popup that's open
+ * A new version is in: say so and swap it in after a short countdown. A popup that's open
  * (like the away summary) holds the countdown, so reloading doesn't throw it away unread.
+ * `w` is a worker still waiting its turn, from builds that didn't take over on their own.
  */
-function announceUpdate(w: ServiceWorker, beforeReload: () => void): void {
+function announceUpdate(beforeReload: () => void, w?: ServiceWorker): void {
   if (document.getElementById("update-bar")) return;
   let left = UPDATE_COUNTDOWN;
   const msg = h("span", {});
@@ -82,31 +86,39 @@ function announceUpdate(w: ServiceWorker, beforeReload: () => void): void {
     msg.textContent = "Updating…";
     now.disabled = true;
     beforeReload();
+    if (swapped || !w) return location.reload();
     w.postMessage("skipWaiting");
-    // controllerchange normally reloads; this is in case the swap never comes
+    // the swap reloads; this is in case it never comes
     setTimeout(() => location.reload(), 4000);
   }
+  goNow = () => { if (!popupOpen() && left <= 0) go(); };
 }
+let goNow: (() => void) | null = null;
 
 /** Registers the service worker in production builds and swaps in new versions as they land. */
 export function registerServiceWorker(beforeReload: () => void): void {
   if (!import.meta.env.PROD || !("serviceWorker" in navigator)) return;
+  const sw = navigator.serviceWorker;
+  // a new worker checks which pages can handle the swap themselves and reloads the rest
+  sw.addEventListener("message", (e) => {
+    if (e.data === "ping") (e.source as ServiceWorker | null)?.postMessage("pong");
+  });
+  sw.startMessages();
+  // the first install also takes over (clients.claim); only a swap from an old worker is news
+  const hadController = !!sw.controller;
+  sw.addEventListener("controllerchange", () => {
+    if (!hadController) return;
+    swapped = true;
+    announceUpdate(beforeReload);
+    goNow?.();
+  });
   // the renderer boots before this runs, so the page has usually finished loading by now;
   // waiting for a load event that already fired meant the worker was never set up
   const start = () => {
-    navigator.serviceWorker
-      .register("./sw.js")
+    sw.register("./sw.js")
       .then((reg) => {
-        navigator.serviceWorker.ready.then(() => { offlineReady = true; });
-        const offer = (w: ServiceWorker) => announceUpdate(w, beforeReload);
-        if (reg.waiting && navigator.serviceWorker.controller) offer(reg.waiting);
-        reg.addEventListener("updatefound", () => {
-          const w = reg.installing;
-          w?.addEventListener("statechange", () => {
-            // only an update counts; the very first install just quietly makes the game work offline
-            if (w.state === "installed" && navigator.serviceWorker.controller) offer(w);
-          });
-        });
+        sw.ready.then(() => { offlineReady = true; });
+        if (reg.waiting && sw.controller) announceUpdate(beforeReload, reg.waiting);
         // a tab left open for days should still hear about new versions
         const check = () => void reg.update().catch(() => undefined);
         setInterval(check, 30 * 60 * 1000);
@@ -117,14 +129,6 @@ export function registerServiceWorker(beforeReload: () => void): void {
       .catch(() => {
         // file:// or a browser that refuses; the game runs fine without it
       });
-    // the first install also changes controller (clients.claim); only a swap from an old worker needs a reload
-    const hadController = !!navigator.serviceWorker.controller;
-    let reloading = false;
-    navigator.serviceWorker.addEventListener("controllerchange", () => {
-      if (reloading || !hadController) return;
-      reloading = true;
-      location.reload();
-    });
   };
   if (document.readyState === "complete") start();
   else window.addEventListener("load", start, { once: true });
