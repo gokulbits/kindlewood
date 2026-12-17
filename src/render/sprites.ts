@@ -1,4 +1,5 @@
 import { busy, forget } from "./gpu/textures";
+import { bakeCtx } from "./bake";
 
 // Little pictures drawn once and reused: a crop plant, a herb clump, a lily pad. Drawing one of
 // these is a single image copy instead of a dozen shapes, which is what slower GPUs choke on.
@@ -23,7 +24,7 @@ export class Sprites {
       if (this.cache.size > 2000) this.prune();
       const img = document.createElement("canvas");
       img.width = img.height = Math.ceil(r * 2 * this.scale);
-      const g = img.getContext("2d")!;
+      const g = bakeCtx(img);
       g.setTransform(this.scale, 0, 0, this.scale, r * this.scale, r * this.scale);
       paint(g);
       s = { img, r, used: 0 };

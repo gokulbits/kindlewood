@@ -3,6 +3,7 @@ import type { FillInput, GraphicsContext, StrokeInput } from "pixi.js";
 import { RecPath } from "./recpath";
 import type { PathCmd } from "./recpath";
 import { busy, forget, subTexture } from "./textures";
+import { bakeCtx } from "../bake";
 
 // The art was written for Canvas 2D. This takes the same calls and turns them into GPU
 // geometry and textured quads, so the whole map draws in a handful of GPU batches instead
@@ -90,7 +91,7 @@ function ramp(key: string, w: number, h: number, paint: (g: CanvasRenderingConte
     const c = document.createElement("canvas");
     c.width = w;
     c.height = h;
-    paint(c.getContext("2d")!);
+    paint(bakeCtx(c));
     tex = new Texture({ source: new ImageSource({ resource: c, addressMode: "clamp-to-edge" }) });
     ramps.set(key, tex);
   }
@@ -766,7 +767,7 @@ export class GpuCanvas {
       const img = document.createElement("canvas");
       img.width = Math.ceil(w * r);
       img.height = Math.ceil(h * r);
-      const g = img.getContext("2d")!;
+      const g = bakeCtx(img);
       g.scale(r, r);
       g.font = font;
       g.textAlign = textAlign;

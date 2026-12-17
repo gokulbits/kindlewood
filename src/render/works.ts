@@ -93,7 +93,7 @@ function scaffold(ctx: Ctx, x: number, y: number, w: number, top: number): void 
 
 // ---------- the four works ----------
 
-function lighthouse(ctx: Ctx, x: number, y: number, stage: number, t: number): void {
+function lighthouse(ctx: Ctx, x: number, y: number, stage: number, _t: number, lit: boolean): void {
   shadow(ctx, x, y + 4, 52, 22);
   // the footing: a ring of dressed stone
   ellipse(ctx, x, y, 50, 22, STONE_DK);
@@ -144,8 +144,9 @@ function lighthouse(ctx: Ctx, x: number, y: number, stage: number, t: number): v
     scaffold(ctx, x, top + 2, 16, 26);
     return;
   }
-  // the lamp room, its glass lit, and a cap
-  rect(ctx, x - 11, top - 20, 22, 20, "#f6e7a4", "#2e2e2e", 2);
+  // the lamp room, its glass lit after dark, and a cap. The beam itself is a light in the scene
+  rect(ctx, x - 11, top - 20, 22, 20, lit ? "#f6e7a4" : "#7f969a", "#2e2e2e", 2);
+  if (!lit) line(ctx, x - 9, top - 4, x - 2, top - 17, "rgba(255,255,255,0.45)", 2);
   line(ctx, x, top - 20, x, top, "#2e2e2e", 1.5);
   ctx.beginPath();
   ctx.moveTo(x - 15, top - 20);
@@ -154,19 +155,6 @@ function lighthouse(ctx: Ctx, x: number, y: number, stage: number, t: number): v
   ctx.closePath();
   ctx.fillStyle = "#c2463a";
   ctx.fill();
-  // the beam sweeps round
-  const sweep = Math.sin(t * 0.9);
-  ctx.save();
-  ctx.globalCompositeOperation = "lighter";
-  ctx.globalAlpha = 0.22;
-  ctx.beginPath();
-  ctx.moveTo(x, top - 10);
-  ctx.lineTo(x + sweep * 160 - 18, top - 40 - Math.abs(sweep) * 20);
-  ctx.lineTo(x + sweep * 160 + 18, top + 10);
-  ctx.closePath();
-  ctx.fillStyle = "#ffe9a0";
-  ctx.fill();
-  ctx.restore();
 }
 
 function glasshouse(ctx: Ctx, x: number, y: number, stage: number, t: number): void {
@@ -349,7 +337,7 @@ function greatHall(ctx: Ctx, x: number, y: number, stage: number, t: number): vo
   ctx.restore();
 }
 
-const DRAW: Record<string, (ctx: Ctx, x: number, y: number, stage: number, t: number) => void> = {
+const DRAW: Record<string, (ctx: Ctx, x: number, y: number, stage: number, t: number, lit: boolean) => void> = {
   lighthouse,
   greenhouse: glasshouse,
   watchtower,
@@ -362,20 +350,23 @@ export const WORK_LABEL_DY: Record<string, number> = { lighthouse: 44, greenhous
 /** Size of a work's footprint, for taps and clearing trees. */
 export const WORK_RADIUS = 110;
 
-export function drawWork(ctx: Ctx, id: string, x: number, y: number, stage: number, t: number): void {
+export function drawWork(ctx: Ctx, id: string, x: number, y: number, stage: number, t: number, lit = false): void {
   if (stage <= 0) {
     plot(ctx, x, y, 70, 34);
     return;
   }
-  DRAW[id]?.(ctx, x, y, stage, t);
+  DRAW[id]?.(ctx, x, y, stage, t, lit);
 }
 
-/** Where a finished work's light sits, for the night glow. */
-export function workLight(id: string, x: number, y: number, stage: number): { x: number; y: number; sc: number } | null {
+/**
+ * Where a finished work's light sits, for the night glow: x,y is the lamp as drawn, `h` how far
+ * it stands above the ground (so the ground spot is y + h), and `skip` the work's own footprint.
+ */
+export function workLight(id: string, x: number, y: number, stage: number): { x: number; y: number; sc: number; h: number; skip: number } | null {
   if (stage < 3) return null;
-  if (id === "lighthouse") return { x, y: y - 140, sc: 1.4 };
-  if (id === "watchtower") return { x, y: y - 116, sc: 1.1 };
-  if (id === "hall") return { x, y: y + 34, sc: 0.9 };
+  if (id === "lighthouse") return { x, y: y - 140, sc: 1.4, h: 134, skip: 34 };
+  if (id === "watchtower") return { x, y: y - 116, sc: 1.1, h: 110, skip: 36 };
+  if (id === "hall") return { x, y: y + 34, sc: 0.9, h: 0, skip: 20 };
   return null;
 }
 

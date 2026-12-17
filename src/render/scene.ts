@@ -22,12 +22,14 @@ import { masteryRank } from "../engine/mastery";
 import { WORKS, workById } from "../engine/works";
 import { sealLevel } from "../engine/commissions";
 import { WORK_LABEL_DY, WORK_RADIUS, drawBanner, drawLantern, drawStatue, drawWork, workLight } from "./works";
+import type { LightOpts, Occluder } from "./gpu/lights";
 import type { SkillDef, StationKind } from "../engine/content";
 import type { GameState } from "../engine/state";
 import { currentNode, currentRecipe, skillUnlocked } from "../engine/sim";
 import { combatStats, combatStatus, currentFoe, fightOdds, foeOf } from "../engine/combat";
 import { bestOwned, computeMods } from "../engine/modifiers";
 import type { Mods } from "../engine/modifiers";
+import { bakeCtx } from "./bake";
 
 /** Particles live on the ground plane plus a height (z) so chips arc and bounce. */
 interface Particle {
@@ -811,7 +813,9 @@ export class Scene {
       const p = s.works[w.id];
       if (!p || !visible(w.x, w.y - 60, 220)) continue;
       const stage = p.stage;
-      this.layer(`work:${w.id}`, w.x - 210, w.y - 240, w.x + 210, w.y + 110, "sway", (q) => drawWork(q.ctx, w.id, w.x, w.y, stage, q.time));
+      // the lighthouse lamp only burns after dark
+      const lit = this.dark > 0.04;
+      this.layer(`work:${w.id}`, w.x - 210, w.y - 240, w.x + 210, w.y + 110, "sway", (q) => drawWork(q.ctx, w.id, w.x, w.y, stage, q.time, lit), lit ? "lit" : "dark");
     }
   }
 
@@ -871,7 +875,7 @@ export class Scene {
     const c = document.createElement("canvas");
     c.width = Math.round(w * GROUND_RES);
     c.height = Math.round(h * GROUND_RES);
-    const g = c.getContext("2d")!;
+    const g = bakeCtx(c);
     g.scale(GROUND_RES, GROUND_RES);
     g.translate(-x0, -y0);
     const r = rnd(42);
@@ -896,7 +900,7 @@ export class Scene {
     const grassOnly = document.createElement("canvas");
     grassOnly.width = c.width;
     grassOnly.height = c.height;
-    grassOnly.getContext("2d")!.drawImage(c, 0, 0);
+    bakeCtx(grassOnly).drawImage(c, 0, 0);
 
     // worn ground: paths from the fire to each station, then clearings around them
     const dirtBlob = (x: number, y: number, rad: number, col: string, alpha: number) => {
@@ -1087,7 +1091,7 @@ export class Scene {
     this.ground = c;
 
     // tufts and flowers on the plain grass too, with their own dice so the main ground doesn't shift
-    const gg = grassOnly.getContext("2d")!;
+    const gg = bakeCtx(grassOnly);
     gg.save();
     gg.scale(GROUND_RES, GROUND_RES);
     gg.translate(-x0, -y0);
@@ -1164,7 +1168,7 @@ export class Scene {
         const mask = document.createElement("canvas");
         mask.width = Math.max(1, Math.round(w * MR));
         mask.height = Math.max(1, Math.round(h * MR));
-        const m = mask.getContext("2d")!;
+        const m = bakeCtx(mask);
         m.filter = `blur(${blur * MR}px)`; // where the browser can't blur, the edge is just harder
         m.scale(MR, MR);
         m.translate(-x, -y);
@@ -1181,7 +1185,7 @@ export class Scene {
         const img = document.createElement("canvas");
         img.width = Math.round(w * GROUND_RES);
         img.height = Math.round(h * GROUND_RES);
-        const g = img.getContext("2d")!;
+        const g = bakeCtx(img);
         g.drawImage(mask, 0, 0, img.width, img.height);
         g.globalCompositeOperation = "source-in";
         g.drawImage(src, Math.round((x - GROUND.x0) * GROUND_RES), Math.round((y - GROUND.y0) * GROUND_RES), img.width, img.height, 0, 0, img.width, img.height);
@@ -1531,24 +1535,63 @@ export class Scene {
     const mix = (day: number, night: number) => Math.round(day + (night - day) * d);
     this.gpu.placeLightMap((mix(255, 92) << 16) | (mix(255, 104) << 8) | mix(255, 158));
     const flick = 1 + Math.sin(this.time * 11) * 0.05 + Math.sin(this.time * 17.3) * 0.04;
-    const L = (x: number, y: number, r: number, color: number, a: number) => this.gpu.light(x, y, r, color, a * d);
+    // lights sit at a spot on the ground and a height above it; the height sets how long the shadows run
+    const L = (x: number, y: number, r: number, color: number, a: number, o: LightOpts = {}) => this.gpu.light(x, y, r, color, a * d, o);
+    this.gpu.lightSteps = this.lowFx ? 0 : this.quality >= 2 ? 24 : 16;
+    this.placeOccluders(s);
     if (this.fireLit > 0) {
-      L(CAMPFIRE.x, CAMPFIRE.y, 330 * this.fireBoost * flick, 0xff9f58, this.fireLit * 0.9);
-      L(CAMPFIRE.x, CAMPFIRE.y, 110 * flick, 0xffc890, this.fireLit * 0.45);
+      L(CAMPFIRE.x, CAMPFIRE.y, 330 * this.fireBoost * flick, 0xff9f58, this.fireLit * 0.9, { h: 26, skip: 16 });
+      L(CAMPFIRE.x, CAMPFIRE.y, 110 * flick, 0xffc890, this.fireLit * 0.45, { h: 26, skip: 16 });
     }
     for (const sk of skills) {
       if (!skillUnlocked(s, sk.id)) continue;
       const { x, y, kind } = sk.station;
-      if (kind === "forge") L(x - 40, y, 210 * flick, 0xff9a50, 1);
-      else if (kind === "hearth") L(x, y, 150 * flick, 0xffaa60, 0.85);
-      else if (kind === "cauldron") L(x, y, 140 * flick, 0xffb070, 0.75);
+      if (kind === "forge") L(x - 40, y, 210 * flick, 0xff9a50, 1, { h: 30 });
+      else if (kind === "hearth") L(x, y, 150 * flick, 0xffaa60, 0.85, { h: 26 });
+      else if (kind === "cauldron") L(x, y, 140 * flick, 0xffb070, 0.75, { h: 24 });
     }
     for (const w of WORKS) {
       const l = workLight(w.id, w.x, w.y, s.works[w.id]?.stage ?? 0);
-      if (l) L(l.x, l.y, 230 * l.sc, 0xffe2a0, 1);
+      if (!l) continue;
+      L(l.x, l.y + l.h, 230 * l.sc, 0xffe2a0, 1, { h: Math.max(16, l.h), skip: l.skip });
+      // the lighthouse lens turns, sweeping one beam out across the camp
+      if (w.id === "lighthouse") {
+        const beam = { h: l.h, skip: l.skip, beam: { angle: this.time * 0.55, spread: 0.13, land: 300 }, haze: 0.3, hazeAt: { x: l.x, y: l.y } };
+        L(l.x, l.y + l.h, 1150, 0xfff0c8, 1.1, beam);
+      }
     }
-    if (sealLevel(s, "lanterns") > 0) for (const p of this.lanternSpots(s)) L(p.x + 8, p.y - 25, 95 * flick, 0xffc878, 0.9);
-    if (sealLevel(s, "statue") > 0) L(STATUE.x + 12, STATUE.y - 59, 80, 0xd8e8ff, 0.7);
+    if (sealLevel(s, "lanterns") > 0) for (const p of this.lanternSpots(s)) L(p.x + 8, p.y, 95 * flick, 0xffc878, 0.9, { h: 28, skip: 6 });
+    if (sealLevel(s, "statue") > 0) L(STATUE.x + 12, STATUE.y, 80, 0xd8e8ff, 0.7, { h: 62, skip: 18 });
+  }
+
+  /** The height map lights trace through: forest, the big tree and rocks, the tent, and the works. */
+  private placeOccluders(s: GameState): void {
+    const open = skills.filter((sk) => skillUnlocked(s, sk.id)).map((sk) => sk.id);
+    const stages = WORKS.map((w) => s.works[w.id]?.stage ?? 0);
+    const statue = sealLevel(s, "statue") > 0;
+    const key = `${open.join(",")}|${stages.join(",")}|${statue}`;
+    const list: Occluder[] = [];
+    for (const d of this.decor) {
+      if (d.site?.some((id) => open.includes(id)) || (d.work && s.works[d.work])) continue;
+      list.push({ x: d.x, y: d.y, rx: 82 * d.sc, ry: 82 * d.sc, z: 64 + 70 * d.sc });
+    }
+    for (const sk of skills) {
+      if (!open.includes(sk.id)) continue;
+      const { x, y, kind } = sk.station;
+      if (kind === "tree") list.push({ x, y, rx: TREE_R * 0.85, ry: TREE_R * 0.85, z: 130 });
+      else if (kind === "rock") list.push({ x, y, rx: ROCK_R * 0.8, ry: ROCK_R * 0.7, z: 46 });
+    }
+    list.push({ x: CAMPFIRE.x + 68, y: CAMPFIRE.y - 122, rx: 40, ry: 30, z: 40 });
+    if (statue) list.push({ x: STATUE.x + 12, y: STATUE.y - 4, rx: 14, ry: 10, z: 60 });
+    WORKS.forEach((w, i) => {
+      const st = stages[i];
+      if (st < 2) return;
+      if (w.id === "lighthouse") list.push({ x: w.x, y: w.y - 6, rx: 26, ry: 22, z: st >= 3 ? 150 : 124 });
+      else if (w.id === "watchtower") list.push({ x: w.x, y: w.y - 6, rx: 30, ry: 24, z: 100 });
+      else if (w.id === "greenhouse") list.push({ x: w.x, y: w.y, rx: 82, ry: 46, z: 26, box: true });
+      else if (w.id === "hall") list.push({ x: w.x, y: w.y, rx: 96, ry: 48, z: 70, box: true });
+    });
+    this.gpu.occluders(GROUND.x0, GROUND.y0, GROUND.x1, GROUND.y1, list, key);
   }
 
   /** Halos on the lamps themselves, so each one reads as lit even inside the campfire's light. */
@@ -2034,7 +2077,7 @@ export class Scene {
     const c = document.createElement("canvas");
     c.width = w * RESP;
     c.height = h * RESP;
-    const g = c.getContext("2d")!;
+    const g = bakeCtx(c);
     g.scale(RESP, RESP);
     const cx = w / 2;
     const cy = h / 2;
@@ -2180,7 +2223,7 @@ export class Scene {
     const N = 128;
     const c = document.createElement("canvas");
     c.width = c.height = N;
-    const g = c.getContext("2d")!;
+    const g = bakeCtx(c);
     const img = g.createImageData(N, N);
     const k = (Math.PI * 2) / N;
     for (let y = 0; y < N; y++)

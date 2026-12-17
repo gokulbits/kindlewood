@@ -14,7 +14,7 @@ Then burn it all down for embers and build it back stronger.
 ![Platform](https://img.shields.io/badge/platform-browser%20%C2%B7%20desktop%20%C2%B7%20mobile-2ea44f)
 ![License: MIT](https://img.shields.io/badge/license-MIT-yellow)
 
-<img src="docs/screenshots/camp.jpg" alt="The camp at dusk: an elite drake hunt in the arena, the Frostpine tree, workbench, forge and rocks around a campfire that lights the paths, ringed with glowing lanterns, banners and a statue, with the elite's hunt card open in the side panel" width="800">
+<img src="docs/screenshots/camp.jpg" alt="The camp at dusk: an elite hunt in the Deepwild arena, the Emberwood tree, the workbench and the Watchtower around a campfire that lights the paths, ringed with glowing lanterns, banners and a statue, with the elite's hunt card open in the side panel" width="800">
 
 [Features](#features) · [Screenshots](#screenshots) · [How to play](#how-to-play) · [Controls](#controls) · [Run it](#run-it-locally) · [Development](#development)
 
@@ -55,8 +55,8 @@ There's no account and no server. The game runs entirely in your browser, saves 
     <td colspan="2"><img src="docs/screenshots/map.jpg" alt="The whole camp on a sunny afternoon with the side panel hidden: every station around the campfire casting soft shadows, and the pull tab on the right edge"><br><sub><b>Hide the panel</b> with the pull tab on its edge and the whole camp fills the screen.</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/combat.jpg" alt="The fighter battling a Thornback Hare in the Briar Thicket arena, with the Combat panel open"><br><sub><b>Combat:</b> the fighter clears zones on their own. Every zone has a hazard to gear up for.</sub></td>
-    <td width="50%"><img src="docs/screenshots/farm.jpg" alt="Farmhands tending a fenced field of frostmelons in afternoon sun, with the Farming panel open"><br><sub><b>The homestead:</b> farmhands plant, tend and harvest on their own clock.</sub></td>
+    <td width="50%"><img src="docs/screenshots/combat.jpg" alt="The fighter battling a Rootbound Titan in the Deepwild 4 arena, with the zone list open in the Combat panel"><br><sub><b>Combat:</b> the fighter clears zones on their own. Every zone has a hazard to gear up for.</sub></td>
+    <td width="50%"><img src="docs/screenshots/farm.jpg" alt="Farmhands tending a fenced field of heartroot in afternoon sun, with the Farming panel open"><br><sub><b>The homestead:</b> farmhands plant, tend and harvest on their own clock.</sub></td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/away.jpg" alt="The While you were away summary with gold, skill levels and items gathered"><br><sub><b>While you were away:</b> what the camp did, skill by skill.</sub></td>
@@ -70,12 +70,12 @@ There's no account and no server. The game runs entirely in your browser, saves 
     <td colspan="2" align="center"><b>Past level 60</b></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/hunt.jpg" alt="The fighter battling Thornjaw the Old, an elite Crater Crawler, in the arena at dusk, with the elite's trait and counter boosts in the Combat panel"><br><sub><b>Elite hunts:</b> a named elite turns up every few hours. Eat or drink the counter to its trait, then go after it for a trophy.</sub></td>
-    <td width="50%"><img src="docs/screenshots/works.jpg" alt="The finished Lighthouse shining by the pond at night and the Great Hall's windows lit beside it, with the Great works list open in Build"><br><sub><b>Great works:</b> a lighthouse, a glasshouse, a watchtower and a great hall, raised stage by stage with goods, gold and trophies.</sub></td>
+    <td width="50%"><img src="docs/screenshots/hunt.jpg" alt="The fighter battling Ironbristle the Unbroken, an elite Feral Thornlord, in the arena at dusk, with the elite's trait and counter boosts in the Combat panel"><br><sub><b>Elite hunts:</b> a named elite turns up every few hours. Eat or drink the counter to its trait, then go after it for a trophy.</sub></td>
+    <td width="50%"><img src="docs/screenshots/works.jpg" alt="The finished Lighthouse sweeping its beam across the camp at night and the Great Hall's windows lit beside it, with the Great works list open in Build"><br><sub><b>Great works:</b> a lighthouse, a glasshouse, a watchtower and a great hall, raised stage by stage with goods, gold and trophies.</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/commissions.jpg" alt="The campfire at night ringed with glowing lanterns, banners and a statue, with a master commission and the seal shop open in Orders"><br><sub><b>Master commissions:</b> patrons pay seals for your best goods. Seals buy master tools and lanterns, banners and a statue for the camp.</sub></td>
-    <td width="50%"><img src="docs/screenshots/mastery.jpg" alt="The Smithing card at level 99 with a mastery rank bar, and star ranks under the Forge and Kitchen on the map in morning light"><br><sub><b>Mastery:</b> past level 99, XP goes into mastery ranks, shown as stars under each station.</sub></td>
+    <td width="50%"><img src="docs/screenshots/commissions.jpg" alt="The campfire at night ringed with glowing lanterns, banners, a statue and a visiting trader, with a master commission and the seal shop open in Orders"><br><sub><b>Master commissions:</b> patrons pay seals for your best goods. Seals buy master tools and lanterns, banners and a statue for the camp.</sub></td>
+    <td width="50%"><img src="docs/screenshots/mastery.jpg" alt="The Smithing card at level 99 with a mastery rank bar, and star ranks under the Forge and Workbench on the map in daylight"><br><sub><b>Mastery:</b> past level 99, XP goes into mastery ranks, shown as stars under each station.</sub></td>
   </tr>
 </table>
 

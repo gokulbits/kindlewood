@@ -2,6 +2,7 @@ import { items, skills } from "../engine/content";
 import { WEAR_SIZE, wearFrames } from "./wear";
 import { blobPath, grain, light } from "./paint";
 import { enemyFrames, paintEnemy } from "./beasts";
+import { bakeCtx } from "./bake";
 
 /** Enemy sprites are painted on this many world units square. */
 export const ENEMY_SIZE = 64;
@@ -1550,7 +1551,7 @@ export class Atlas {
     this.canvas = document.createElement("canvas");
     this.canvas.width = W;
     this.canvas.height = y + rowH;
-    const ctx = this.canvas.getContext("2d")!;
+    const ctx = bakeCtx(this.canvas);
     for (const [name, fx, fy, w, h, paint, w0, h0] of placed) {
       // paint each sprite on its own CPU-side canvas: reading pixels back from the big
       // GPU-backed atlas for the grain pass was the slow part of boot
@@ -1578,7 +1579,7 @@ export class Atlas {
 
   /** How far a sprite's solid edge is from its centre in direction `a`, at scale 1. */
   edge(name: string, a: number): number | undefined {
-    const prof = this.edges.get(name);
+    const prof = this.edges.get(name) ?? this.edges.get(this.deepAlias(name) ?? "");
     if (!prof) return undefined;
     const n = prof.length;
     const t = ((((a / (Math.PI * 2)) * n) % n) + n) % n;
@@ -1596,9 +1597,22 @@ export class Atlas {
     if (this.echo) this.echo(ctx, name, x, y, scale, rot, alpha);
   }
 
+  /** Deepwild trees, rocks and fish have no art of their own, so they borrow the top regular tier's. */
+  private deepAlias(name: string): string | undefined {
+    const m = /^(canopy|rock|fish|leaf|chip)_deep_([a-z_]+?)_\d+$/.exec(name);
+    const last = m && skills.find((k) => k.id === m[2])?.nodes?.at(-1);
+    if (!m || !last) return undefined;
+    return m[1] === "chip" ? `chip_${last.item}` : `${m[1]}_${last.id}`;
+  }
+
   paint(ctx: CanvasRenderingContext2D, name: string, x: number, y: number, scale = 1, rot = 0, alpha = 1): void {
-    const f = this.frames.get(name);
-    if (!f) return;
+    let f = this.frames.get(name);
+    if (!f) {
+      const alias = this.deepAlias(name);
+      f = alias ? this.frames.get(alias) : undefined;
+      if (!f) return;
+      this.frames.set(name, f);
+    }
     const k = scale / RES;
     if (rot === 0) {
       if (alpha !== 1) ctx.globalAlpha = alpha;

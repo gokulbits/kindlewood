@@ -1,8 +1,11 @@
 import { BlurFilter, Container, DisplacementFilter, Graphics, ImageSource, Matrix, RenderTexture, Sprite, Texture, autoDetectRenderer } from "pixi.js";
 import type { GraphicsContext, Renderer } from "pixi.js";
 import { GpuCanvas } from "./canvas";
+import { TracedLights } from "./lights";
+import type { LightOpts, Occluder } from "./lights";
 import { track, untrack } from "./textures";
 import type { Blend, Sink } from "./canvas";
+import { bakeCtx } from "../bake";
 
 // Owns the WebGL renderer and the world. Drawing comes in through GpuCanvas objects: one for
 // what's drawn fresh every frame, and one per retained layer (station art that's built once
@@ -178,7 +181,7 @@ export interface Layer {
 function falloff(): Texture {
   const c = document.createElement("canvas");
   c.width = c.height = 128;
-  const g = c.getContext("2d")!;
+  const g = bakeCtx(c);
   const grd = g.createRadialGradient(64, 64, 0, 64, 64, 64);
   grd.addColorStop(0, "rgba(255,255,255,1)");
   grd.addColorStop(0.35, "rgba(255,255,255,0.6)");
@@ -194,7 +197,7 @@ function ripples(): Texture {
   const N = 128;
   const c = document.createElement("canvas");
   c.width = c.height = N;
-  const g = c.getContext("2d")!;
+  const g = bakeCtx(c);
   const img = g.createImageData(N, N);
   const k = (Math.PI * 2) / N;
   for (let y = 0; y < N; y++)
@@ -228,6 +231,8 @@ export class Stage {
   private lightSprite = new Sprite();
   private ambient = 0xffffff;
   private lightOn = false;
+  /** shadow-casting lights, on WebGL; elsewhere lights stay plain glow sprites */
+  private traced: TracedLights | null = null;
 
   /** bright things (flames, sparks) drawn a second time, blurred and added on top */
   readonly glow: Run;
@@ -260,6 +265,10 @@ export class Stage {
   private constructor(readonly renderer: Renderer) {
     this.root.addChild(this.fxWorld, this.world);
     this.lightHolder.addChild(this.lightSprite);
+    if (renderer.name === "webgl") {
+      this.traced = new TracedLights();
+      this.lightScene.addChild(this.traced.scene);
+    }
     this.lightSprite.blendMode = "multiply";
     this.rippleMap.renderable = false;
     this.rippleMap.scale.set(1.6);
@@ -313,8 +322,14 @@ export class Stage {
   }
 
   /** A light at world x,y reaching r units, in a 0xRRGGBB colour at strength a (0..1). */
-  light(x: number, y: number, r: number, color: number, a: number): void {
+  light(x: number, y: number, r: number, color: number, a: number, o: LightOpts = {}): void {
     if (r <= 0 || a <= 0) return;
+    if (this.traced) {
+      this.traced.add(x, y, r, color, a, o);
+      return;
+    }
+    // no shader lights here, so no beams either
+    if (o.beam) return;
     let s = this.lightPool[this.nLights];
     if (!s) {
       s = new Sprite(this.glowTex);
@@ -337,6 +352,17 @@ export class Stage {
     this.ambient = ambient;
     this.lightOn = true;
     this.order.push(this.lightHolder);
+    if (this.traced) this.order.push(this.traced.haze);
+  }
+
+  /** What stands up in the camp and blocks light, redrawn only when `key` changes. */
+  occluders(x0: number, y0: number, x1: number, y1: number, list: Occluder[], key: string): void {
+    this.traced?.occluders(x0, y0, x1, y1, 0.2, list, key);
+  }
+
+  /** Ray steps for light shadows; 0 turns them off. */
+  set lightSteps(n: number) {
+    if (this.traced) this.traced.steps = n;
   }
 
   /** Put the bloom (whatever was drawn into `glow` this frame) here in the order. */
@@ -423,6 +449,7 @@ export class Stage {
       this.lightSprite.texture = this.lightRT;
     }
     for (let i = this.nLights; i < this.lightPool.length; i++) this.lightPool[i].visible = false;
+    this.traced?.end();
     this.lightScene.scale.set(this.zoom * q);
     this.lightScene.position.set((this.w / 2 - this.cam.x * this.zoom) * q, (this.h / 2 - this.cam.y * this.zoom) * q);
     const a = this.ambient;
@@ -444,6 +471,7 @@ export class Stage {
     this.live.begin();
     this.glow.begin();
     this.nLights = 0;
+    this.traced?.begin();
     this.lightOn = false;
     this.casters = [];
     this.time += dt;
