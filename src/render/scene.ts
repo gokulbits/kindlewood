@@ -1,4 +1,4 @@
-import { Atlas, METALS, rnd, shade } from "./atlas";
+import { Atlas, METALS, PICK_TIP_X, PICK_TIP_Y, rnd, shade } from "./atlas";
 import { CAULDRON, FIELD, HEARTH, MEADOW, drawBrewers, drawCauldron, drawCooks, drawCrops, drawFarmhands, drawFieldBase, drawHearth, drawHerbalists, drawMeadow } from "./homestead";
 import { dockExtension, drawBanners, drawBoat, drawChimney, drawCrucibles, drawDockExtension, drawDummies, drawFishRack, drawMineCart, drawPlankStack, drawToolRack, drawWoodpile, upgradeStage } from "./growth";
 import type { Pen } from "./homestead";
@@ -200,6 +200,10 @@ const MAX_FLOATERS = 90;
 const MAX_VISIBLE_HELPERS = 6;
 /** When an overhead blow lands, as a fraction of its cycle. */
 const STRIKE_AT = 0.62;
+/** Miners' picks: drawn scale, and how far the point sits along and out from the handle. */
+const PICK_SCALE = 1.15;
+const PICK_X = PICK_TIP_X * 24 * PICK_SCALE;
+const PICK_Y = PICK_TIP_Y * 14 * PICK_SCALE;
 
 /**
  * An overhead blow (pick, hammer) seen from above. The tool swings through a vertical arc,
@@ -3174,7 +3178,10 @@ export class Scene {
     else this.spawn({ x: ox, y: oy, z: 3, vx: Math.cos(a) * 20, vy: Math.sin(a) * 20, vz: 40, max: 0.6, frame: "spark", scale: 0.25 });
   }
 
-  /** Miners round the rock, bringing their picks down onto its edge. */
+  /**
+   * Miners round the rock, swinging side on: the handle out to their right and the point of the
+   * head driven straight into the stone, then hauled back up over the shoulder.
+   */
   private minerHelpers(s: GameState, sk: SkillDef, rock: string, rockScale: number, chip: string): void {
     const ctx = this.ctx;
     const pick = toolFrame(s, sk.id, "pick");
@@ -3184,30 +3191,32 @@ export class Scene {
     const last = (this.lastSwing[sk.id] ??= []);
     for (let i = 0; i < shown; i++) {
       const at = Math.PI / 2 + RING_SPOTS[i];
-      // stand just off the rock's real edge so the pick lands on stone, whatever its shape
-      const R = (this.atlas.edge(rock, at) ?? ROCK_R * 0.75) * rockScale + 20;
       const face = at + Math.PI;
       const fx = Math.cos(face);
       const fy = Math.sin(face);
+      const rx = -fy;
+      const ry = fx;
+      // the point lands on the rock's real edge, whatever its shape; work back from there
+      const edge = (this.atlas.edge(rock, at) ?? ROCK_R * 0.75) * rockScale;
+      const tipX = cx + Math.cos(at) * (edge - 5);
+      const tipY = cy + Math.sin(at) * (edge - 5);
       const t = (this.time / 1.3 + i * 0.37) % 1;
       const { reach, lean } = overhead(t);
-      const bx = cx + Math.cos(at) * R + fx * lean;
-      const by = cy + Math.sin(at) * R + fy * lean;
-      // both hands at the end of the handle, up by the face when the pick is overhead
-      const hand = 2 + 4 * Math.max(0, reach);
-      const hx = bx + fx * hand;
-      const hy = by + fy * hand;
-      this.atlas.draw(ctx, "miner", bx, by, 1, face);
+      // 0 at the strike, up to about 2.2 with the pick wound back over the shoulder
+      const sweep = Math.acos(clamp(reach, -1, 1)) - 0.2;
+      const strike = 3; // overhead's lean at the moment of the blow
+      const hx = tipX - rx * PICK_X - fx * (PICK_Y + strike - lean);
+      const hy = tipY - ry * PICK_X - fy * (PICK_Y + strike - lean);
+      this.atlas.draw(ctx, "miner", hx - fx * 7 - rx * 2, hy - fy * 7 - ry * 2, 1, face);
       ctx.save();
       ctx.translate(hx, hy);
-      ctx.rotate(face);
-      ctx.scale(reach, 1);
-      this.atlas.draw(ctx, pick, 0, 0, 1.15);
+      ctx.rotate(face + Math.PI / 2 + sweep);
+      // raised up toward the eye, so it looks shorter from above
+      ctx.scale(1 - 0.35 * Math.sin(Math.min(sweep, Math.PI / 2)), 1);
+      this.atlas.draw(ctx, pick, 0, 0, PICK_SCALE);
       ctx.restore();
       const prev = last[i] ?? t;
       if (prev < STRIKE_AT && t >= STRIKE_AT) {
-        const tipX = hx + fx * 24;
-        const tipY = hy + fy * 24;
         if (s.settings.particles && this.particles.length < MAX_PARTICLES - 50) {
           for (let c = 0; c < 3; c++) {
             const a = at + (Math.random() - 0.5) * 1.6;

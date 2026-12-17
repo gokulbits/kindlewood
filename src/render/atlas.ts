@@ -19,6 +19,8 @@ export interface Frame {
   /** anchor in atlas pixels */
   ax: number;
   ay: number;
+  /** atlas pixels per sprite unit, when it isn't RES */
+  res?: number;
 }
 
 type Painter = (g: CanvasRenderingContext2D, w: number, h: number) => void;
@@ -365,16 +367,89 @@ function paintWorker(tunic: string, hair: string, hat: Hat, apron?: string): Pai
   };
 }
 
-const paintAxe: Painter = (g, w, h) => tintAxe("#c9d1d8")(g, w, h);
-const tintAxe = (metal: string): Painter => (g, w, h) => {
-  g.fillStyle = "#8a5a33";
-  g.fillRect(0, h * 0.42, w * 0.85, h * 0.16);
-  g.fillStyle = metal;
+const TOOL_INK = "rgba(30,18,8,0.85)";
+
+/** A wooden handle along +x from the grip to `end`, `t` thick, with a swell at the grip end. */
+function haft(g: CanvasRenderingContext2D, w: number, h: number, end: number, t: number): void {
+  const cy = h / 2;
   g.beginPath();
-  g.moveTo(w * 0.7, h * 0.45);
-  g.lineTo(w * 0.78, h * 0.02);
-  g.quadraticCurveTo(w * 1.0, h * 0.08, w * 0.96, h * 0.3);
-  g.lineTo(w * 0.86, h * 0.45);
+  g.moveTo(0, cy - t * 0.72);
+  g.quadraticCurveTo(w * 0.05, cy - t * 0.72, w * 0.1, cy - t / 2);
+  g.lineTo(end, cy - t * 0.56);
+  g.lineTo(end, cy + t * 0.56);
+  g.lineTo(w * 0.1, cy + t / 2);
+  g.quadraticCurveTo(w * 0.05, cy + t * 0.72, 0, cy + t * 0.72);
+  g.closePath();
+  const grd = g.createLinearGradient(0, cy - t * 0.6, 0, cy + t * 0.6);
+  grd.addColorStop(0, "#c99a62");
+  grd.addColorStop(0.4, "#a3723f");
+  grd.addColorStop(1, "#5c381c");
+  g.fillStyle = grd;
+  g.fill();
+  g.lineWidth = h * 0.045;
+  g.strokeStyle = TOOL_INK;
+  g.stroke();
+  // grain, and a worn shine along the top
+  g.lineWidth = h * 0.014;
+  g.strokeStyle = "rgba(70,40,18,0.5)";
+  for (const [y, wob] of [[-0.12, 0.05], [0.2, -0.04]]) {
+    g.beginPath();
+    g.moveTo(w * 0.13, cy + t * y);
+    g.bezierCurveTo(w * 0.35, cy + t * (y + wob), w * 0.55, cy + t * (y - wob), end - w * 0.04, cy + t * y);
+    g.stroke();
+  }
+  g.strokeStyle = "rgba(255,232,190,0.4)";
+  g.lineWidth = h * 0.02;
+  g.beginPath();
+  g.moveTo(w * 0.12, cy - t * 0.3);
+  g.lineTo(end - w * 0.06, cy - t * 0.33);
+  g.stroke();
+  // darker where the hands have held it
+  g.fillStyle = "rgba(40,22,10,0.25)";
+  g.fillRect(w * 0.02, cy - t * 0.5, w * 0.14, t);
+}
+
+const paintAxe: Painter = (g, w, h) => tintAxe("#c9d1d8")(g, w, h);
+/** Felling axe side on: the swing is flat, so this is how it looks from above. Bit toward -y. */
+const tintAxe = (metal: string): Painter => (g, w, h) => {
+  const cy = h / 2;
+  haft(g, w, h, w * 0.88, h * 0.16);
+  g.beginPath();
+  g.moveTo(w * 0.73, cy + h * 0.2);
+  g.lineTo(w * 0.73, cy - h * 0.12);
+  g.quadraticCurveTo(w * 0.72, cy - h * 0.3, w * 0.63, h * 0.07);
+  g.quadraticCurveTo(w * 0.8, h * 0.0, w * 0.97, h * 0.1);
+  g.quadraticCurveTo(w * 0.88, cy - h * 0.28, w * 0.87, cy - h * 0.12);
+  g.lineTo(w * 0.87, cy + h * 0.2);
+  g.quadraticCurveTo(w * 0.8, cy + h * 0.27, w * 0.73, cy + h * 0.2);
+  g.closePath();
+  const grd = g.createLinearGradient(0, h * 0.05, 0, cy + h * 0.24);
+  grd.addColorStop(0, shade(metal, 0.6));
+  grd.addColorStop(0.2, shade(metal, 0.12));
+  grd.addColorStop(0.55, metal);
+  grd.addColorStop(1, shade(metal, -0.4));
+  g.fillStyle = grd;
+  g.fill();
+  g.lineWidth = h * 0.045;
+  g.strokeStyle = TOOL_INK;
+  g.stroke();
+  // the bevel behind the honed edge
+  g.strokeStyle = "rgba(0,0,0,0.22)";
+  g.lineWidth = h * 0.025;
+  g.beginPath();
+  g.moveTo(w * 0.67, h * 0.17);
+  g.quadraticCurveTo(w * 0.8, h * 0.11, w * 0.93, h * 0.18);
+  g.stroke();
+  g.strokeStyle = "rgba(255,255,255,0.85)";
+  g.lineWidth = h * 0.04;
+  g.beginPath();
+  g.moveTo(w * 0.655, h * 0.08);
+  g.quadraticCurveTo(w * 0.8, h * 0.025, w * 0.955, h * 0.11);
+  g.stroke();
+  // a glint on the cheek
+  g.fillStyle = "rgba(255,255,255,0.45)";
+  g.beginPath();
+  g.ellipse(w * 0.78, cy - h * 0.24, w * 0.035, h * 0.04, -0.3, 0, Math.PI * 2);
   g.fill();
 };
 
@@ -1412,16 +1487,54 @@ const paintSword: Painter = (g, w, h) => {
 };
 
 const paintPick: Painter = (g, w, h) => tintPick("#9aa1a8")(g, w, h);
+/** Where the pick's point ends, as a fraction of the frame from the grip and from the middle. */
+export const PICK_TIP_X = 0.68;
+export const PICK_TIP_Y = 0.47;
+/**
+ * Pickaxe side on, head across the end of the handle and curving back toward the grip like a
+ * real one. Miners swing it so the -y point goes into the stone.
+ */
 const tintPick = (metal: string): Painter => (g, w, h) => {
-  g.fillStyle = "#8a5a33";
-  g.fillRect(0, h * 0.42, w * 0.82, h * 0.16);
-  g.fillStyle = metal;
+  const cy = h / 2;
+  haft(g, w, h, w * 0.82, h * 0.13);
+  const grd = g.createLinearGradient(w * 0.66, 0, w * 0.88, 0);
+  grd.addColorStop(0, shade(metal, -0.4));
+  grd.addColorStop(0.5, metal);
+  grd.addColorStop(1, shade(metal, 0.4));
+  const arm = (side: 1 | -1) => {
+    const y = (k: number) => cy + side * h * k;
+    g.beginPath();
+    g.moveTo(w * 0.85, y(0.08));
+    g.quadraticCurveTo(w * 0.87, y(0.42), w * PICK_TIP_X, y(PICK_TIP_Y));
+    g.quadraticCurveTo(w * 0.76, y(0.28), w * 0.75, y(0.08));
+    g.closePath();
+    g.fillStyle = grd;
+    g.fill();
+    g.lineWidth = h * 0.04;
+    g.strokeStyle = TOOL_INK;
+    g.stroke();
+    g.strokeStyle = "rgba(255,255,255,0.5)";
+    g.lineWidth = h * 0.022;
+    g.beginPath();
+    g.moveTo(w * 0.83, y(0.12));
+    g.quadraticCurveTo(w * 0.845, y(0.38), w * 0.71, y(0.44));
+    g.stroke();
+  };
+  arm(-1);
+  arm(1);
+  // collar round the handle
   g.beginPath();
-  g.moveTo(w * 0.82, h * 0.5);
-  g.quadraticCurveTo(w * 0.95, h * 0.1, w * 0.68, h * 0.0);
-  g.lineTo(w * 0.8, h * 0.5);
-  g.quadraticCurveTo(w * 0.95, h * 0.9, w * 0.68, h * 1.0);
+  g.roundRect(w * 0.735, cy - h * 0.15, w * 0.125, h * 0.3, h * 0.05);
+  const col = g.createLinearGradient(0, cy - h * 0.15, 0, cy + h * 0.15);
+  col.addColorStop(0, shade(metal, 0.3));
+  col.addColorStop(1, shade(metal, -0.45));
+  g.fillStyle = col;
   g.fill();
+  g.lineWidth = h * 0.04;
+  g.strokeStyle = TOOL_INK;
+  g.stroke();
+  g.fillStyle = "rgba(255,255,255,0.4)";
+  g.fillRect(w * 0.75, cy - h * 0.11, w * 0.09, h * 0.035);
 };
 
 const paintStake: Painter = (g, w, h) => {
@@ -1470,12 +1583,14 @@ export class Atlas {
   frames = new Map<string, Frame>();
 
   constructor() {
-    const defs: [string, number, number, Painter][] = [];
+    const defs: [string, number, number, Painter, number?][] = [];
     const forestry = skills.find((s) => s.kind === "gathering");
     (forestry?.nodes ?? []).forEach((n, i) => defs.push([`canopy_${n.id}`, 200, 200, paintCanopy(n.id, n.color, i)]));
     defs.push(["worker", 28, 28, paintPerson("#4f7fbf", "#5a3b22")]);
     defs.push(["apprentice", 28, 28, paintPerson("#bf6a4f", "#2b2b2b")]);
-    defs.push(["axe", 26, 12, paintAxe]);
+    // tools are small but held up close, so they get extra pixels for the shading
+    const TOOL_RES = 4;
+    defs.push(["axe", 26, 12, paintAxe, TOOL_RES]);
     defs.push(["hammer", 20, 10, paintHammer]);
     defs.push(["bench", 176, 96, paintBench]);
     defs.push(["tent", 70, 56, paintTent]);
@@ -1513,10 +1628,10 @@ export class Atlas {
     defs.push(["cook", 28, 28, paintWorker("#e8e0d0", "#3a2a1a", "toque", "#c0392b")]);
     defs.push(["brewer", 28, 28, paintWorker("#3d6b5a", "#2a1a10", "brim")]);
     defs.push(["sword", 30, 10, paintSword]);
-    defs.push(["pick", 24, 14, paintPick]);
+    defs.push(["pick", 24, 14, paintPick, TOOL_RES]);
     for (const c of METALS) {
-      defs.push([`axe@${c}`, 26, 12, tintAxe(c)]);
-      defs.push([`pick@${c}`, 24, 14, tintPick(c)]);
+      defs.push([`axe@${c}`, 26, 12, tintAxe(c), TOOL_RES]);
+      defs.push([`pick@${c}`, 24, 14, tintPick(c), TOOL_RES]);
       defs.push([`hammer@${c}`, 20, 10, tintHammer(c)]);
     }
     defs.push(["dock", 40, 90, paintJetty]);
@@ -1535,16 +1650,16 @@ export class Atlas {
     let x = 0;
     let y = 0;
     let rowH = 0;
-    const placed: [string, number, number, number, number, Painter, number, number][] = [];
-    for (const [name, w0, h0, paint] of defs) {
-      const w = w0 * RES;
-      const h = h0 * RES;
+    const placed: [string, number, number, number, number, Painter, number, number, number][] = [];
+    for (const [name, w0, h0, paint, res = RES] of defs) {
+      const w = w0 * res;
+      const h = h0 * res;
       if (x + w > W) {
         x = 0;
         y += rowH + pad;
         rowH = 0;
       }
-      placed.push([name, x, y, w, h, paint, w0, h0]);
+      placed.push([name, x, y, w, h, paint, w0, h0, res]);
       x += w + pad;
       rowH = Math.max(rowH, h);
     }
@@ -1552,7 +1667,7 @@ export class Atlas {
     this.canvas.width = W;
     this.canvas.height = y + rowH;
     const ctx = bakeCtx(this.canvas);
-    for (const [name, fx, fy, w, h, paint, w0, h0] of placed) {
+    for (const [name, fx, fy, w, h, paint, w0, h0, res] of placed) {
       // paint each sprite on its own CPU-side canvas: reading pixels back from the big
       // GPU-backed atlas for the grain pass was the slow part of boot
       const finish = w0 >= 40 && h0 >= 24 && !NO_FINISH.has(name);
@@ -1571,7 +1686,7 @@ export class Atlas {
       // tools pivot at their grip, everything else at the centre
       const base = name.split("@")[0];
       const grip = base === "axe" || base === "hammer" || base === "sword" || base === "pick";
-      this.frames.set(name, { x: fx, y: fy, w, h, ax: grip ? 0 : w / 2, ay: h / 2 });
+      this.frames.set(name, { x: fx, y: fy, w, h, ax: grip ? 0 : w / 2, ay: h / 2, ...(res !== RES ? { res } : {}) });
     }
   }
 
@@ -1613,7 +1728,7 @@ export class Atlas {
       if (!f) return;
       this.frames.set(name, f);
     }
-    const k = scale / RES;
+    const k = scale / (f.res ?? RES);
     if (rot === 0) {
       if (alpha !== 1) ctx.globalAlpha = alpha;
       ctx.drawImage(this.canvas, f.x, f.y, f.w, f.h, x - f.ax * k, y - f.ay * k, f.w * k, f.h * k);
