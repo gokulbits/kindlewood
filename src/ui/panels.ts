@@ -6,8 +6,9 @@ import type { Game } from "../game";
 import { D, fmt, fmtInt, fmtTime } from "../engine/num";
 import { toast } from "./toast";
 import type { Decimal } from "../engine/num";
-import { buildingById, buildings, combatConfig, deep, deepLevel, deepNode, foods, handmadeZoneCount, itemById, items, parseDeep, recipesBySkill, skillById, skills, toolsBySkill, upgrades } from "../engine/content";
-import type { ItemCategory, SkillDef } from "../engine/content";
+import { buildingById, buildings, combatConfig, deep, deepNode, foods, itemById, items, parseDeep, recipesBySkill, skillById, skills, toolsBySkill, upgrades } from "../engine/content";
+import type { ItemCategory, SkillDef, UpgradeDef } from "../engine/content";
+import type { GameState } from "../engine/state";
 import { autoRate, bestOwned, computeMods, globalMult, quality, yieldMult } from "../engine/modifiers";
 import {
   autoGoal,
@@ -60,6 +61,8 @@ export abstract class KeyedPanel implements Panel {
   }
 }
 
+const hiddenUpgrade = (s: GameState, u: UpgradeDef) => !!upgradeLocked(s, u)?.startsWith("Needs");
+
 function nextUnlock(def: SkillDef, level: number): string | null {
   const opts: { level: number; text: string }[] = [...def.unlocks];
   for (const n of def.nodes ?? []) opts.push({ level: n.level, text: n.name });
@@ -102,14 +105,15 @@ export class SkillsPanel extends KeyedPanel {
     const s = this.game.state;
     this.refs = { rows: [], stripLv: new Map() };
     const strip = h("div", { class: "skill-strip" });
+    // skills still waiting on a building stay off the strip; Build says what each one opens
     for (const def of skills) {
-      const open = skillUnlocked(s, def.id);
+      if (!skillUnlocked(s, def.id)) continue;
       const lv = h("span", { class: "strip-lv" });
       this.refs.stripLv.set(def.id, lv);
       strip.append(
         h(
           "button",
-          { class: `strip-btn ${s.focus === def.id ? "on" : ""} ${open ? "" : "locked"}`, onclick: () => { this.game.focusOn(def.id); this.update(); }, style: `--c:${def.color}` },
+          { class: `strip-btn ${s.focus === def.id ? "on" : ""}`, onclick: () => { this.game.focusOn(def.id); this.update(); }, style: `--c:${def.color}` },
           h("span", { class: "strip-name" }, def.name),
           lv,
         ),
@@ -170,32 +174,24 @@ export class SkillsPanel extends KeyedPanel {
       { class: "chips" },
       h("button", { class: `chip ${sel === "auto" ? "on" : ""}`, onclick: () => pick("auto"), title: "Always work the best one you can" }, "Best"),
     );
+    // only what's open; the "Next" line already says what comes after
     for (const n of def.nodes ?? []) {
-      const open = n.level <= lvl;
+      if (n.level > lvl) continue;
       const item = itemById.get(n.item);
       wrap.append(
         h(
           "button",
-          { class: `chip ${sel === n.id ? "on" : ""}`, disabled: !open, onclick: () => pick(n.id), title: open ? `${item?.name}: ${item?.value}g, ${n.xp} XP${item?.heal ? `, heals ${item.heal}` : ""}` : `Unlocks at ${def.name} ${n.level}` },
+          { class: `chip ${sel === n.id ? "on" : ""}`, onclick: () => pick(n.id), title: `${item?.name}: ${item?.value}g, ${n.xp} XP${item?.heal ? `, heals ${item.heal}` : ""}` },
           h("i", { class: "dot", style: `background:${n.color}` }),
-          open ? n.name : `${n.name} · Lv ${n.level}`,
+          n.name,
         ),
       );
     }
-    // Deepwild tiers past the hand-made ones, plus a teaser for the next
     if (def.id in deep.gather) {
       const open = deepTiersOpen(s, def.id);
       for (let t = 1; t <= open; t++) {
         const n = deepNode(def.id, t)!;
         wrap.append(h("button", { class: `chip deep ${sel === n.id ? "on" : ""}`, onclick: () => pick(n.id), title: `Deepwild tier ${t}` }, h("i", { class: "dot", style: `background:${n.color}` }), n.name));
-      }
-      // only tease the next one once the hand-made tiers are all open; earlier it's just noise
-      const lastHandmade = Math.max(0, ...(def.nodes ?? []).map((x) => x.level));
-      if (open > 0 || lvl >= lastHandmade) {
-        const t = open + 1;
-        const zoneNeed = handmadeZoneCount + t - 1;
-        const why = s.stats.bestZone < zoneNeed ? `reach Deepwild ${t} in combat` : `${def.name} ${deepLevel(t)}`;
-        wrap.append(h("button", { class: "chip deep", disabled: true, title: `Deepwild tier ${t}: ${why}` }, h("i", { class: "dot", style: `background:${def.color}` }), `Deep ${t}: ${why}`));
       }
     }
     return wrap;
@@ -203,7 +199,6 @@ export class SkillsPanel extends KeyedPanel {
 
   private recipeList(def: SkillDef): HTMLElement {
     const s = this.game.state;
-    const lvl = s.skills[def.id].level;
     const sel = s.selection[def.id];
     const pick = (id: string) => {
       s.selection[def.id] = id;
@@ -218,23 +213,19 @@ export class SkillsPanel extends KeyedPanel {
         h("button", { class: `chip ${sel === "auto" ? "on" : ""}`, onclick: () => pick("auto"), title: "Craft the best recipe you have materials for" }, "Auto: best available"),
       ),
     );
-    let shownLocked = 0;
-    const deepOpen = unlockedRecipes(s, def.id).filter((r) => parseDeep(r.id));
-    for (const r of [...(recipesBySkill.get(def.id) ?? []), ...deepOpen]) {
-      const open = r.level <= lvl;
-      if (!open && shownLocked++ >= 2) continue; // tease the next couple only
+    for (const r of unlockedRecipes(s, def.id)) {
       const out = itemById.get(r.output.item);
       const count = h("span", { class: "muted" });
       const row = h(
         "button",
-        { class: `recipe ${sel === r.id ? "on" : ""}`, disabled: !open, onclick: () => pick(r.id) },
+        { class: `recipe ${sel === r.id ? "on" : ""}`, onclick: () => pick(r.id) },
         h("i", { class: "dot", style: `background:${out?.color}` }),
-        h("span", { class: "recipe-name" }, open ? out?.name : `Lv ${r.level}: ${out?.name}`),
+        h("span", { class: "recipe-name" }, out?.name),
         h("span", { class: "recipe-in muted" }, describeInputs(r)),
         count,
       );
       list.append(row);
-      if (open) this.refs.rows.push({ el: row, recipe: r.id, count });
+      this.refs.rows.push({ el: row, recipe: r.id, count });
     }
     return list;
   }
@@ -252,14 +243,15 @@ export class SkillsPanel extends KeyedPanel {
     const start = h("div", { class: "combat-start" }, startBtn, h("span", { class: "small muted" }, "or pick a zone yourself."));
     const list = h("div", { class: "recipes" });
     for (const { zone, open } of visibleZones(s)) {
+      if (!open) continue;
       const info = h("span", { class: "muted" });
       const drop = zone.drops.map((d) => itemName(d.item)).join(", ");
       const hz = zoneHazard(zone);
       const el = h(
         "button",
-        { class: `recipe zone ${s.combat.zone === zone.id ? "on" : ""}`, disabled: !open, onclick: () => { this.game.setZone(zone.id); this.update(); } },
+        { class: `recipe zone ${s.combat.zone === zone.id ? "on" : ""}`, onclick: () => { this.game.setZone(zone.id); this.update(); } },
         h("i", { class: "dot", style: `background:${zone.color}` }),
-        h("span", { class: "recipe-name" }, open ? zone.name : `${zone.name} (locked)`),
+        h("span", { class: "recipe-name" }, zone.name),
         h("span", { class: "recipe-in muted" }, `Lv ${zone.level} · ${hz ? `${hz.name} · ` : ""}drops ${drop}`),
         info,
       );
@@ -302,7 +294,7 @@ export class SkillsPanel extends KeyedPanel {
     const s = this.game.state;
     const m = computeMods(s);
     const n = s.settings.notation;
-    for (const [id, el] of this.refs.stripLv) setText(el, skillUnlocked(s, id) ? `${s.skills[id].level}` : "—");
+    for (const [id, el] of this.refs.stripLv) setText(el, `${s.skills[id].level}`);
     const def = skillById.get(s.focus);
     if (!def || !this.refs.bar || !skillUnlocked(s, def.id)) return;
     const sk = s.skills[def.id];
@@ -437,7 +429,7 @@ export class UpgradesPanel extends KeyedPanel {
   private refs: { id: string; owned: HTMLElement; cost: HTMLElement; btn: HTMLButtonElement; lock: HTMLElement }[] = [];
 
   protected structureKey(): string {
-    return upgrades.map((u) => (upgradeLocked(this.game.state, u) ? "L" : "o")).join("") + this.mode;
+    return upgrades.map((u) => (hiddenUpgrade(this.game.state, u) ? "h" : upgradeLocked(this.game.state, u) ? "L" : "o")).join("") + this.mode;
   }
 
   protected build(): void {
@@ -452,10 +444,10 @@ export class UpgradesPanel extends KeyedPanel {
       ),
     );
     this.refs = [];
-    // open upgrades first, ones waiting on a building after
+    // only what can be bought; ones still waiting on a building or level stay out of sight
     const s = this.game.state;
-    const sorted = [...upgrades].sort((a, b) => Number(!!upgradeLocked(s, a)?.startsWith("Needs")) - Number(!!upgradeLocked(s, b)?.startsWith("Needs")));
-    for (const u of sorted) {
+    for (const u of upgrades) {
+      if (hiddenUpgrade(s, u)) continue;
       const owned = h("span", { class: "badge" });
       const cost = h("span", { class: "cost" });
       const lock = h("span", { class: "muted small" });

@@ -5,7 +5,6 @@ import { fmt, fmtInt, fmtTime } from "../engine/num";
 import { itemById } from "../engine/content";
 import { computeMods } from "../engine/modifiers";
 import { EXPEDITIONS, TRIPS, collectExpedition, crewSlots, destOpen, expeditionById, expeditionsOpen, haulOf, sendExpedition } from "../engine/expeditions";
-import { zoneAt } from "../engine/content";
 import { toast } from "./toast";
 
 interface TripRow {
@@ -68,13 +67,8 @@ export class TripsPanel extends KeyedPanel {
 
     // places to go
     for (const d of EXPEDITIONS) {
-      const open = destOpen(s, d);
-      const card = h("section", { class: `card${open ? "" : " locked"}` }, h("div", { class: "card-head" }, h("h3", {}, d.name), h("span", { class: "badge" }, `${fmt(d.gold, s.settings.notation)} gold/h`)));
-      if (!open) {
-        card.append(h("p", { class: "small muted" }, `Your fighter needs to reach ${zoneAt(d.needZone)?.name ?? "further"} first.`));
-        this.el.append(card);
-        continue;
-      }
+      if (!destOpen(s, d)) continue;
+      const card = h("section", { class: "card" }, h("div", { class: "card-head" }, h("h3", {}, d.name), h("span", { class: "badge" }, `${fmt(d.gold, s.settings.notation)} gold/h`)));
       card.append(
         h("p", { class: "small" }, d.desc),
         h(

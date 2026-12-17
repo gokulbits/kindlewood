@@ -194,7 +194,7 @@ function autoNode(s: GameState, open: NodeDef[], plan?: Map<string, PlanEntry>):
   // so top up the best ore they can use before going back to the best node
   // a kitchen wants wheat and carrots long after better crops open, so check every one in use
   const best = open[open.length - 1];
-  const used = craftInputs(s);
+  const used = craftInputs(s, p);
   const stock = (n: NodeDef) => s.inventory[n.item]?.toNumber() ?? 0;
   let low: NodeDef | undefined;
   for (let i = open.length - 1; i >= 0; i--) {
@@ -208,14 +208,28 @@ function autoNode(s: GameState, open: NodeDef[], plan?: Map<string, PlanEntry>):
 const STARVED = 20;
 const FILLER_BATCH = 5;
 
-/** Items some unlocked production recipe takes as input. */
-function craftInputs(s: GameState): Set<string> {
+/**
+ * Inputs for what each crafter is making now, or the best they could make once fed. Old
+ * recipes nobody makes any more don't count, or the forge burning cheap logs as fuel kept
+ * pulling woodcutters back to oak and birch.
+ */
+function craftInputs(s: GameState, plan: Map<string, PlanEntry>): Set<string> {
   const out = new Set<string>();
   for (const sk of skills) {
     if (sk.kind !== "production" || !skillUnlocked(s, sk.id)) continue;
-    for (const r of unlockedRecipes(s, sk.id)) for (const k of Object.keys(r.inputs)) out.add(k);
+    const r = currentRecipe(s, sk.id, plan) ?? unlockedRecipes(s, sk.id).filter((x) => !itemById.get(x.output.item)?.ward).at(-1);
+    if (r) add(r, 0);
   }
   return out;
+  // follow the chain down, so mail that needs bars still asks for the ore behind them
+  function add(r: RecipeDef, depth: number): void {
+    for (const k of Object.keys(r.inputs)) {
+      if (out.has(k)) continue;
+      out.add(k);
+      const sub = recipeFor.get(k);
+      if (sub && depth < 3 && (s.skills[sub.skill]?.level ?? 1) >= sub.level) add(sub, depth + 1);
+    }
+  }
 }
 
 export function unlockedRecipes(s: GameState, skillId: string): RecipeDef[] {

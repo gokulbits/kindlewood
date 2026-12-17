@@ -231,8 +231,6 @@ code { font: 12px var(--mono); color: var(--amber-hot); background: rgba(255, 25
 .strip-btn:hover { background: rgba(255, 240, 215, 0.04); }
 .strip-btn.on { border-bottom-color: var(--amber); color: var(--amber-hot); box-shadow: 0 6px 8px -8px rgba(255, 170, 60, 0.9); }
 .strip-btn.on::before { box-shadow: 0 0 8px var(--c); }
-.strip-btn.locked { color: var(--faint); }
-.strip-btn.locked::before { background: none; border: 1px solid var(--c); opacity: 0.6; }
 .strip-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; text-align: left; }
 .strip-lv { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 12px; }
 

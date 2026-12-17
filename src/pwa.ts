@@ -91,7 +91,9 @@ function announceUpdate(w: ServiceWorker, beforeReload: () => void): void {
 /** Registers the service worker in production builds and swaps in new versions as they land. */
 export function registerServiceWorker(beforeReload: () => void): void {
   if (!import.meta.env.PROD || !("serviceWorker" in navigator)) return;
-  window.addEventListener("load", () => {
+  // the renderer boots before this runs, so the page has usually finished loading by now;
+  // waiting for a load event that already fired meant the worker was never set up
+  const start = () => {
     navigator.serviceWorker
       .register("./sw.js")
       .then((reg) => {
@@ -123,5 +125,7 @@ export function registerServiceWorker(beforeReload: () => void): void {
       reloading = true;
       location.reload();
     });
-  });
+  };
+  if (document.readyState === "complete") start();
+  else window.addEventListener("load", start, { once: true });
 }

@@ -132,16 +132,15 @@ export class EmbersPanel extends KeyedPanel {
       "section",
       { class: "card" },
       h("h3", {}, "Research"),
-      h("p", { class: "small muted" }, "Spend embers on permanent boosts. Each level costs more than the last, and deeper nodes open once their parent has a level."),
+      h("p", { class: "small muted" }, "Spend embers on permanent boosts. Each level costs more than the last, and buying one opens the next along its path."),
       chips,
       h("p", { class: "small branch-desc", style: `--c:${def.color}` }, def.desc),
     );
     const nodes = research.filter((r) => r.branch === this.branch);
     for (let lane = 0; lane <= 4; lane++) {
       const list = nodes.filter((r) => r.lane === lane);
-      // owned ones plus the next couple, so a lane doesn't dump all ten at once
-      let teased = 0;
-      const shown = list.filter((r) => (s.research[r.id] ?? 0) > 0 || !researchLocked(s, r) || teased++ < 1);
+      // owned ones and ones that can be bought now
+      const shown = list.filter((r) => (s.research[r.id] ?? 0) > 0 || !researchLocked(s, r));
       if (!shown.length) continue;
       const label = LANE_LABEL[lane] || `Path ${lane}: ${list[0].name.split(" ").slice(1).join(" ") || list[0].name}`;
       const group = h("div", { class: "lane" }, h("h4", { class: "stock-cat" }, label));
