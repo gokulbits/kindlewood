@@ -7,33 +7,51 @@
 Chop, mine, fish, farm and forage. Craft, cook and brew. Send a fighter into the wilds.
 Then burn it all down for embers and build it back stronger.
 
+[![Play now](https://img.shields.io/badge/play-kindlewoods.netlify.app-ff7a2a?logo=netlify&logoColor=white)](https://kindlewoods.netlify.app)
+![Version](https://img.shields.io/badge/version-0.2.0-blue)
+[![License: MIT](https://img.shields.io/badge/license-MIT-yellow)](LICENSE)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
-![Vite](https://img.shields.io/badge/Vite-646CFF?logo=vite&logoColor=white)
-![WebGL](https://img.shields.io/badge/WebGL-PixiJS-E34F26)
+![PixiJS](https://img.shields.io/badge/WebGL-PixiJS-E34F26)
 ![PWA](https://img.shields.io/badge/PWA-installable%20%C2%B7%20offline-5A0FC8?logo=pwa&logoColor=white)
 ![Platform](https://img.shields.io/badge/platform-browser%20%C2%B7%20desktop%20%C2%B7%20mobile-2ea44f)
-![License: MIT](https://img.shields.io/badge/license-MIT-yellow)
 
 <img src="docs/screenshots/camp.jpg" alt="The camp at dusk: an elite hunt in the Deepwild arena, the Emberwood tree, the workbench and the Watchtower around a campfire that lights the paths, ringed with glowing lanterns, banners and a statue, with the elite's hunt card open in the side panel" width="800">
 
-[Features](#features) · [Screenshots](#screenshots) · [How to play](#how-to-play) · [Controls](#controls) · [Run it](#run-it-locally) · [Development](#development)
+**[▶ Play in your browser](https://kindlewoods.netlify.app)**
+
+[Features](#features) · [Screenshots](#screenshots) · [How to play](#how-to-play) · [Controls](#controls) · [Getting started](#getting-started) · [Development](#development) · [Contributing](#contributing)
 
 </div>
 
 ---
 
+## Table of contents
+
+- [About](#about)
+- [Features](#features)
+- [Screenshots](#screenshots)
+- [How to play](#how-to-play)
+- [Controls](#controls)
+- [Getting started](#getting-started)
+- [Development](#development)
+- [Saves and privacy](#saves-and-privacy)
+- [Contributing](#contributing)
+- [Acknowledgements](#acknowledgements)
+- [License](#license)
+
 ## About
 
 Kindlewood is a browser idle game played on a hand-painted, top-down map of a camp in the woods. Every station on the map is a skill. Tap the tree and you chop logs; tap the forge and you smelt bars. Hire helpers and each station runs on its own, even with the tab closed. The ten skills feed into each other, so the camp slowly grows from one pine tree and a workbench into a working village.
 
-There's no account and no server. The game runs entirely in your browser, saves locally, installs as an app and plays offline.
+There's no account, no server and no ads. The game runs entirely in your browser, saves locally, installs as an app and plays offline.
 
 ## Features
 
-- **10 skills that feed each other:** Forestry, Mining, Fishing, Farming and Herbalism gather. Joinery, Smithing, Cooking and Brewing craft. Combat spends what the rest make. Every skill goes to level 99.
+- **10 skills that feed each other:** Forestry, Mining, Fishing, Farming and Herbalism gather. Joinery, Smithing, Cooking and Brewing craft. Combat spends what the rest make. Every skill goes to level 99, and past level 86 the gathering skills keep opening endless Deepwild resource tiers.
 - **A camp that grows:** a station only appears on the map once you build it. After that, log piles, ore carts, a longer dock, banners and training dummies show up as you upgrade it, and workers carry tools in the colour of your best metal.
-- **Idle and offline progress:** helpers keep working while you're gone, for up to 8 hours (more with perks). A summary greets you when you're back.
-- **Auto-battle combat:** six hand-made zones and the endless Deepwild past them, with terrain hazards to gear up against, boss fights you can dodge, rest breaks and rare drops.
+- **A living map:** the camp follows your real clock from sunny afternoons to lantern-lit nights, with soft shadows, firelight, water shimmer and a lighthouse beam sweeping the dark.
+- **Idle and offline progress:** helpers keep working while you're gone, for up to 8 hours (longer with perks). A summary greets you when you're back.
+- **Auto-battle combat:** six hand-made zones and the endless Deepwild past them, with terrain hazards to gear up against, boss fights you can dodge, rest breaks, and rare, epic and legendary drops.
 - **Relics:** random-stat trinkets from fights. Equip, upgrade, fuse and salvage them.
 - **A farm and a kitchen:** crops grow on their own clock, meals make the fighter tougher and potions boost the camp.
 - **Something every session:** visitor orders at the campfire, crews sent on 1–12 hour trips, three daily tasks with a streak, surprise camp events, and bonuses that change with the time of day and the calendar.
@@ -44,9 +62,9 @@ There's no account and no server. The game runs entirely in your browser, saves 
   - **Master commissions:** patrons ask for several of your best goods at once and pay seals, which buy master tools and decorations for the camp.
 - **Two layers of prestige:**
   - **Rekindle** the camp for embers and spend them on a 256-node research tree.
-  - Later, **Replant** for heartseeds and permanent Grove perks.
+  - Later, **Replant** for heartseeds and 12 permanent Grove perks.
   - Six **Trials** and 91 achievements add more on top.
-- **Plays anywhere:** a side panel on desktop and a bottom sheet on phones, and either one tucks away to show the whole map. It installs as an app and runs with no connection, and it picks a graphics level that keeps the map smooth on the device it's on.
+- **Plays anywhere:** a side panel on desktop and a bottom sheet on phones, and either one tucks away to show the whole map. It installs as an app, runs with no connection, updates itself, and picks a graphics level that keeps the map smooth on the device it's on.
 
 ## Screenshots
 
@@ -98,21 +116,28 @@ New players get a How to play guide on their first visit. The **?** button in th
 
 | Action | Mouse and keyboard | Touch |
 | --- | --- | --- |
-| Work a station | Click it | Tap it |
-| Look around | Drag empty ground | Drag |
-| Zoom | Mouse wheel, the `+` / `−` buttons, or the `+` `-` keys | Pinch, or the `+` / `−` buttons |
+| Work a station | Click it | Tap it. Each finger counts, so two thumbs tap twice as fast |
+| Look around | Drag empty ground | Drag empty ground |
+| Zoom | Mouse wheel, the `+` / `−` buttons, or the `+` `-` keys | Pinch on empty ground, or the `+` / `−` buttons |
 | Fit the whole camp | `0`, or the frame button | The frame button |
 | Dodge a boss | Click the arena during its red wind-up | Tap the arena |
 | Grab a camp event | Click it before its ring runs out | Tap it |
 | Close a dialog | `Esc` | Tap outside it |
 | Hide or show the panel | Click the tab on the panel's left edge | Tap or swipe the handle on top of the panel, or tap the open tab |
 
-## Run it locally
+## Getting started
 
-You need [Node.js](https://nodejs.org) 20.19 or newer (22 recommended).
+The quickest way to play is **[kindlewoods.netlify.app](https://kindlewoods.netlify.app)**. To run your own copy:
+
+### Prerequisites
+
+- [Node.js](https://nodejs.org) 20.19 or newer (22 recommended)
+- npm, which comes with Node.js
+
+### Install and run
 
 ```bash
-git clone <this repo>
+git clone https://github.com/gokulbits/kindlewood.git
 cd kindlewood
 npm install
 npm run dev
@@ -127,11 +152,7 @@ npm run build      # the release build, in dist/
 npm run preview    # try that build on http://localhost:5231
 ```
 
-`dist/` is a static site that works from any subpath, so you can put it on GitHub Pages, Netlify or any static host. It's a PWA: players can install it from the browser or from **Settings → App**, and it plays offline. Each release gets its own cache, so players see an **Update** prompt when a new version is out.
-
-### Your save
-
-The camp saves to the browser every 30 seconds and whenever you leave the page. Saves are sealed against hand-editing. Use **Settings → Export / import** to move your camp to another browser or keep a backup.
+`dist/` is a static site that works from any subpath, so you can put it on GitHub Pages, Netlify or any other static host. It's a PWA: players can install it from the browser or from **Settings → App**, and it plays offline. Each release gets its own cache. A new version downloads in the background, and open games reload into it on their own after a short notice.
 
 ## Development
 
@@ -142,17 +163,28 @@ The camp saves to the browser every 30 seconds and whenever you leave the page. 
 | `npm run build:qa` | The same build with a test hook (`window.kindlewood`) for poking at it in the browser. Never ship it |
 | `npm run preview` | Serve `dist/` on :5231 (the service worker only runs in a build) |
 | `npm test` | Engine, save and content tests (Vitest) |
-| `npm run test:e2e` | Browser tests with Playwright and Microsoft Edge, on their own port and profile |
+| `npm run test:e2e` | Browser tests with Playwright and Microsoft Edge, on their own port (:5232) and profile |
 | `npm run typecheck` | TypeScript only |
 
 The dev server, the preview and the browser tests each run on a different port, so each keeps its own save. Testing never touches the camp you actually play.
 
-**Built with:**
-- TypeScript and Vite;
-- [PixiJS](https://pixijs.com) on WebGL for the map, with every sprite painted in code: no image assets. The art is written against Canvas 2D, and a small bridge turns it into GPU geometry;
-- [break_infinity.js](https://github.com/Patashu/break_infinity.js) for very large numbers;
-- [zod](https://zod.dev) to validate saves;
-- Vitest and Playwright for tests.
+### Balance simulator
+
+`tests/balance.test.ts` plays the game with a bot and prints skill levels and gold along the way. It's skipped in normal test runs:
+
+```bash
+BALANCE=1 npx vitest run tests/balance.test.ts -t "prints a curve" --silent=false
+```
+
+It takes a while, and Vitest only prints the log when it ends. Run it after any change to content or balance.
+
+### Tech stack
+
+- **Language and build:** TypeScript and [Vite](https://vite.dev).
+- **Rendering:** [PixiJS](https://pixijs.com) on WebGL. Every sprite is painted in code, with no image assets. The art is written against Canvas 2D, and a small bridge turns it into GPU geometry.
+- **Numbers:** [break_infinity.js](https://github.com/Patashu/break_infinity.js) for very large values.
+- **Saves:** [zod](https://zod.dev) validation, versioned migrations, and a signed save format.
+- **Tests:** [Vitest](https://vitest.dev) and [Playwright](https://playwright.dev).
 
 ### Project structure
 
@@ -163,9 +195,11 @@ src/
   save/      sealed saves, validation, migrations and backups
   render/    the top-down scene, sprite atlas and station art; gpu/ holds the WebGL bridge
   ui/        the panels, dialogs and guide
-tests/       unit tests and a balance-simulating bot
+  sw.js      the service worker template
+tests/       unit tests and the balance-simulating bot
 e2e/         browser tests
 tools/       Python generators for the larger data files and app icons
+docs/        screenshots for this README
 ```
 
 New trees, recipes, zones and perks are JSON edits and need no code. Before changing content, saves or balance, read **[DEVELOPMENT.md](DEVELOPMENT.md)**. It covers which data files are generated, how to keep old saves working, and the balance targets the simulator checks against.
@@ -175,6 +209,29 @@ New trees, recipes, zones and perks are JSON edits and need no code. Before chan
 - [DEVELOPMENT.md](DEVELOPMENT.md): rules for changing the game without breaking it for existing players.
 - [SAVE_FORMAT.md](SAVE_FORMAT.md): what a save holds and how old versions are migrated.
 - [CHANGELOG.md](CHANGELOG.md): how the game was built, phase by phase.
+
+## Saves and privacy
+
+The camp saves to your browser every 30 seconds and whenever you leave the page. Nothing is sent anywhere: there's no account, no analytics and no server. Saves are sealed against hand-editing. Use **Settings → Export / import** to move your camp to another browser or keep a backup, and **Keep my save safe** asks the browser not to clear it.
+
+## Contributing
+
+Bug reports, balance feedback and pull requests are welcome.
+
+- **Found a bug?** [Open an issue](https://github.com/gokulbits/kindlewood/issues) with what happened, what you expected, and your browser and device. An exported save helps a lot.
+- **Sending a pull request?**
+  1. Fork the repo and create a branch from `main`.
+  2. Read [DEVELOPMENT.md](DEVELOPMENT.md), especially before you touch saves or balance.
+  3. Make sure `npm run typecheck`, `npm test` and `npm run test:e2e` pass.
+  4. If you change content or balance, run the balance simulator and include its output.
+  5. Add a line to [CHANGELOG.md](CHANGELOG.md) and keep each PR to one change.
+
+## Acknowledgements
+
+- [PixiJS](https://pixijs.com) for the WebGL renderer.
+- [break_infinity.js](https://github.com/Patashu/break_infinity.js) for big numbers.
+- [zod](https://zod.dev) for save validation.
+- Everyone who has played the camp and said what felt off.
 
 ## License
 
