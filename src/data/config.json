@@ -12,6 +12,16 @@
   "startingGold": 0,
   "xpCurveScale": 8,
   "xpLateStretch": 2.5,
+  "xpPace": {
+    "mining": 0.46,
+    "fishing": 0.47,
+    "farming": 1.41,
+    "herbalism": 0.72,
+    "joinery": 0.12,
+    "smithing": 0.1,
+    "cooking": 0.3,
+    "combat": 0.8
+  },
   "prestige": {
     "revealGold": 100000,
     "emberBaseGold": 100000,

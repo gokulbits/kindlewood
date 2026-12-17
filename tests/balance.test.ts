@@ -1,6 +1,6 @@
 // Balance simulator, not a regular test. Run with:
 //   BALANCE=1 npx vitest run tests/balance.test.ts --silent=false
-// HOURS=1440 runs the curve past a month; XP_SCALE=16 or XP_LATE=3 tries another XP curve without touching config.
+// HOURS=1440 runs the curve past a month; XP_SCALE=16, XP_LATE=3 or XP_PACE='{"smithing":0.1}' tries another XP curve without touching config.
 declare const process: { env: Record<string, string | undefined> };
 import { describe, it, vi } from "vitest";
 
@@ -8,7 +8,8 @@ vi.mock("../src/data/config.json", async (load) => {
   const c = (await load()) as { default: Record<string, unknown> };
   const scale = Number(process.env.XP_SCALE) || c.default.xpCurveScale;
   const late = Number(process.env.XP_LATE) || c.default.xpLateStretch;
-  return { ...c, default: { ...c.default, xpCurveScale: scale, xpLateStretch: late } };
+  const pace = process.env.XP_PACE ? JSON.parse(process.env.XP_PACE) : c.default.xpPace;
+  return { ...c, default: { ...c.default, xpCurveScale: scale, xpLateStretch: late, xpPace: pace } };
 });
 import { newGame } from "../src/engine/state";
 import type { GameState } from "../src/engine/state";
@@ -96,9 +97,14 @@ export function playIdle(s: GameState, seconds: number, every: number): void {
 }
 
 describe.skipIf(!process.env.BALANCE)("balance", () => {
-  it("prints a curve", { timeout: 1_200_000 }, () => {
+  it("prints a curve", { timeout: 3_600_000 }, () => {
     const s = newGame(0);
     const log: string[] = [];
+    // when each skill first reaches 99, to the nearest 8h check-in
+    const maxed: Record<string, number> = {};
+    const seeMaxed = (hours: number) => {
+      for (const k of skills) if (s.skills[k.id].level >= 99) maxed[k.id] ??= hours;
+    };
     playActive(s, 3600, (t) => {
       if ([60, 300, 600, 1200, 1800, 2700, 3600].includes(t)) log.push(line(`${t / 60}m`, s));
     });
@@ -110,10 +116,14 @@ describe.skipIf(!process.env.BALANCE)("balance", () => {
       log.push(line(`${h}h`, s));
     }
     for (const target of [48, 96, 168, 336, 720, 1080, 1440].filter((x) => x <= Number(process.env.HOURS ?? 720))) {
-      playIdle(s, (target - h) * 3600, 8 * 3600);
-      h = target;
+      for (; h < target; h += 8) {
+        playIdle(s, 8 * 3600, 8 * 3600);
+        seeMaxed(h + 8);
+      }
       log.push(line(`${h}h`, s));
     }
+    log.push(`first 99 (day): ${skills.map((k) => `${k.id.slice(0, 2)}${maxed[k.id] ? Math.round(maxed[k.id] / 24) : "-"}`).join(" ")}`);
+    log.push(`XP earned incl. mastery: ${skills.map((k) => `${k.id}=${fmt(s.skills[k.id].xp + (s.mastery[k.id] ?? 0))}`).join(" ")}`);
     console.log(log.join("\n"));
     void D;
   });

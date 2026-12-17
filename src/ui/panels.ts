@@ -9,7 +9,7 @@ import type { Decimal } from "../engine/num";
 import { buildingById, buildings, combatConfig, deep, deepNode, foods, itemById, items, parseDeep, recipesBySkill, skillById, skills, toolsBySkill, upgrades } from "../engine/content";
 import type { ItemCategory, SkillDef, UpgradeDef } from "../engine/content";
 import type { GameState } from "../engine/state";
-import { autoRate, bestOwned, computeMods, globalMult, quality, yieldMult } from "../engine/modifiers";
+import { autoRate, bestOwned, computeMods, globalMult, quality, xpPace, yieldMult } from "../engine/modifiers";
 import {
   autoGoal,
   deepTiersOpen,
@@ -181,7 +181,7 @@ export class SkillsPanel extends KeyedPanel {
       wrap.append(
         h(
           "button",
-          { class: `chip ${sel === n.id ? "on" : ""}`, onclick: () => pick(n.id), title: `${item?.name}: ${item?.value}g, ${n.xp} XP${item?.heal ? `, heals ${item.heal}` : ""}` },
+          { class: `chip ${sel === n.id ? "on" : ""}`, onclick: () => pick(n.id), title: `${item?.name}: ${item?.value}g, ${+(n.xp * xpPace(def.id, lvl)).toFixed(1)} XP${item?.heal ? `, heals ${item.heal}` : ""}` },
           h("i", { class: "dot", style: `background:${n.color}` }),
           n.name,
         ),

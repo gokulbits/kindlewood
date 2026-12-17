@@ -20,6 +20,8 @@ export class Mods {
   seed = 1;
   /** handicaps from the trial being run */
   flags = new Set<TrialRule>();
+  /** skill levels when these were worked out, for the XP pace */
+  levels: Record<string, number> = {};
 
   add(e: Effect, times = 1): void {
     const key = `${e.type}:${e.skill ?? "*"}`;
@@ -35,6 +37,7 @@ export class Mods {
 
 export function computeMods(s: GameState): Mods {
   const mods = new Mods();
+  for (const [id, sk] of Object.entries(s.skills)) mods.levels[id] = sk.level;
   for (const [id, lvl] of Object.entries(s.upgrades)) {
     const def = upgradeById.get(id);
     if (!def || lvl <= 0) continue;
@@ -95,7 +98,13 @@ export const autoRate = (m: Mods, skill: string) =>
 export const globalMult = (m: Mods) => m.ember * m.seed * (1 + m.get("globalMult"));
 export const yieldMult = (m: Mods, skill: string) =>
   Math.max(0.1, 1 + m.get("yieldMult", skill)) * globalMult(m) * (m.flags.has("halfYield") ? 0.5 : 1);
-export const xpMult = (m: Mods, skill: string) => Math.max(0.1, 1 + m.get("xpMult", skill));
+/**
+ * Per-skill XP pace from config, so skills that earn fast still take about as long to reach 99.
+ * It eases in with level: barely felt early on, the full value by 99.
+ */
+export const xpPace = (skill: string, level: number) =>
+  Math.pow((config.xpPace as Record<string, number | undefined>)[skill] ?? 1, Math.pow(Math.min(level, 99) / 99, 2));
+export const xpMult = (m: Mods, skill: string) => Math.max(0.1, 1 + m.get("xpMult", skill)) * xpPace(skill, m.levels[skill] ?? 1);
 // embers make crafts faster, not each craft worth more, or crafting races past gathering in a run
 export const craftXpBoost = (m: Mods) => 1 / globalMult(m);
 export const sellMult = (m: Mods) => Math.max(0.1, 1 + m.get("sellMult"));
