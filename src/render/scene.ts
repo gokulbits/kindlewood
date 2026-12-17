@@ -1354,11 +1354,15 @@ export class Scene {
     this.hp.pendingKill = true;
   }
 
-  drop(s: GameState, text: string): void {
+  drop(s: GameState, text: string, tier?: "epic" | "legendary"): void {
     const { ex, ey } = this.arenaSpots();
-    this.rings.push({ x: ex, y: ey, life: 0, max: 0.8, color: "#ffd24a", radius: 70 });
-    if (s.settings.particles) this.burst(ex, ey, "spark", 20, 160, 200, 0.9, 1.2);
-    this.float(text, ex, ey - 40, "#ffd24a", 20, 2);
+    const color = tier === "legendary" ? "#ffb54a" : tier === "epic" ? "#c98bff" : "#ffd24a";
+    // the better the find, the bigger the fuss
+    const big = tier === "legendary" ? 2.2 : tier === "epic" ? 1.5 : 1;
+    this.rings.push({ x: ex, y: ey, life: 0, max: 0.8 * big, color, radius: 70 * big });
+    if (tier) this.rings.push({ x: ex, y: ey, life: -0.2, max: 0.8 * big, color: "#fff", radius: 50 * big });
+    if (s.settings.particles) this.burst(ex, ey, "spark", Math.round(20 * big * big), 160 * big, 200, 0.9, 1.2);
+    this.float(text, ex, ey - 40, color, Math.round(20 * Math.sqrt(big)), 2 * big);
   }
 
   sold(s: GameState, gold: Decimal): void {

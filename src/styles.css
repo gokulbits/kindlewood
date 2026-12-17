@@ -360,6 +360,12 @@ textarea.code { width: 100%; font: 12px/1.45 var(--mono); resize: vertical; marg
 /* a small glowing ember marks the kind of message */
 .toast::before { content: ""; position: absolute; left: 13px; top: 50%; width: 7px; height: 7px; margin-top: -3.5px; border-radius: 50%; background: var(--amber); box-shadow: 0 0 0 3px rgba(255, 181, 74, 0.15), 0 0 8px var(--amber); }
 .toast-good::before { background: var(--good); box-shadow: 0 0 0 3px rgba(130, 210, 120, 0.15), 0 0 8px var(--good); }
+.toast-epic::before { background: #c98bff; box-shadow: 0 0 0 3px rgba(201, 139, 255, 0.2), 0 0 10px #c98bff; }
+.toast-epic { border-color: rgba(201, 139, 255, 0.55); }
+.toast-legendary::before { background: #ffb54a; box-shadow: 0 0 0 3px rgba(255, 181, 74, 0.25), 0 0 14px #ffb54a; }
+.toast-legendary { border-color: rgba(255, 181, 74, 0.7); }
+.tier-epic { color: #c98bff; font-weight: 600; }
+.tier-legendary { color: #ffb54a; font-weight: 600; }
 .toast-bad::before { background: var(--bad); box-shadow: 0 0 0 3px rgba(230, 90, 70, 0.15), 0 0 8px var(--bad); }
 .toast-out { opacity: 0; transform: translateY(-8px); }
 .toast-action { background: none; border: 1px solid rgba(255, 181, 74, 0.6); color: var(--amber-hot); border-radius: 4px; padding: 2px 10px; font-size: 13px; cursor: pointer; white-space: nowrap; }

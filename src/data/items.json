@@ -411,6 +411,132 @@
     "color": "#5dffb0"
   },
   {
+    "id": "bramble_crown",
+    "name": "Bramble Crown",
+    "kind": "rare",
+    "category": "rare",
+    "rarity": "epic",
+    "value": 250,
+    "color": "#b77ae0"
+  },
+  {
+    "id": "heart_of_the_briar",
+    "name": "Heart of the Briar",
+    "kind": "rare",
+    "category": "rare",
+    "rarity": "legendary",
+    "value": 1250,
+    "color": "#ffb54a"
+  },
+  {
+    "id": "warden_signet",
+    "name": "Warden's Signet",
+    "kind": "rare",
+    "category": "rare",
+    "rarity": "epic",
+    "value": 1200,
+    "color": "#a98ad8"
+  },
+  {
+    "id": "barrow_kings_torc",
+    "name": "Barrow King's Torc",
+    "kind": "rare",
+    "category": "rare",
+    "rarity": "legendary",
+    "value": 6000,
+    "color": "#ffc75a"
+  },
+  {
+    "id": "molten_scale",
+    "name": "Molten Scale",
+    "kind": "rare",
+    "category": "rare",
+    "rarity": "epic",
+    "value": 5000,
+    "color": "#c46ad0"
+  },
+  {
+    "id": "living_flame",
+    "name": "Living Flame",
+    "kind": "rare",
+    "category": "rare",
+    "rarity": "legendary",
+    "value": 25000,
+    "color": "#ffa23a"
+  },
+  {
+    "id": "rimefang_tusk",
+    "name": "Rimefang Tusk",
+    "kind": "rare",
+    "category": "rare",
+    "rarity": "epic",
+    "value": 20000,
+    "color": "#9a8cf0"
+  },
+  {
+    "id": "crown_of_rime",
+    "name": "Crown of Rime",
+    "kind": "rare",
+    "category": "rare",
+    "rarity": "legendary",
+    "value": 100000,
+    "color": "#ffd27a"
+  },
+  {
+    "id": "meteor_pearl",
+    "name": "Meteor Pearl",
+    "kind": "rare",
+    "category": "rare",
+    "rarity": "epic",
+    "value": 80000,
+    "color": "#b08cff"
+  },
+  {
+    "id": "starcore",
+    "name": "Starcore",
+    "kind": "rare",
+    "category": "rare",
+    "rarity": "legendary",
+    "value": 400000,
+    "color": "#ffe066"
+  },
+  {
+    "id": "wraith_lantern",
+    "name": "Wraith Lantern",
+    "kind": "rare",
+    "category": "rare",
+    "rarity": "epic",
+    "value": 300000,
+    "color": "#c070ff"
+  },
+  {
+    "id": "sovereigns_echo",
+    "name": "Sovereign's Echo",
+    "kind": "rare",
+    "category": "rare",
+    "rarity": "legendary",
+    "value": 1500000,
+    "color": "#ffb040"
+  },
+  {
+    "id": "elder_root",
+    "name": "Elder Root",
+    "kind": "rare",
+    "category": "rare",
+    "rarity": "epic",
+    "value": 1000000,
+    "color": "#a07ae8"
+  },
+  {
+    "id": "wildheart_bloom",
+    "name": "Wildheart Bloom",
+    "kind": "rare",
+    "category": "rare",
+    "rarity": "legendary",
+    "value": 5000000,
+    "color": "#ffc04a"
+  },
+  {
     "id": "copper_bar",
     "name": "Copper Bar",
     "kind": "product",

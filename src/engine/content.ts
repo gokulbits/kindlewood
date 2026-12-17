@@ -68,6 +68,8 @@ export interface ItemDef {
   name: string;
   kind: "resource" | "product" | "rare";
   category: ItemCategory;
+  /** combat finds above a zone's usual rare */
+  rarity?: "epic" | "legendary";
   value: number;
   color: string;
   /** food: HP restored when eaten in combat */
@@ -162,6 +164,13 @@ export interface BuildingDef {
   effects: Effect[];
 }
 
+/** A zone drop. Rares land on a steady count; epic and legendary ones are a roll each fight. */
+export interface ZoneDrop {
+  item: string;
+  chance: number;
+  tier?: "epic" | "legendary";
+}
+
 export interface ZoneDef {
   id: string;
   name: string;
@@ -173,7 +182,7 @@ export interface ZoneDef {
   xp: number;
   gold: number;
   enemies: string[];
-  drops: { item: string; chance: number }[];
+  drops: ZoneDrop[];
   /** terrain hazard id, see hazards */
   hazard?: string;
   /** guards the way on: the last fight before the next zone opens */
@@ -214,7 +223,7 @@ interface ProceduralZones {
   xpGrowth: number;
   goldGrowth: number;
   enemies: string[];
-  drops: { item: string; chance: number }[];
+  drops: ZoneDrop[];
   hazard?: string;
 }
 

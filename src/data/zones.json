@@ -73,7 +73,17 @@
       "drops": [
         {
           "item": "briar_pelt",
-          "chance": 0.2
+          "chance": 0.05
+        },
+        {
+          "item": "bramble_crown",
+          "chance": 0.005,
+          "tier": "epic"
+        },
+        {
+          "item": "heart_of_the_briar",
+          "chance": 0.0005,
+          "tier": "legendary"
         }
       ],
       "hazard": "thorns"
@@ -95,7 +105,17 @@
       "drops": [
         {
           "item": "barrow_bone",
-          "chance": 0.12
+          "chance": 0.03
+        },
+        {
+          "item": "warden_signet",
+          "chance": 0.003,
+          "tier": "epic"
+        },
+        {
+          "item": "barrow_kings_torc",
+          "chance": 0.0003,
+          "tier": "legendary"
         }
       ],
       "hazard": "chill",
@@ -121,7 +141,17 @@
       "drops": [
         {
           "item": "ember_core",
-          "chance": 0.08
+          "chance": 0.02
+        },
+        {
+          "item": "molten_scale",
+          "chance": 0.002,
+          "tier": "epic"
+        },
+        {
+          "item": "living_flame",
+          "chance": 0.0002,
+          "tier": "legendary"
         }
       ],
       "hazard": "heat",
@@ -147,7 +177,17 @@
       "drops": [
         {
           "item": "frost_shard",
-          "chance": 0.06
+          "chance": 0.015
+        },
+        {
+          "item": "rimefang_tusk",
+          "chance": 0.0015,
+          "tier": "epic"
+        },
+        {
+          "item": "crown_of_rime",
+          "chance": 0.00015,
+          "tier": "legendary"
         }
       ],
       "hazard": "cold",
@@ -173,7 +213,17 @@
       "drops": [
         {
           "item": "star_dust",
-          "chance": 0.05
+          "chance": 0.0125
+        },
+        {
+          "item": "meteor_pearl",
+          "chance": 0.00125,
+          "tier": "epic"
+        },
+        {
+          "item": "starcore",
+          "chance": 0.000125,
+          "tier": "legendary"
         }
       ],
       "hazard": "starsick",
@@ -199,7 +249,17 @@
       "drops": [
         {
           "item": "hollow_heart",
-          "chance": 0.04
+          "chance": 0.01
+        },
+        {
+          "item": "wraith_lantern",
+          "chance": 0.001,
+          "tier": "epic"
+        },
+        {
+          "item": "sovereigns_echo",
+          "chance": 0.0001,
+          "tier": "legendary"
         }
       ],
       "hazard": "gloom",
@@ -233,7 +293,17 @@
     "drops": [
       {
         "item": "wild_essence",
-        "chance": 0.03
+        "chance": 0.0075
+      },
+      {
+        "item": "elder_root",
+        "chance": 0.00075,
+        "tier": "epic"
+      },
+      {
+        "item": "wildheart_bloom",
+        "chance": 0.000075,
+        "tier": "legendary"
       }
     ],
     "hazard": "tangle"

@@ -1,6 +1,6 @@
 import { h } from "./dom";
 
-export type ToastKind = "info" | "good" | "warn" | "bad";
+export type ToastKind = "info" | "good" | "warn" | "bad" | "epic" | "legendary";
 
 let root: HTMLElement | null = null;
 

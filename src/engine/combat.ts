@@ -6,6 +6,7 @@ import { bestOwned, clickPower, computeMods, globalMult, xpMult } from "./modifi
 import type { Mods } from "./modifiers";
 import { addGold, addXp, events, skillUnlocked } from "./sim";
 import { relicDrops } from "./relics";
+import { hashInt } from "./rng";
 
 export const COMBAT = "combat";
 
@@ -159,7 +160,7 @@ export function combatStatus(s: GameState, m: Mods = computeMods(s)): CombatStat
   return "fighting";
 }
 
-/** Rewards scale continuously with fight progress; drops come from deterministic accumulators. */
+/** Rewards scale continuously with fight progress. Rares build up on a counter; epic and legendary finds are rolled. */
 function award(s: GameState, zone: ZoneDef, kills: number, m: Mods): void {
   if (!(kills > 0)) return;
   const c = s.combat;
@@ -173,7 +174,7 @@ function award(s: GameState, zone: ZoneDef, kills: number, m: Mods): void {
   if (zone.boss && before >= U - 1 && before < U && c.zoneKills[zone.id] > U - 1e-6) {
     c.zoneKills[zone.id] = U;
     c.progress = Math.round(c.progress);
-    const rare = zoneById(zone.id)?.drops[0]?.item;
+    const rare = zoneById(zone.id)?.drops.find((d) => !d.tier)?.item;
     if (rare) {
       s.inventory[rare] = (s.inventory[rare] ?? D(0)).add(combatConfig.boss.drops);
       events.push({ type: "drop", item: rare, qty: combatConfig.boss.drops });
@@ -187,18 +188,57 @@ function award(s: GameState, zone: ZoneDef, kills: number, m: Mods): void {
   else s.stats.bestZone = Math.max(s.stats.bestZone, zone.index);
   addXp(s, COMBAT, zone.xp * kills * xpMult(m, COMBAT));
   addGold(s, D(zone.gold * kills * globalMult(m)));
-  const dropBoost = 1 + m.get("dropMult");
-  for (const d of zone.drops) {
-    const acc = (c.dropProgress[d.item] ?? 0) + d.chance * dropBoost * kills;
-    const n = Math.floor(acc);
-    c.dropProgress[d.item] = acc - n;
+  zoneDrops(s, zone, kills, m.get("dropMult"));
+  relicDrops(s, zone, kills, m.get("relicFind"));
+  if (whole > 0) events.push({ type: "kill", zone: zone.id, count: whole });
+}
+
+/** A zone's drops for `kills` fights: rares on a steady count, epic and legendary by luck. */
+export function zoneDrops(s: GameState, zone: ZoneDef, kills: number, boost: number): void {
+  const c = s.combat;
+  const dropBoost = 1 + boost;
+  for (const [i, d] of zone.drops.entries()) {
+    let n: number;
+    if (d.tier) n = luck(s, d.chance * dropBoost * kills, i);
+    else {
+      const acc = (c.dropProgress[d.item] ?? 0) + d.chance * dropBoost * kills;
+      n = Math.floor(acc);
+      c.dropProgress[d.item] = acc - n;
+    }
     if (n > 0) {
       s.inventory[d.item] = (s.inventory[d.item] ?? D(0)).add(n);
       events.push({ type: "drop", item: d.item, qty: n });
     }
   }
-  relicDrops(s, zone, kills, m.get("relicFind"));
-  if (whole > 0) events.push({ type: "kill", zone: zone.id, count: whole });
+}
+
+/**
+ * How many of a lucky drop turn up when `mean` are expected (Poisson), rolled from the save's seed.
+ * Works the same whether the fights come one at a time or as a whole night offline.
+ */
+function luck(s: GameState, mean: number, salt: number): number {
+  if (!(mean > 0)) return 0;
+  if (mean > 30) return Math.max(0, Math.round(mean + Math.sqrt(mean) * normal(s, salt)));
+  const u = roll(s, salt);
+  let p = Math.exp(-mean);
+  let sum = p;
+  let n = 0;
+  while (u > sum && n < 100) {
+    n++;
+    p *= mean / n;
+    sum += p;
+  }
+  return n;
+}
+
+function normal(s: GameState, salt: number): number {
+  return Math.sqrt(-2 * Math.log(1 - roll(s, salt))) * Math.cos(2 * Math.PI * roll(s, salt + 7919));
+}
+
+// keyed off the kill count rather than drawn from s.rng, so relic, elite and trip rolls don't shift
+function roll(s: GameState, salt: number): number {
+  const k = Math.floor(s.combat.totalKills * 1e6);
+  return hashInt((hashInt(k) ^ hashInt(Math.floor(k / 4294967296) + salt * 40503) ^ s.createdAt) >>> 0) / 4294967296;
 }
 
 /** Auto-battle for dt seconds, computed in bulk: fights, food eaten, rest time. */

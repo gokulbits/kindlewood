@@ -169,9 +169,13 @@ export class Game {
         toast(`${e.name} is beaten!${next ? ` ${next.name} is open.` : ""}`, "good", undefined, 7000);
       }
       else if (e.type === "drop") {
-        const name = itemById.get(e.item)?.name ?? e.item;
-        this.scene?.drop(this.state, `+${e.qty} ${name}!`);
-        toast(`Rare drop: ${name}`, "good", undefined, 3000);
+        const it = itemById.get(e.item);
+        const name = it?.name ?? e.item;
+        const tier = it?.rarity;
+        this.scene?.drop(this.state, `+${e.qty} ${name}!`, tier);
+        if (tier === "legendary") toast(`Legendary drop: ${name}!`, "legendary", { label: "Stock", run: () => this.openTab("stock") }, 10000);
+        else if (tier === "epic") toast(`Epic drop: ${name}!`, "epic", { label: "Stock", run: () => this.openTab("stock") }, 7000);
+        else toast(`Rare drop: ${name}`, "good", undefined, 3000);
       } else if (e.type === "rekindled") {
         this.scene?.rekindled(this.state);
         const n = `+${fmt(e.embers, this.state.settings.notation)} ember${e.embers.eq(1) ? "" : "s"}`;

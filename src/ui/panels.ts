@@ -245,7 +245,7 @@ export class SkillsPanel extends KeyedPanel {
     for (const { zone, open } of visibleZones(s)) {
       if (!open) continue;
       const info = h("span", { class: "muted" });
-      const drop = zone.drops.map((d) => itemName(d.item)).join(", ");
+      const drop = `${zone.drops.filter((d) => !d.tier).map((d) => itemName(d.item)).join(", ")}${zone.drops.some((d) => d.tier) ? ", and rarely more" : ""}`;
       const hz = zoneHazard(zone);
       const el = h(
         "button",
@@ -265,7 +265,7 @@ export class SkillsPanel extends KeyedPanel {
       h(
         "p",
         { class: "small combat-intro" },
-        "Your fighter battles on their own: choose a zone below and they fight there until you call them back. Wins pay gold, Combat XP and rare drops, and fish heal them between fights. ",
+        "Your fighter battles on their own: choose a zone below and they fight there until you call them back. Wins pay gold, Combat XP and rare drops, with a slim chance of an epic or legendary find, and fish heal them between fights. ",
         h("a", { href: "#", onclick: (e: Event) => { e.preventDefault(); openGuide(this.game.state, "combat"); } }, "How combat works"),
       ),
       start,
@@ -584,7 +584,7 @@ const CATEGORY_LABEL: Record<ItemCategory, string> = {
   tools: "Tools",
   gear: "Weapons & armor",
   goods: "Goods",
-  rare: "Rare drops",
+  rare: "Combat drops",
 };
 
 export class StockPanel extends KeyedPanel {
@@ -617,7 +617,7 @@ export class StockPanel extends KeyedPanel {
   protected build(): void {
     const s = this.game.state;
     this.el.append(h("div", { class: "row-between stock-head" }, h("span", {}, "Stock value: ", this.totalEl), this.sellAllBtn));
-    this.el.append(h("p", { class: "muted small" }, "Auto-sell sells an item as soon as it's made, except when one of your recipes uses it: planks stay for crates, bars for tools. Sell everything keeps one of each tool and gear piece you're using."));
+    this.el.append(h("p", { class: "muted small" }, "Auto-sell sells an item as soon as it's made, except when one of your recipes uses it: planks stay for crates, bars for tools. Sell everything keeps one of each tool and gear piece you're using, and never touches epic or legendary finds."));
     this.el.append(this.boosts);
     this.refs = [];
     const byCat = new Map<ItemCategory, string[]>();
@@ -643,7 +643,7 @@ export class StockPanel extends KeyedPanel {
             "div",
             { class: "stock-row" },
             h("i", { class: "dot", style: `background:${it.color}` }),
-            h("span", { class: "stock-name" }, it.name, " ", use, h("br"), price),
+            h("span", { class: "stock-name" }, it.rarity ? h("span", { class: `tier-${it.rarity}` }, it.name) : it.name, " ", use, h("br"), price),
             qty,
             total,
             eat ? h("span", { class: "stock-btns" }, eat, sell) : sell,

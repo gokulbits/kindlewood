@@ -491,6 +491,8 @@ export function sellAll(s: GameState): Decimal {
   const keep = itemsInUse(s);
   let total = D(0);
   for (const id of Object.keys(s.inventory)) {
+    // epic and legendary finds only go when sold on purpose
+    if (itemById.get(id)?.rarity) continue;
     const have = s.inventory[id];
     const qty = keep.has(id) ? have.sub(1) : have;
     if (qty.gt(0)) total = total.add(sellItem(s, id, false, m, qty));
