@@ -136,6 +136,20 @@ export function buildPlan(s: GameState): Map<string, PlanEntry> {
   // one building at a time, in order, so auto modes don't pull in four directions
   const next = buildings.find((b) => b.maxLevel === 1 && !((s.buildings[b.id] ?? 0) > 0));
   if (next) for (const [id, q] of Object.entries(next.items)) want(id, q, next.name, 0);
+  // after that, the cheapest upgrade there's already gold for. Its goods are early-tier ones that
+  // auto stops making once better tiers open, so without this the upgrades stall for days
+  else {
+    // drops can't be made to order, so an upgrade short on one would hold the slot forever
+    const makeable = (id: string) => !!recipeFor.get(id) || skills.some((k) => k.nodes?.some((n) => n.item === id));
+    let up: { name: string; gold: Decimal; items: Record<string, number> } | null = null;
+    for (const b of buildings) {
+      if (b.maxLevel === 1 || buildingMaxed(s, b)) continue;
+      const c = buildingCost(b, s.buildings[b.id] ?? 0);
+      if (!Object.entries(c.items).every(([id, q]) => have(id) >= q || makeable(id))) continue;
+      if (s.gold.gte(c.gold) && (!up || c.gold.lt(up.gold))) up = { name: b.name, ...c };
+    }
+    if (up) for (const [id, q] of Object.entries(up.items)) want(id, q, up.name, 0);
+  }
   // counter gear for the zones the fighter has reached, once its recipe is open
   for (let i = 0; i <= Math.min(s.stats.bestZone + 1, handmadeZoneCount); i++) {
     const it = wards.find((w) => w.ward === zoneAt(i)?.hazard);

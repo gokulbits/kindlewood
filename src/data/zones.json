@@ -111,7 +111,7 @@
       "color": "#c8582a",
       "hp": 178,
       "attack": 22.9,
-      "xp": 30,
+      "xp": 36,
       "gold": 40,
       "enemies": [
         "Ash Lizard",
@@ -137,7 +137,7 @@
       "color": "#8ac8e8",
       "hp": 312,
       "attack": 38.0,
-      "xp": 65,
+      "xp": 45,
       "gold": 160,
       "enemies": [
         "Snow Lynx",
@@ -163,7 +163,7 @@
       "color": "#9a7aff",
       "hp": 522,
       "attack": 59.3,
-      "xp": 130,
+      "xp": 70,
       "gold": 600,
       "enemies": [
         "Crater Crawler",
@@ -189,7 +189,7 @@
       "color": "#7a3aa8",
       "hp": 878,
       "attack": 89.8,
-      "xp": 230,
+      "xp": 115,
       "gold": 2200,
       "enemies": [
         "Hollow Knight",
@@ -217,11 +217,11 @@
     "color": "#2a8a6a",
     "hp": 1416,
     "attack": 126.0,
-    "xp": 380,
+    "xp": 180,
     "gold": 8000,
     "hpGrowth": 1.7,
     "attackGrowth": 1.35,
-    "xpGrowth": 1.5,
+    "xpGrowth": 1.3,
     "goldGrowth": 1.8,
     "enemies": [
       "Wildborn Stalker",

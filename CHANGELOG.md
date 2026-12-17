@@ -64,3 +64,8 @@ How Kindlewood was built, phase by phase. The newest work is at the bottom.
   - **Auto:** the game watches frame times and steps down when frames run slow, straight to Low when they're very slow. After half a minute of smooth play it tries the level above; if that can't hold, it goes back to the one that did and stays there. The level it settles on is remembered per device.
   - **Settings → Graphics:** Auto, High, Balanced or Low. Kept per device, not in the save.
   - The old slow-device check, which turned particles off in the save, is gone.
+  - **Shorter guide:** How to play is down to three short sections. Later ones (embers, relics, the Grove, past 60) only show once you've reached them.
+  - **No "Chop now" buttons:** tapping a station on the map does the same, so the skill cards don't repeat it.
+  - **Balance pass:**
+    - Combat XP per kill eases off from Cinder Flats on (36, 45, 70, 115, then Deepwild 180 growing ×1.3 a tier, was 30, 65, 130, 230, 380 ×1.5). Combat used to hit 98 in a week, three weeks before the other skills; now it keeps pace with Smithing and Joinery. Cinder Flats also stops being a dip: it was worth less XP per second than the zone before it.
+    - Auto modes now work toward the cheapest building upgrade you already have the gold for, once the one-off buildings are up. The upgrades cost early goods that auto had stopped making, so most stalled for days. They now all max out in about two weeks, and Farming and Brewing catch up with the other skills.
