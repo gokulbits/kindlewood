@@ -96,6 +96,8 @@ export const globalMult = (m: Mods) => m.ember * m.seed * (1 + m.get("globalMult
 export const yieldMult = (m: Mods, skill: string) =>
   Math.max(0.1, 1 + m.get("yieldMult", skill)) * globalMult(m) * (m.flags.has("halfYield") ? 0.5 : 1);
 export const xpMult = (m: Mods, skill: string) => Math.max(0.1, 1 + m.get("xpMult", skill));
+// embers make crafts faster, not each craft worth more, or crafting races past gathering in a run
+export const craftXpBoost = (m: Mods) => 1 / globalMult(m);
 export const sellMult = (m: Mods) => Math.max(0.1, 1 + m.get("sellMult"));
 export const helperSlots = (m: Mods, skill: string) => Math.floor(m.get("helperSlots", skill));
 export const offlineCapHours = (m: Mods) => config.offline.baseCapHours + m.get("offlineCapHours");

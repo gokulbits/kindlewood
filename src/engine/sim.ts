@@ -39,6 +39,7 @@ import {
   autoRate,
   bestOwned,
   clickPower,
+  craftXpBoost,
   globalMult,
   helperSlots,
   computeMods,
@@ -390,7 +391,7 @@ export function clickCraft(s: GameState, skillId: string): CraftResult | { error
   const can = maxCraftable(s, recipe).floor();
   const n = Math.min(Math.floor(clickPower(m, skillId) * globalMult(m)), can.toNumber());
   if (n < 1) return { error: `Need ${describeInputs(recipe)}` };
-  const xp = craft(s, recipe, n, xpMult(m, skillId));
+  const xp = craft(s, recipe, n, xpMult(m, skillId) * craftXpBoost(m));
   s.stats.clicks++;
   return { recipe, crafts: n, xp };
 }
@@ -616,7 +617,7 @@ export function advance(s: GameState, dt: number): void {
     if (!r) continue;
     const n = Decimal.min(D(rate * dt), maxCraftable(s, r));
     if (n.lte(0)) continue;
-    craft(s, r, n, xpMult(m, sk.id), factor);
+    craft(s, r, n, xpMult(m, sk.id) * craftXpBoost(m), factor);
   }
   m = computeMods(s);
 

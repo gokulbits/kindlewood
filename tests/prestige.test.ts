@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { newGame } from "../src/engine/state";
 import { D } from "../src/engine/num";
 import { research, researchById } from "../src/engine/content";
-import { computeMods, yieldMult } from "../src/engine/modifiers";
+import { computeMods, craftXpBoost, globalMult, xpMult, yieldMult } from "../src/engine/modifiers";
+import { clickGather } from "../src/engine/sim";
 import { buyResearch, nextEmberAt, pendingEmbers, prestigeRevealed, rekindle, researchCost, researchLocked } from "../src/engine/prestige";
 import { sanitizeSave, toSaveText } from "../src/save/schema";
 import { migrate } from "../src/save/migrations";
@@ -140,5 +141,28 @@ describe("save v3", () => {
     const { state, issues } = sanitizeSave(m.save, 0);
     expect(state.prestige.embers.toNumber()).toBe(0);
     expect(issues).toEqual([]);
+  });
+});
+
+describe("embers and crafting XP", () => {
+  const at = (embers: number) => {
+    const s = newGame(0);
+    s.prestige.embersEarned = D(embers);
+    return { s, m: computeMods(s) };
+  };
+
+  it("make crafts faster without making each one worth more", () => {
+    const { m } = at(500);
+    expect(globalMult(m)).toBeGreaterThan(40);
+    // crafts run globalMult times faster, so XP a second ends up where gathering's is
+    expect(globalMult(m) * craftXpBoost(m)).toBeCloseTo(1, 9);
+    expect(craftXpBoost(at(0).m)).toBe(1);
+  });
+
+  it("leave gathering XP to the XP bonus alone", () => {
+    const base = at(0);
+    const late = at(500);
+    const ratio = clickGather(late.s, "forestry")!.xp / clickGather(base.s, "forestry")!.xp;
+    expect(ratio).toBeCloseTo(xpMult(late.m, "forestry") / xpMult(base.m, "forestry"), 9);
   });
 });
