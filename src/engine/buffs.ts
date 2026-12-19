@@ -60,6 +60,9 @@ export function describeEffects(effects: Effect[]): string {
       case "globalMult": return `${pct(e.add)} to everything`;
       case "qualityMult": return `${pct(e.add)} ${sk}quality`;
       case "expeditionSlots": return `+${e.add} expedition crew`;
+      case "healMult": return `${pct(e.add)} healing from food`;
+      case "relicFind": return `${pct(e.add)} relic finds`;
+      case "offlineCapHours": return `+${e.add}h offline time`;
       case "farmPlots": return `+${e.add} farm plot${e.add === 1 ? "" : "s"}`;
       default: return `${e.type} ${e.add}`;
     }

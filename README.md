@@ -59,6 +59,7 @@ There's no account, no server and no ads. The game runs entirely in your browser
   - **Mastery:** XP past 99 keeps going into up to 50 mastery ranks per skill, each a small boost that stays through every reset.
   - **Great works:** a lighthouse, a glasshouse, a watchtower and a great hall, each raised in three stages from huge amounts of goods, gold and elite trophies.
   - **Elite hunts:** at Combat 60, a named elite turns up every few hours. Each one has a trait that only the right meal or potion gets around.
+  - **Collections:** find a zone's rare, epic and legendary drop to finish its set. Each of the seven sets gives a lasting bonus, and finishing all of them adds +25% to everything.
   - **Master commissions:** patrons ask for several of your best goods at once and pay seals, which buy master tools and decorations for the camp.
 - **Two layers of prestige:**
   - **Rekindle** the camp for embers and spend them on a 256-node research tree.

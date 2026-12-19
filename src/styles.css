@@ -494,6 +494,19 @@ textarea.code { width: 100%; font: 12px/1.45 var(--mono); resize: vertical; marg
 .work-steps li.done { color: var(--good); }
 .work-steps li.now { color: var(--text); }
 .work.finished .badge { color: var(--good); }
+.collections summary { cursor: pointer; list-style: none; margin-bottom: 0; }
+.collections summary::-webkit-details-marker { display: none; }
+.collections[open] summary { margin-bottom: 6px; }
+.sets { list-style: none; margin: 8px 0 0; padding: 0; }
+.set { padding: 8px 0; border-top: 1px solid var(--hair-soft); }
+.set-head { font-size: 15px; }
+.set.done .set-head b { color: var(--good); }
+.set-items { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 4px; }
+.set-item { font-size: 13px; padding: 2px 8px; border-radius: 999px; border: 1px dashed var(--hair-soft); color: var(--faint); }
+.set-item.got { border-style: solid; border-color: currentColor; color: var(--text); }
+.set-item.tier-rare.got { color: #8ecbff; }
+.set-item.tier-epic.got { color: #c98bff; }
+.set-item.tier-legendary.got { color: #ffb54a; }
 .work-lines { margin: 4px 0; }
 .seal-item { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--hair-soft); }
 .seal-item .btn { flex: 0 0 auto; }

@@ -4,7 +4,8 @@
 import { h, setDisabled, setText, toggleClass } from "./dom";
 import type { Game } from "../game";
 import { fmt, fmtInt, fmtTime } from "../engine/num";
-import { itemById, items, skillById, zoneAt } from "../engine/content";
+import { handmadeZoneCount, itemById, items, skillById, zoneAt } from "../engine/content";
+import { setProgress } from "../engine/collections";
 import { describeEffects, useItem } from "../engine/buffs";
 import { computeMods, globalMult, xpMult } from "../engine/modifiers";
 import { COMBAT } from "../engine/combat";
@@ -42,6 +43,51 @@ abstract class Section {
     }
     this.refresh();
   }
+}
+
+// ---------------- collections ----------------
+
+const TIER_LABEL: Record<string, string> = { rare: "Rare", epic: "Epic", legendary: "Legendary" };
+
+/** One card per zone set; the names of finds not made yet stay hidden. */
+export class CollectionSection extends Section {
+  protected structureKey(): string {
+    return `${this.game.state.found.length}`;
+  }
+
+  protected build(): void {
+    const s = this.game.state;
+    if (!s.found.length) return;
+    const sets = setProgress(s);
+    const done = sets.filter((p) => p.done).length;
+    const rows = sets.map((p) => {
+      const name = p.zone.index >= handmadeZoneCount ? "The Deepwild" : p.zone.name;
+      return h(
+        "li",
+        { class: `set ${p.done ? "done" : ""}` },
+        h("div", { class: "set-head" }, h("b", {}, p.zone.set!.name), h("span", { class: "muted" }, ` · ${name}`)),
+        h(
+          "div",
+          { class: "set-items" },
+          ...p.items.map((x) =>
+            h("span", { class: `set-item tier-${x.tier} ${x.found ? "got" : ""}`, title: TIER_LABEL[x.tier] ?? x.tier }, x.found ? itemName(x.item) : `${TIER_LABEL[x.tier] ?? ""} ?`),
+          ),
+        ),
+        h("div", { class: `small ${p.done ? "ok" : "muted"}` }, `${p.done ? "Done: " : "Set bonus: "}${describeEffects(p.zone.set!.effects)}`),
+      );
+    });
+    this.el.append(
+      h(
+        "details",
+        { class: "card collections" },
+        h("summary", { class: "card-head" }, h("h3", {}, "Collections"), h("span", { class: "badge" }, `${done}/${sets.length} sets`)),
+        h("p", { class: "small muted" }, "Find a zone's rare, epic and legendary drop to finish its set. Set bonuses last through every rekindle and replant, and finishing them all adds +25% to everything."),
+        h("ul", { class: "sets" }, ...rows),
+      ),
+    );
+  }
+
+  protected refresh(): void {}
 }
 
 // ---------------- elite hunts ----------------

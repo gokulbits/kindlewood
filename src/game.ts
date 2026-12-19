@@ -2,7 +2,8 @@ import { tickDaily } from "./engine/daily";
 import { expeditionById } from "./engine/expeditions";
 import { workById } from "./engine/works";
 import { Decimal, D, fmt } from "./engine/num";
-import { achievementById, buildingById, checkContent, config, itemById, rarities, skillById, trialById, zoneAt, zoneById } from "./engine/content";
+import { achievementById, buildingById, checkContent, config, handmadeZoneCount, itemById, rarities, skillById, trialById, zoneAt, zoneById } from "./engine/content";
+import { describeEffects } from "./engine/buffs";
 import type { GameState } from "./engine/state";
 import { newGame } from "./engine/state";
 import {
@@ -205,6 +206,11 @@ export class Game {
         const def = skillById.get(e.skill);
         if (def) this.scene?.levelUp(this.state, e.skill, `${def.name} mastery ${e.rank}!`, def.color);
         toast(`${def?.name} mastery rank ${e.rank}.`, "good", undefined, 4000);
+      } else if (e.type === "setComplete") {
+        const z = e.zone === "deepwild" ? zoneAt(handmadeZoneCount) : zoneById(e.zone);
+        const set = z?.set;
+        if (e.all) toast("Every collection is complete: +25% to everything, for good.", "legendary", { label: "View", run: () => { this.focusOn("combat"); this.openTab("skills"); } }, 10000);
+        else if (set) toast(`Collection complete: ${set.name}. ${describeEffects(set.effects)}, for good.`, "epic", { label: "View", run: () => { this.focusOn("combat"); this.openTab("skills"); } }, 8000);
       } else if (e.type === "workOpen") {
         toast(`A great work can begin: ${workById.get(e.id)?.name}.`, "good", { label: "Build", run: () => this.openTab("build") }, 8000);
       } else if (e.type === "workRaised") {

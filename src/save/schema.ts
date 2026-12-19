@@ -149,7 +149,7 @@ export function sanitizeSave(raw: unknown, now: number, prev?: GameState): { sta
     "saveVersion", "game", "lastWrittenAt", "createdAt", "lastTickAt", "gold", "skills", "inventory",
     "upgrades", "selection", "autoSell", "settings", "stats", "achievements", "buildings", "combat", "focus",
     "prestige", "research", "relics", "trials", "rng", "grove", "orders", "farm", "buffs", "expeditions", "daily",
-    "mastery", "works", "hunts", "commissions",
+    "mastery", "works", "hunts", "commissions", "found",
   ]);
   for (const k of Object.keys(root)) if (!known.has(k)) f.note(k, "unknown field, dropped");
 
@@ -511,6 +511,13 @@ export function sanitizeSave(raw: unknown, now: number, prev?: GameState): { sta
 
 /** Mastery, great works, elite hunts and commissions. */
 function readLateGame(f: Fixer, root: Record<string, unknown>, s: GameState): void {
+  const found = Array.isArray(root.found) ? root.found : [];
+  if (root.found !== undefined && !Array.isArray(root.found)) f.note("found", "expected a list, reset");
+  for (const id of found) {
+    if (typeof id === "string" && itemById.has(id) && !s.found.includes(id)) s.found.push(id);
+    else f.note("found", `dropped ${show(id)}`);
+  }
+
   for (const [k, v] of Object.entries(f.obj("mastery", root.mastery))) {
     if (!skillById.has(k)) {
       f.note(`mastery.${k}`, "unknown skill, dropped");
@@ -777,6 +784,7 @@ export function serialize(s: GameState, now: number): Record<string, unknown> {
     expeditions: { sent: s.expeditions.sent, trips: s.expeditions.trips.map((t) => ({ ...t, left: Math.round(t.left) })) },
     daily: { ...s.daily, tasks: s.daily.tasks.map((t) => ({ ...t })), xp: { ...s.daily.xp } },
     mastery: Object.fromEntries(Object.entries(s.mastery).map(([k, v]) => [k, Math.floor(v)])),
+    found: [...s.found],
     works: Object.fromEntries(Object.entries(s.works).map(([k, v]) => [k, { stage: v.stage, given: { ...v.given } }])),
     hunts: {
       ...s.hunts,

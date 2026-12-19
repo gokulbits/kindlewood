@@ -4,9 +4,10 @@
  * never edit an old one, since players may still have saves at that version.
  */
 import config from "../data/config.json";
+import zones from "../data/zones.json";
 import { rescaleXp, xpTable } from "../engine/xp";
 
-export const CURRENT_VERSION = 8;
+export const CURRENT_VERSION = 9;
 
 type Raw = Record<string, unknown>;
 
@@ -84,7 +85,15 @@ const MIGRATIONS: Record<number, (save: Raw) => Raw> = {
     const mastery = Object.fromEntries(Object.entries(obj(save.mastery)).map(([id, v]) => [id, typeof v === "number" ? Math.floor(v * k) : v]));
     return { ...save, saveVersion: 8, skills, mastery };
   },
+  // v9 remembers combat finds for collections; anything already in the bag counts
+  8: (save) => {
+    const drops = new Set(zoneDropIds());
+    const found = Object.keys(obj(save.inventory)).filter((id) => drops.has(id));
+    return { ...save, saveVersion: 9, found };
+  },
 };
+
+const zoneDropIds = () => [...zones.zones, zones.procedural].flatMap((z) => z.drops.map((d) => d.item));
 
 function obj(v: unknown): Raw {
   return typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Raw) : {};

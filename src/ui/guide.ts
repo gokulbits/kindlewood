@@ -31,6 +31,7 @@ const SECTIONS: Section[] = [
       `Pick a zone in the Combat panel and your fighter takes it from there. Win ${combatConfig.unlockKills} fights to open the next zone.`,
       "Each zone's ground weakens your fighter. The Combat panel names the counter gear that cancels it.",
       "When a boss winds up a big swing, a red ring closes in. Tap the arena to dodge.",
+      "Find a zone's rare, epic and legendary drop to finish its collection, a bonus that lasts for good.",
     ],
   },
   {

@@ -174,6 +174,8 @@ export interface GameState {
   mastery: Record<string, number>;
   /** great works and how far each has got; kept through rekindles and replants */
   works: WorksState;
+  /** combat finds ever picked up, for collections; kept through every reset */
+  found: string[];
   /** elite beasts and the trophies they leave */
   hunts: HuntState;
   /** master commissions, seals and the seal shop */
@@ -239,6 +241,7 @@ export function newGame(now: number = Date.now()): GameState {
     daily: newDaily(),
     mastery: {},
     works: {},
+    found: [],
     hunts: newHunts(),
     commissions: newCommissions(),
     clockHour: null,
@@ -294,6 +297,7 @@ export function cloneState(s: GameState): GameState {
     expeditions: { ...s.expeditions, trips: s.expeditions.trips.map((t) => ({ ...t })) },
     daily: { ...s.daily, tasks: s.daily.tasks.map((t) => ({ ...t })), xp: { ...s.daily.xp } },
     mastery: { ...s.mastery },
+    found: [...s.found],
     works: Object.fromEntries(Object.entries(s.works).map(([k, v]) => [k, { stage: v.stage, given: { ...v.given } }])),
     hunts: { ...s.hunts, elite: s.hunts.elite ? { ...s.hunts.elite } : null },
     commissions: {

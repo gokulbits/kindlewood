@@ -86,6 +86,12 @@
           "tier": "legendary"
         }
       ],
+      "set": {
+        "name": "Thicket Hunter",
+        "effects": [
+          { "type": "dropMult", "add": 0.15 }
+        ]
+      },
       "hazard": "thorns"
     },
     {
@@ -118,6 +124,12 @@
           "tier": "legendary"
         }
       ],
+      "set": {
+        "name": "Barrow Warden",
+        "effects": [
+          { "type": "offlineCapHours", "add": 2 }
+        ]
+      },
       "hazard": "chill",
       "boss": {
         "name": "Barrow Warden",
@@ -154,6 +166,12 @@
           "tier": "legendary"
         }
       ],
+      "set": {
+        "name": "Cinder Walker",
+        "effects": [
+          { "type": "attackMult", "add": 0.15 }
+        ]
+      },
       "hazard": "heat",
       "boss": {
         "name": "Cinderheart",
@@ -190,6 +208,12 @@
           "tier": "legendary"
         }
       ],
+      "set": {
+        "name": "Frost Stalker",
+        "effects": [
+          { "type": "healMult", "add": 0.25 }
+        ]
+      },
       "hazard": "cold",
       "boss": {
         "name": "Old Rimefang",
@@ -226,6 +250,12 @@
           "tier": "legendary"
         }
       ],
+      "set": {
+        "name": "Star Seeker",
+        "effects": [
+          { "type": "relicFind", "add": 0.2 }
+        ]
+      },
       "hazard": "starsick",
       "boss": {
         "name": "The Fallen Wyrm",
@@ -262,6 +292,12 @@
           "tier": "legendary"
         }
       ],
+      "set": {
+        "name": "Spire Breaker",
+        "effects": [
+          { "type": "sellMult", "add": 0.1 }
+        ]
+      },
       "hazard": "gloom",
       "boss": {
         "name": "Hollow Sovereign",
@@ -306,6 +342,12 @@
         "tier": "legendary"
       }
     ],
+    "set": {
+      "name": "Wildheart",
+      "effects": [
+        { "type": "globalMult", "add": 0.1 }
+      ]
+    },
     "hazard": "tangle"
   }
 }

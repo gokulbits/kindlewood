@@ -70,6 +70,7 @@ export type GameEvent =
   | { type: "expedition"; dest: string }
   | { type: "tired" }
   | { type: "mastery"; skill: string; rank: number }
+  | { type: "setComplete"; zone: string; all: boolean }
   | { type: "workOpen"; id: string }
   | { type: "workRaised"; id: string; stage: number }
   | { type: "elite"; name: string }

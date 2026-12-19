@@ -5,6 +5,7 @@ import type { GameState } from "./state";
 import { bestOwned, clickPower, computeMods, globalMult, xpMult } from "./modifiers";
 import type { Mods } from "./modifiers";
 import { addGold, addXp, events, skillUnlocked } from "./sim";
+import { markFound } from "./collections";
 import { relicDrops } from "./relics";
 import { hashInt } from "./rng";
 
@@ -177,6 +178,7 @@ function award(s: GameState, zone: ZoneDef, kills: number, m: Mods): void {
     const rare = zoneById(zone.id)?.drops.find((d) => !d.tier)?.item;
     if (rare) {
       s.inventory[rare] = (s.inventory[rare] ?? D(0)).add(combatConfig.boss.drops);
+      markFound(s, rare);
       events.push({ type: "drop", item: rare, qty: combatConfig.boss.drops });
     }
     events.push({ type: "boss", zone: zone.id, name: zone.boss.name });
@@ -208,6 +210,7 @@ export function zoneDrops(s: GameState, zone: ZoneDef, kills: number, boost: num
     if (n > 0) {
       s.inventory[d.item] = (s.inventory[d.item] ?? D(0)).add(n);
       events.push({ type: "drop", item: d.item, qty: n });
+      markFound(s, d.item);
     }
   }
 }

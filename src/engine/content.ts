@@ -171,6 +171,11 @@ export interface ZoneDrop {
   tier?: "epic" | "legendary";
 }
 
+export interface ZoneSet {
+  name: string;
+  effects: Effect[];
+}
+
 export interface ZoneDef {
   id: string;
   name: string;
@@ -183,6 +188,8 @@ export interface ZoneDef {
   gold: number;
   enemies: string[];
   drops: ZoneDrop[];
+  /** a bonus for finding all of this zone's drops */
+  set?: ZoneSet;
   /** terrain hazard id, see hazards */
   hazard?: string;
   /** guards the way on: the last fight before the next zone opens */
@@ -224,6 +231,7 @@ interface ProceduralZones {
   goldGrowth: number;
   enemies: string[];
   drops: ZoneDrop[];
+  set?: ZoneSet;
   hazard?: string;
 }
 
@@ -333,6 +341,7 @@ export function zoneAt(index: number): ZoneDef | undefined {
     gold: Math.round(proc.gold * Math.pow(proc.goldGrowth, d)),
     enemies: proc.enemies,
     drops: proc.drops,
+    set: proc.set,
     hazard: proc.hazard,
     boss: { name: `Elder ${proc.enemies[d % proc.enemies.length]}`, enemy: proc.enemies[d % proc.enemies.length] },
     index,

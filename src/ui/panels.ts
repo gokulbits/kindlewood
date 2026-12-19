@@ -34,7 +34,7 @@ import { openGuide } from "./guide";
 import { combatStats, combatStatus, counterItem, currentFoe, fightOdds, foeOf, foodHealAvailable, visibleZones, zoneHazard, zoneUnlocked } from "../engine/combat";
 import { MAX_LEVEL, levelProgress, xpForLevel } from "../engine/xp";
 import { masteryOf, perRank } from "../engine/mastery";
-import { HuntSection, WorksSection } from "./late";
+import { CollectionSection, HuntSection, WorksSection } from "./late";
 import { describeEffects } from "../engine/buffs";
 
 export interface Panel {
@@ -89,6 +89,7 @@ interface SkillRefs {
 export class SkillsPanel extends KeyedPanel {
   private refs: SkillRefs = { rows: [], stripLv: new Map() };
   private hunt = new HuntSection(this.game);
+  private sets = new CollectionSection(this.game);
 
   constructor(game: Game, private openTab: (id: string) => void) {
     super(game);
@@ -270,6 +271,7 @@ export class SkillsPanel extends KeyedPanel {
       ),
       start,
       this.hunt.el,
+      this.sets.el,
       h("div", { class: "combat-box" }, stats, gear, food, terrain, fight),
       h(
         "div",
@@ -347,6 +349,7 @@ export class SkillsPanel extends KeyedPanel {
     if (def.kind === "combat" && this.refs.combat) {
       this.refreshCombat(m);
       this.hunt.update();
+      this.sets.update();
     }
   }
 
