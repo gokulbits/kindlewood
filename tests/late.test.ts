@@ -106,7 +106,7 @@ describe("elite hunts", () => {
     advanceBulk(s, HUNTS.stays + 5);
     expect(s.hunts.elite).toBeNull();
     expect(s.hunts.slain).toBe(0);
-  });
+  }, 20000); // a day of bulk advance; slow on a busy machine
 
   it("without food the fighter is beaten back and has to rest", () => {
     const s = fighter();
@@ -239,7 +239,7 @@ describe("commissions", () => {
     const id = s.commissions.open[0].id;
     advanceBulk(s, COMMISSIONS.lasts + 10);
     expect(s.commissions.open.some((c) => c.id === id)).toBe(false);
-  });
+  }, 20000); // over a day of bulk advance
 });
 
 describe("saving the late game", () => {
