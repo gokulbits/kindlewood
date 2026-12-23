@@ -166,18 +166,23 @@ npm run preview    # try that build on http://localhost:5231
 | `npm test` | Engine, save and content tests (Vitest) |
 | `npm run test:e2e` | Browser tests with Playwright and Microsoft Edge, on their own port (:5232) and profile |
 | `npm run typecheck` | TypeScript only |
+| `npm run balance` | Play months of the game with a bot and check the pacing against its targets |
+| `npm run balance:tune` | Work out the XP pace that brings every skill to 99 together |
 
 The dev server, the preview and the browser tests each run on a different port, so each keeps its own save. Testing never touches the camp you actually play.
 
 ### Balance simulator
 
-`tests/balance.test.ts` plays the game with a bot and prints skill levels and gold along the way. It's skipped in normal test runs:
+A bot plays two months of the game, a week of rekindling and three weeks of replanting, then checks the result against the targets in `tests/balance/targets.json`:
 
 ```bash
-BALANCE=1 npx vitest run tests/balance.test.ts -t "prints a curve" --silent=false
+npm run balance                               # everything, side by side; takes several minutes
+npm run balance -- --only curve               # just one: curve, rekindle or replant
+npm run balance -- --set autoHoldSeconds=40   # try a config value without editing the file
+npm run balance:tune -- --write               # re-pace every skill and save it to config.json
 ```
 
-It takes a while, and Vitest only prints the log when it ends. Run it after any change to content or balance.
+Anything off target is marked `OFF`, with what a stuck skill was waiting for. Run it after any change to content or balance; [DEVELOPMENT.md](DEVELOPMENT.md#rebalancing) walks through a full pass.
 
 ### Tech stack
 
@@ -199,7 +204,7 @@ src/
   sw.js      the service worker template
 tests/       unit tests and the balance-simulating bot
 e2e/         browser tests
-tools/       Python generators for the larger data files and app icons
+tools/       the balance command, and Python generators for the larger data files and app icons
 docs/        screenshots for this README
 ```
 
@@ -224,7 +229,7 @@ Bug reports, balance feedback and pull requests are welcome.
   1. Fork the repo and create a branch from `main`.
   2. Read [DEVELOPMENT.md](DEVELOPMENT.md), especially before you touch saves or balance.
   3. Make sure `npm run typecheck`, `npm test` and `npm run test:e2e` pass.
-  4. If you change content or balance, run the balance simulator and include its output.
+  4. If you change content or balance, run `npm run balance` and include its output.
   5. Add a line to [CHANGELOG.md](CHANGELOG.md) and keep each PR to one change.
 
 ## Acknowledgements

@@ -4,7 +4,7 @@ import { D } from "../src/engine/num";
 import { groveConfig, perkById, research } from "../src/engine/content";
 import { computeMods, globalMult } from "../src/engine/modifiers";
 import { advance, currentNode, currentRecipe } from "../src/engine/sim";
-import { playActive } from "./balance.test";
+import { playActive } from "./balance/bot";
 import { autoRekindle, buyResearch, pendingEmbers, rekindle, replant, researchCost } from "../src/engine/prestige";
 import { buyPerk, groveRevealed, pendingSeeds, perkCost } from "../src/engine/grove";
 import { bagSize, relicSlots } from "../src/engine/relics";
