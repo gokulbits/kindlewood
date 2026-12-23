@@ -197,7 +197,10 @@ function autoNode(s: GameState, open: NodeDef[], plan?: Map<string, PlanEntry>):
   // a kitchen wants wheat and carrots long after better crops open, so check every one in use
   const best = open[open.length - 1];
   const used = craftInputs(s, p);
-  const stock = (n: NodeDef) => s.inventory[n.item]?.toNumber() ?? 0;
+  // crops already in the ground count too. The kitchen empties its crop just before each harvest, so
+  // by stock alone the farm replanted that one forever and the brewery never got its own
+  const growing = (n: NodeDef) => (n.grow ? s.farm.plots.filter((x) => x.crop === n.id).length * (n.yield ?? 6) : 0);
+  const stock = (n: NodeDef) => (s.inventory[n.item]?.toNumber() ?? 0) + growing(n);
   let low: NodeDef | undefined;
   for (let i = open.length - 1; i >= 0; i--) {
     const n = open[i];
@@ -211,15 +214,29 @@ const STARVED = 20;
 const FILLER_BATCH = 5;
 
 /**
- * Inputs for what each crafter is making now, or the best they could make once fed. Old
- * recipes nobody makes any more don't count, or the forge burning cheap logs as fuel kept
- * pulling woodcutters back to oak and birch.
+ * Inputs for the recipe each crafter was told to make, or on auto the best one the camp can keep fed.
+ * Old recipes nobody makes any more don't count, or the forge burning cheap logs as fuel kept
+ * pulling woodcutters back to oak and birch. Nor does whatever scrap auto is busy with: when mining
+ * opened an ore the smith couldn't smelt yet, topping up the scraps left them on copper for weeks.
  */
 function craftInputs(s: GameState, plan: Map<string, PlanEntry>): Set<string> {
   const out = new Set<string>();
+  const gathered = new Set<string>();
+  for (const sk of skills) if (sk.kind === "gathering" && skillUnlocked(s, sk.id)) for (const n of unlockedNodes(s, sk)) gathered.add(n.item);
+  // every input can be gathered, or made from things that can; rare drops can't be made to order
+  const feedable = (r: RecipeDef, depth = 0): boolean =>
+    Object.keys(r.inputs).every((k) => {
+      if (k === FUEL || gathered.has(k)) return true;
+      const sub = recipeFor.get(k);
+      return !!sub && depth < 3 && skillUnlocked(s, sub.skill) && (s.skills[sub.skill]?.level ?? 1) >= sub.level && feedable(sub, depth + 1);
+    });
   for (const sk of skills) {
     if (sk.kind !== "production" || !skillUnlocked(s, sk.id)) continue;
-    const r = currentRecipe(s, sk.id, plan) ?? unlockedRecipes(s, sk.id).filter((x) => !itemById.get(x.output.item)?.ward).at(-1);
+    let r: RecipeDef | undefined;
+    if (s.selection[sk.id] === "auto") {
+      for (const x of unlockedRecipes(s, sk.id)) if ((!r || x.level >= r.level) && !itemById.get(x.output.item)?.ward && feedable(x)) r = x;
+    }
+    r ??= currentRecipe(s, sk.id, plan);
     if (r) add(r, 0);
   }
   return out;

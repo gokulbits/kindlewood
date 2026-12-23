@@ -14,8 +14,8 @@ describe("per-skill XP pace", () => {
   });
 
   it("leaves skills without a pace alone", () => {
-    expect(pace.forestry).toBeUndefined();
-    expect(xpPace("forestry", 99)).toBe(1);
+    expect(pace.whittling).toBeUndefined();
+    expect(xpPace("whittling", 99)).toBe(1);
   });
 
   it("follows the skill's level in the XP multiplier", () => {

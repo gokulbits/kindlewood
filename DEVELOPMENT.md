@@ -13,7 +13,7 @@ npm run preview    # check the build on :5231
 ```
 
 - **Do** run all five. `test:e2e` builds a QA copy into `dist-e2e/` and serves it on :5232 in a fresh browser profile each test, so it never touches either real save. Tests don't cover rendering, so look at visual changes in the browser too.
-- **Do** run the balance sim after any change to numbers or content: `BALANCE=1 npx vitest run tests/balance.test.ts --silent=false` (add `DAYS=10` for a shorter replant run). Compare it with the targets under Balance below.
+- **Do** run `npm run balance` after any change to numbers or content. It should end with every check on target; see Rebalancing below.
 - **Do** check phones as well as desktop. The panel turns into a bottom sheet under 820 px, and the map, zoom buttons and tabs all have to fit around it.
 
 ## Content (skills, trees, recipes, zones, research, perks, relics, achievements)
@@ -65,10 +65,24 @@ The save is JSON, sealed (scrambled and signed) in localStorage. [SAVE_FORMAT.md
 
 ## Balance
 
-- **Do** keep these targets: Forestry about 18 at 1 hour, about 42 after a day, about 68 after a week, about 78 after two weeks, and 99 in about two months. The top levels are stretched (`xpLateStretch` in config), so slowing the late game leaves the first hour alone. Every skill should reach 99 at about the same time: skills that earn XP faster get a `xpPace` in config, which eases in with level so the first hour stays the same. Re-tune it with `HOURS=1440` and `XP_PACE` (the sim prints the day each skill first hits 99). Players should have a prestige goal within the first hour. The first rekindle should come at about 1 hour, then one every 10 hours or so. The first replant should come at about a week, the next ones roughly 5–6 days apart.
+- **Do** keep these targets: Forestry about 18 at 1 hour, about 42 after a day, about 68 after a week, about 78 after two weeks, and 99 in about two months. The top levels are stretched (`xpLateStretch` in config), so slowing the late game leaves the first hour alone. Every skill should reach 99 at about the same time: skills that earn XP faster get a `xpPace` in config, which eases in with level so the first hour stays the same. Re-tune it with `npm run balance:tune`. Players should have a prestige goal within the first hour. The first rekindle should come at about 1 hour, then one every 10 hours or so. The first replant should come at about a week, the next ones roughly 5–6 days apart.
 - **Do** remember that numbers changed in JSON apply to every existing player on their next load. If a change would take away something a player earned, refund it or protect it with a migration.
 - **Don't** make a bonus feed itself (attack scaling attack, XP scaling XP). Those ran away in the sim. Embers are deliberately kept off attack and linear XP.
 - **Don't** remove the helper slot cap. Without it, helpers took a skill to 99 in minutes.
+
+### Rebalancing
+
+The targets above live as numbers in `tests/balance/targets.json`, and `npm run balance` checks the game against them. To rebalance:
+
+1. **Change the numbers.** Edit the JSON, or try a `config.json` value first with `npm run balance -- --only curve --set prestige.emberExponent=0.45` (`--set` can be repeated).
+2. **Run `npm run balance`.** The brackets in the level table show the change from the saved baseline. Lines marked `OFF` missed their target.
+3. **Fix stalls before pacing.** When a skill stalls, the report names the ingredient it was waiting for. More XP won't help a crafter with nothing to craft, so look at who else uses that ingredient, and at the auto picks in `sim.ts`.
+4. **Run `npm run balance:tune -- --write`** if skills reach 99 at different times. It plays several paces side by side for three rounds (`--rounds`, `--runs`) and saves the best `xpPace`. To move every skill at once, change `tune.day99` and `curve.day99` in the targets and tune again. Paces only change how fast XP comes in, so saves are untouched; changing `xpCurveScale` or `xpLateStretch` moves the levels themselves and needs a save migration (see `rescaleXp`).
+5. **Run `npm run balance -- --save`** once it's all on target, and commit `tests/balance/baseline.json` with the change, so the next person compares against it.
+
+- **Don't** edit game code or data while it runs. Each round loads the files again.
+- **Do** change `targets.json` when you mean to change the game's pace, in the same commit, along with the summary above.
+- The bot is in `tests/balance/bot.ts`. It doesn't take orders, trips, commissions or hunts, so a real player who does will be somewhat faster.
 
 ## Art and UI
 

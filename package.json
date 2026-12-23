@@ -11,7 +11,9 @@
     "preview": "vite preview --port 5231",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "balance": "node tools/balance.mjs",
+    "balance:tune": "node tools/balance.mjs tune"
   },
   "dependencies": {
     "break_infinity.js": "^2.2.0",
