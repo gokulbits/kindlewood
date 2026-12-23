@@ -1,0 +1,13 @@
+{
+  "curve": {
+    "days": 62,
+    "forestry": { "1": [17, 20], "24": [39, 45], "168": [65, 71], "336": [75, 81] },
+    "spreadFromHour": 24,
+    "maxSpread": 11,
+    "stallShare": 0.35,
+    "day99": [55, 61]
+  },
+  "tune": { "day99": 58 },
+  "rekindle": { "days": 7, "firstHours": [0.75, 1.5], "averageGapHours": [8, 13], "longestGapHours": 16 },
+  "replant": { "days": 21, "firstDays": [6, 8.5], "averageGapDays": [4.5, 6.5] }
+}

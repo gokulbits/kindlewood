@@ -172,7 +172,7 @@
     "id": "maple_cabinet",
     "name": "Maple Cabinet",
     "kind": "product",
-    "value": 520,
+    "value": 590,
     "color": "#c86a3f",
     "category": "goods"
   },
@@ -196,7 +196,7 @@
     "id": "star_harp",
     "name": "Starwood Harp",
     "kind": "product",
-    "value": 46000,
+    "value": 57000,
     "color": "#d6c9ff",
     "category": "goods"
   },
@@ -1167,7 +1167,7 @@
     "name": "Starmetal Rod",
     "kind": "product",
     "category": "tools",
-    "value": 19190,
+    "value": 24400,
     "color": "#b8a6ff",
     "toolFor": "fishing",
     "toolEffects": [
@@ -1263,7 +1263,7 @@
     "name": "Aether Rod",
     "kind": "product",
     "category": "tools",
-    "value": 57487,
+    "value": 73300,
     "color": "#f3e2ff",
     "toolFor": "fishing",
     "toolEffects": [
