@@ -129,11 +129,14 @@ export function buildPlan(s: GameState): Map<string, PlanEntry> {
   const want = (item: string, qty: number, building: string, depth: number) => {
     const cur = plan.get(item);
     plan.set(item, { qty: (cur?.qty ?? 0) + qty, building: cur?.building ?? building });
-    const short = qty - have(item);
     const r = recipeFor.get(item);
-    if (short <= 0 || !r || depth > 3) return;
+    if (!r || depth > 3) return;
     // whole crafts: asking for 0.02 ore when a bar takes 2 left the smith waiting forever
-    const crafts = Math.ceil(short / r.output.qty - 1e-9);
+    const craftsFor = (total: number) => Math.max(0, Math.ceil((total - have(item)) / r.output.qty - 1e-9));
+    // only what this adds: stock an earlier want has claimed can't cover this one too, or an order
+    // for planks a building was holding never got any logs
+    const crafts = craftsFor((cur?.qty ?? 0) + qty) - craftsFor(cur?.qty ?? 0);
+    if (crafts <= 0) return;
     for (const [inp, q] of Object.entries(r.inputs)) if (inp !== FUEL) want(inp, crafts * q, building, depth + 1);
   };
   // one building at a time, in order, so auto modes don't pull in four directions

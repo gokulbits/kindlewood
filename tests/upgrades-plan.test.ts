@@ -67,3 +67,53 @@ describe("build plan upgrades", () => {
     expect(buildPlan(s).get("copper_ore")!.qty).toBeGreaterThanOrEqual(2);
   });
 });
+
+describe("build plan with shared goods", () => {
+  // More Fields wants pine planks, and so does a visitor
+  function shared(orderQty: number) {
+    const s = settled();
+    s.gold = D(5000);
+    const forUpgrade = buildPlan(s).get("pine_plank")!.qty;
+    s.orders.open = [{ id: 1, who: "Juniper", why: "", item: "pine_plank", qty: orderQty, left: 1e6 }];
+    s.orders.refill = 1e6;
+    s.inventory.copper_bar = D(1000);
+    return { s, forUpgrade };
+  }
+
+  it("asks for logs when the planks on hand only cover the upgrade", () => {
+    const { s, forUpgrade } = shared(24);
+    s.inventory.pine_plank = D(forUpgrade);
+    const plan = buildPlan(s);
+    expect(plan.get("pine_plank")?.qty).toBe(forUpgrade + 24);
+    expect(plan.get("pine_log")?.qty).toBe(48);
+    // enough for both: nothing more to fetch
+    s.inventory.pine_plank = D(forUpgrade + 24);
+    expect(buildPlan(s).has("pine_log")).toBe(false);
+  });
+
+  it("counts spare planks once, however many things want them", () => {
+    const { s, forUpgrade } = shared(24);
+    s.orders.open.push({ id: 2, who: "Odile", why: "", item: "pine_plank", qty: 10, left: 1e6 });
+    s.inventory.pine_plank = D(forUpgrade + 4);
+    // short by 20 for the first order and 10 for the second
+    expect(buildPlan(s).get("pine_log")?.qty).toBe(60);
+  });
+
+  it("rounds to whole crafts once, not for each thing that's a sliver short", () => {
+    const { s, forUpgrade } = shared(1);
+    s.inventory.pine_plank = D(forUpgrade - 0.5);
+    // one and a half planks short in all is two crafts
+    expect(buildPlan(s).get("pine_log")?.qty).toBe(4);
+  });
+
+  it("makes enough for the order while the upgrade's planks sit waiting", () => {
+    const { s, forUpgrade } = shared(24);
+    s.inventory.pine_plank = D(forUpgrade);
+    s.skills.forestry.level = 30;
+    s.skills.joinery.level = 10;
+    s.upgrades.woodcutter = 5;
+    s.upgrades.bench_apprentice = 5;
+    for (let i = 0; i < 300; i++) advance(s, 1);
+    expect(s.inventory.pine_plank.toNumber()).toBeGreaterThanOrEqual(forUpgrade + 24 - 1e-6);
+  });
+});
