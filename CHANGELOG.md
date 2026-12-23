@@ -92,3 +92,4 @@ How Kindlewood was built, phase by phase. The newest work is at the bottom.
   - **Skills re-paced to match.** Every skill now has its own XP pace, and all ten reach 99 between about day 56 and 60. Smithing and Combat used to get there a week early. The first hour plays almost the same, and saves keep every level.
   - **Better prices for four crafts.** Starmetal and Aether Rods, the Starwood Harp and the Maple Cabinet sold for barely more than their ingredients.
   - **Balance tools.** `npm run balance` checks the game's pacing against targets and says what a stuck skill is waiting for, and `npm run balance:tune` works out the XP paces.
+  - **Fixed: orders stalling when a building wanted the same goods.** Best counted the planks or bars a building was saving up as if they'd do for a visitor's order too, so it never fetched more. It now gathers enough for everything that's waiting.
