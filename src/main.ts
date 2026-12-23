@@ -1,5 +1,6 @@
 import "./styles.css";
 import { TIERS, graphics } from "./render/quality";
+import { startCarving } from "./render/atlas";
 import { Stage } from "./render/gpu/stage";
 import type { Quality } from "./render/quality";
 import { Game } from "./game";
@@ -33,7 +34,9 @@ import { guideOnFirstVisit, openGuide } from "./ui/guide";
 
 const game = new Game();
 const canvas = document.getElementById("scene") as HTMLCanvasElement;
+startCarving();
 const scene = new Scene(canvas, await Stage.create(canvas));
+await scene.ready;
 game.attachScene(scene);
 
 const params = new URLSearchParams(location.search);

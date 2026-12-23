@@ -58,7 +58,9 @@ export class Gradient {
     readonly p: number[],
   ) {}
   addColorStop(offset: number, color: string): void {
-    this.stops.push([offset, color]);
+    // each set of stops is a texture that's kept, so a glow that pulses has to do it in steps: every
+    // tiny change of alpha used to add another one, for as long as the game ran
+    this.stops.push([offset, color.replace(/,\s*([\d.]+(?:e-?\d+)?)\)$/, (all, a: string) => (color.startsWith("rgba") ? `,${Math.round(Number(a) * 50) / 50})` : all))]);
   }
 }
 
@@ -426,13 +428,39 @@ export class GpuCanvas {
     const d = sweep(a0, a1, ccw);
     const rs = Math.max(rx, ry) * this.k * this.sink.detail();
     const n = this.segs(Math.abs(d) * Math.sqrt(Math.max(rs, 0.5)) * 0.85);
+    this.sweepTo(x, y, rx, ry, rot, a0, d, n);
+  }
+
+  /**
+   * Add n + 1 points along an ellipse. Most of the camp is made of round things, so this is the
+   * busiest loop in the renderer: it turns one point into the next instead of calling sin and cos
+   * for each, and writes them straight out in world coordinates.
+   */
+  private sweepTo(x: number, y: number, rx: number, ry: number, rot: number, a0: number, d: number, n: number): void {
+    const m = this.st.m;
     const cr = Math.cos(rot);
     const sr = Math.sin(rot);
+    // the ellipse's two axes and centre, in world units
+    const ux = (m[0] * cr + m[2] * sr) * rx;
+    const uy = (m[1] * cr + m[3] * sr) * rx;
+    const vx = (m[2] * cr - m[0] * sr) * ry;
+    const vy = (m[3] * cr - m[1] * sr) * ry;
+    const ox = m[0] * x + m[2] * y + m[4];
+    const oy = m[1] * x + m[3] * y + m[5];
+    let cos = Math.cos(a0);
+    let sin = Math.sin(a0);
+    const dc = Math.cos(d / n);
+    const ds = Math.sin(d / n);
+    if (!this.cur) {
+      this.cur = { pts: [], closed: false };
+      this.subs.push(this.cur);
+    }
+    const pts = this.cur.pts;
     for (let i = 0; i <= n; i++) {
-      const t = a0 + (d * i) / n;
-      const ex = Math.cos(t) * rx;
-      const ey = Math.sin(t) * ry;
-      this.push(x + ex * cr - ey * sr, y + ex * sr + ey * cr, false);
+      pts.push(ox + ux * cos + vx * sin, oy + uy * cos + vy * sin);
+      const next = cos * dc - sin * ds;
+      sin = sin * dc + cos * ds;
+      cos = next;
     }
   }
 
@@ -522,10 +550,7 @@ export class GpuCanvas {
       return;
     }
     const n = this.segs(Math.sqrt(Math.max(r * this.k * this.sink.detail(), 0.5)) * 1.3);
-    for (let i = 0; i <= n; i++) {
-      const t = a0 + (Math.PI / 2) * (i / n);
-      this.push(cx + Math.cos(t) * r, cy + Math.sin(t) * r, false);
-    }
+    this.sweepTo(cx, cy, r, r, 0, a0, Math.PI / 2, n);
   }
 
   /** Replay a recorded path into the current one. */

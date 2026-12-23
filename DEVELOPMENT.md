@@ -89,9 +89,13 @@ The targets above live as numbers in `tests/balance/targets.json`, and `npm run 
 - **Do** give each new enemy name a look in `ENEMY_LOOKS` (`src/render/beasts.ts`): a body plan, colours, features and one of the attack styles (pounce, charge, bite, slam, cast, breath). A name with no entry borrows another enemy's look, so nothing breaks, but it won't be its own creature.
 
 - **Do** keep the map top-down: canopies seen from above, an overhead bench, helpers turning to face their work.
-- **Do** keep the hand-painted look: lumpy organic shapes, dark outlines, warm light from the top-left, soft shadows, a little texture. The helpers live in `src/render/paint.ts`.
+- **Do** keep the look realistic: real materials in muted colours, no outlines, warm light from the top-left. Props are sculpted, not drawn: build them from solid shapes in `src/render/props.ts` with a material from `relief.ts`, and the light, gaps and shadows come out by themselves.
+- **Do** move people with the shared body in `src/render/body.ts`. Walk them with `tour` and `walking`, so their feet stay planted, and give work a wind-up and a landing with `overheadBlow` or `sideSwing`. Don't slide a sprite about or spin it on the spot.
 - **Don't** copy another game's look or assets. Take inspiration from general qualities only.
-- **Do** paint expensive things once at boot (sprite atlas, baked ground) and only copy images each frame. Check `?debug` and keep 60 fps with `?stress`.
+- **Do** paint expensive things once at boot (sprite atlas, baked ground) and only copy images each frame. Anything that takes more than about 10 ms to sculpt belongs in `carve.ts`, which runs on background threads. Arena floors live in `floors.ts`; lasting wear goes in `fought()` and `wreckage()`, and the marks live fights leave are the `mark_*` sprites. Check `?debug` and keep 60 fps with `?stress`.
+- **Do** put anything that moves all the time, everywhere (wind, grass, drifting specks) in a shader. The ground, forest and air live in `src/render/gpu/` (`terrain.ts`, `forest.ts`, `air.ts`) and share one wind and sun from `wind.ts`. The processor, not the graphics card, is what runs out first on a slow machine, so test with the CPU slowed 4× in devtools.
+- **Do** draw text, bars and rings after `sharpFromHere()`. Everything before it goes soft away from the middle of the screen when you're zoomed in.
+- **Do** give a `layer()` a key when its art only changes now and then, so it's rebuilt only when the key changes. `sway` and `crew` layers take turns; don't rebuild one every frame.
 - **Do** judge colours at midday. The scene follows the real clock and is darker in the evening.
 - **Do** keep the "lantern glass" panel style: smoked glass, brass hairlines, amber only on things you can act on.
 - **Don't** let automatic choices flicker. Anything that picks for the player holds its choice for a while (`autoHoldSeconds` in config.json).

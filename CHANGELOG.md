@@ -93,3 +93,17 @@ How Kindlewood was built, phase by phase. The newest work is at the bottom.
   - **Better prices for four crafts.** Starmetal and Aether Rods, the Starwood Harp and the Maple Cabinet sold for barely more than their ingredients.
   - **Balance tools.** `npm run balance` checks the game's pacing against targets and says what a stuck skill is waiting for, and `npm run balance:tune` works out the XP paces.
   - **Fixed: orders stalling when a building wanted the same goods.** Best counted the planks or bars a building was saving up as if they'd do for a visitor's order too, so it never fetched more. It now gathers enough for everything that's waiting.
+- **A livelier camp, with less work per frame:**
+  - **Ground:** repainted with worn, rutted paths, uneven clearing edges, taller grass clumps and stones. Fine grass and grit are drawn over it by a shader, so it stays crisp up close, and both are lit from wherever the sun is.
+  - **Wind:** gusts roll across the camp, bending the grass and rocking the trees they reach.
+  - **Trees:** crowns are lit from the sun's side, throw shadows in their own shape, and stand up off the ground a little as you move the map.
+  - **Air:** drifting cloud shadows, warm light at dawn and dusk, pollen, loose leaves and butterflies by day, and fireflies at night. The drifting things follow the Particles setting. Low graphics skips the air and the fine ground detail.
+  - **Smoother:** labels, rocks, the bench and the forge are only redrawn when they change, and moving art takes turns instead of all rebuilding on one frame. Auto graphics also steps down sooner when a screen starts missing frames.
+  - **Fixed: memory creeping up while the brewery was on screen.** Its pulsing glow made about 15 new images a second and kept them all.
+- **A realistic camp:**
+  - **Solid art:** trees, rocks, buildings, tools and people are now sculpted in code with real height and materials, then lit, so they have shaded sides, dark gaps and shadows. The ground, paths and pond use natural colours.
+  - **Ore:** rocks are split by seams of broken metal, stained where the weather has got in. Copper is bright metal with green round it, instead of brown lumps.
+  - **People:** everyone has legs that step, arms that bend and a head that watches the work. They wind up for a chop or a hammer blow and rest between bouts, turn smoothly, and keep out of each other's way.
+  - **Depth of field:** zoomed in, things away from the middle of the screen go softly out of focus. Names, bars and messages stay sharp, and it clears while you drag the map. Low graphics leaves it off.
+  - **Loading:** the bigger sculptures are made on background threads. The game still takes a little longer to open than it did with the old art.
+  - **Arenas that look fought in:** every zone's floor is sculpted (brambles, burial mounds, cracked lava rock, snow and ice, a meteor crater, worn flagstones, jungle roots), and so is the ring at camp. The ground is trodden and scarred, with old prints, gouges and broken gear lying about, and each fight leaves fresh marks that settle back over 50 seconds. Enemies have fur, scales, stone and shell instead of outlines.

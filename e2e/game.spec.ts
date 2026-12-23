@@ -137,11 +137,11 @@ test("the camp's art comes back after a phone wipes it while asleep", async ({ p
     w.__hidden = false;
     document.dispatchEvent(new Event("visibilitychange"));
   });
-  const alpha = await kw(page, (k) => {
+  // the trees are sculpted again on background threads, so they take a moment
+  await expect.poll(() => kw(page, (k) => {
     const at = k.scene.atlas;
     const f = at.frames.get("canopy_pine");
     return at.canvas.getContext("2d").getImageData(f.x + f.w / 2, f.y + f.h / 2, 1, 1).data[3];
-  });
-  expect(alpha).toBeGreaterThan(0);
+  }), { timeout: 20_000 }).toBeGreaterThan(0);
 });
 

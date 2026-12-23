@@ -1,17 +1,23 @@
-import { Atlas, METALS, PICK_TIP_X, PICK_TIP_Y, rnd, shade } from "./atlas";
+import { Atlas, METALS, PICK_TIP_X, PICK_TIP_Y } from "./atlas";
 import { CAULDRON, FIELD, HEARTH, MEADOW, drawBrewers, drawCauldron, drawCooks, drawCrops, drawFarmhands, drawFieldBase, drawHearth, drawHerbalists, drawMeadow } from "./homestead";
 import { dockExtension, drawBanners, drawBoat, drawChimney, drawCrucibles, drawDockExtension, drawDummies, drawFishRack, drawMineCart, drawPlankStack, drawToolRack, drawWoodpile, upgradeStage } from "./growth";
 import type { Pen } from "./homestead";
 import { TIERS } from "./quality";
-import { Sprites } from "./sprites";
-import { forget, reuploadAll } from "./gpu/textures";
+import { forget, reuploadAll, textureOf } from "./gpu/textures";
 import { RecPath } from "./gpu/recpath";
 import type { Layer, Stage } from "./gpu/stage";
+import type { Tree } from "./gpu/forest";
+import type { Patch } from "./gpu/terrain";
+import type { SunLight } from "./gpu/wind";
 import type { Quality } from "./quality";
 import { CAMP_EVENTS } from "../engine/camp";
 import type { CampEventKind } from "../engine/camp";
 import { WEAR_GLOW, WEAR_UNDER } from "./wear";
-import { blobPath, grain, mix } from "./paint";
+import { grain, rnd, shade } from "./paint";
+import { fbm, noise } from "./relief";
+import { fishBody, lily, mendProps, prop, propImage, reeds, shoreStone, wagon } from "./props";
+import { STRIKE_AT, beside, between, braced, drawBody, labour, onTour, overheadBlow, sideSwing, standing, tour, walking } from "./body";
+import type { Pt, Stance } from "./body";
 import { enemyFrame, enemyLook } from "./beasts";
 import { FLOOR_PAD, bakeArenaFloor, drawFloorGlow, drawWeather, themeFor } from "./arenaFloor";
 import type { ArenaFloor, ArenaTheme } from "./arenaFloor";
@@ -199,38 +205,11 @@ export interface Hit {
 const MAX_PARTICLES = 900;
 const MAX_FLOATERS = 90;
 const MAX_VISIBLE_HELPERS = 6;
-/** When an overhead blow lands, as a fraction of its cycle. */
-const STRIKE_AT = 0.62;
 /** Miners' picks: drawn scale, and how far the point sits along and out from the handle. */
 const PICK_SCALE = 1.15;
-const PICK_X = PICK_TIP_X * 24 * PICK_SCALE;
-const PICK_Y = PICK_TIP_Y * 14 * PICK_SCALE;
+const PICK_HEAD = { x: PICK_TIP_X * 24 * PICK_SCALE, y: -PICK_TIP_Y * 14 * PICK_SCALE };
+const AXE_HEAD = { x: 23, y: -6 };
 
-/**
- * An overhead blow (pick, hammer) seen from above. The tool swings through a vertical arc,
- * so its visible length is cos(angle): it shortens as it goes up, points back over the head
- * at the top, and snaps out to full length as it comes down. Lands at STRIKE_AT.
- */
-function overhead(u: number): { reach: number; lean: number } {
-  let theta: number;
-  let lean: number;
-  if (u < 0.45) {
-    const k = u / 0.45;
-    theta = lerp(0.2, 2.4, k * k * (3 - 2 * k));
-    lean = lerp(2, -3, k);
-  } else if (u < 0.52) {
-    theta = 2.4;
-    lean = -3;
-  } else if (u < STRIKE_AT) {
-    const k = (u - 0.52) / (STRIKE_AT - 0.52);
-    theta = lerp(2.4, 0.2, k * k);
-    lean = lerp(-3, 3, k * k);
-  } else {
-    theta = 0.2;
-    lean = lerp(3, 2, (u - STRIKE_AT) / (1 - STRIKE_AT));
-  }
-  return { reach: Math.cos(theta), lean };
-}
 const RING_SPOTS = [0, -0.7, 0.7, -1.4, 1.4, Math.PI];
 // world units that should fit on screen
 const VIEW_W = 640;
@@ -299,7 +278,7 @@ const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
 /** How dark the camp is (0 day .. ~0.55 deep night), from local time. */
 /** Layers that stand up off the ground and so throw a shadow. */
-const CASTS = /^(work:|seals$)|:(pile|cart|rack|planks|crucibles|rim|crops|meadow|hearth|cauldron)$/;
+const CASTS = /^(work:|seals$)|:(pile|cart|rack|planks|crucibles|rim|crops|meadow|hearth|cauldron|rock|bench|forge)$/;
 
 function darkness(hour: number): number {
   if (hour >= 7 && hour <= 18) return 0;
@@ -359,9 +338,14 @@ export class Scene {
   /** see quality.ts: how sharp the map is and how often moving station art rebuilds */
   quality: Quality = 2;
   readonly tiers = TIERS;
-  private sprites = new Sprites();
   /** layer repaints still allowed this frame, so they spread out instead of landing together */
   private layerBudget = 0;
+  private frameNo = 0;
+  /** how many layers of each moving kind the last frame drew, and how many frames apart each rebuilds */
+  private moving = { sway: 0, crew: 0 };
+  private beats = { sway: 1, crew: 1 };
+  /** seconds between frames, smoothed */
+  private frameTime = 1 / 60;
   private lastSwing: Record<string, number[]> = {};
   private fpsFrames = 0;
   private fpsTime = 0;
@@ -395,6 +379,7 @@ export class Scene {
     this.bakeGround();
     this.placeDecor();
     this.watch(this.atlas.canvas);
+    gpu.grow(GROUND, GROUND_RES, this.atlas.leaves, this.atlas.form);
   }
 
   /** The browser says it wiped a canvas (it can, under memory pressure): put the art back. */
@@ -411,19 +396,43 @@ export class Scene {
     const pine = this.atlas.frames.get("canopy_pine");
     const atlasGone = !pine || blank(this.atlas.canvas, pine.x + pine.w / 2, pine.y + pine.h / 2);
     const groundGone = !!this.ground && blank(this.ground, this.ground.width / 2, this.ground.height / 2);
-    const old = { atlas: this.atlas.canvas, ground: this.ground };
-    if (atlasGone) {
+    if (atlasGone && !this.remaking) {
       const next = new Atlas();
-      next.echo = this.atlas.echo;
-      this.atlas = next;
-      this.watch(next.canvas);
+      this.remaking = next.ready.then(() => {
+        const old = this.atlas;
+        next.echo = old.echo;
+        this.atlas = next;
+        this.watch(next.canvas);
+        this.remaking = null;
+        this.redraw();
+        for (const c of [old.canvas, old.leaves, old.form]) forget(c);
+      });
     }
+    const old = this.ground;
     if (groundGone) this.bakeGround();
+    // arena floors are solid in the middle once they're in, and get sculpted again when next needed
+    for (const [theme, f] of this.floors)
+      if (f.ready && blank(f.canvas, f.canvas.width / 2, f.canvas.height / 2)) {
+        this.floors.delete(theme);
+        forget(f.canvas);
+      }
+    this.redraw();
+    if (groundGone && old) forget(old);
+  }
+
+  private remaking: Promise<void> | null = null;
+
+  /** Build every layer again from the art as it is now. */
+  private redraw(): void {
     this.gpu.dropLayers();
-    this.sprites.clear();
-    if (atlasGone) forget(old.atlas);
-    if (groundGone && old.ground) forget(old.ground);
+    this.gpu.nature?.terrain.reset();
+    mendProps();
     reuploadAll();
+  }
+
+  /** When the whole camp can be drawn. */
+  get ready(): Promise<void> {
+    return this.atlas.ready;
   }
 
   // screen px covered by the floating panel, so stations center in what's visible
@@ -457,7 +466,6 @@ export class Scene {
     this.quality = q;
     this.lowFx = !TIERS[q].fx;
     this.gpu.dropLayers();
-    this.sprites.clear();
     this.resize();
   }
 
@@ -472,24 +480,25 @@ export class Scene {
    * the graphics level's rates, since it moves. The box is only for debugging.
    */
   private layer(id: string, x0: number, y0: number, x1: number, y1: number, kind: LayerKind, draw: (p: Pen) => void, key?: string): Layer {
-    const l = this.gpu.layer(id);
-    const tier = TIERS[this.quality];
-    const every = kind === "still" ? (key === undefined ? 2 : Infinity) : kind === "sway" ? tier.sway : tier.crew;
+    const l = this.gpu.layer(id, kind);
     const detail = this.gpu.layerDetail();
     // zoomed well past what it was built for: rebuild so curves and text stay crisp
     const soft = detail > l.builtDetail * 1.4;
     const must = !l.built || l.key !== key;
-    const due = must || soft || this.time - l.at >= every;
-    // only the heavier art waits its turn; crews are small
-    const budgeted = kind !== "crew";
+    // moving art takes turns: every nth frame, each layer on its own beat. On a shared clock they
+    // all came due together, and that one frame cost several times the rest
+    const beat = kind === "still" ? 0 : this.beats[kind];
+    if (kind !== "still") this.moving[kind]++;
+    const turn = beat ? (this.frameNo + l.slot) % beat === 0 : key === undefined && this.time - l.at >= 2;
+    const due = must || soft || turn;
+    const budgeted = !beat || !turn;
     if (must || (due && (!budgeted || this.layerBudget > 0))) {
       if (budgeted && !must) this.layerBudget--;
       l.run.begin();
       const main = this.ctx;
       this.ctx = l.run.ctx as unknown as CanvasRenderingContext2D;
       try {
-        this.sprites.scale = Math.min(4, Math.ceil(detail * 2) / 2);
-        draw({ ctx: this.ctx, atlas: this.atlas, time: this.time, sprites: this.sprites });
+        draw({ ctx: this.ctx, atlas: this.atlas, time: this.time });
       } finally {
         this.ctx = main;
         l.run.end();
@@ -552,7 +561,11 @@ export class Scene {
   }
 
   /** Drag the map by a screen-space delta. */
+  /** 1 while the map is being dragged, and a little over, so it waits a moment before easing back */
+  private dragged = 0;
+
   pan(dx: number, dy: number): void {
+    this.dragged = 1.5;
     this.camTarget.x -= dx / this.zoom;
     this.camTarget.y -= dy / this.zoom;
     this.clampCam(this.camTarget);
@@ -691,31 +704,9 @@ export class Scene {
       ctx.beginPath();
       ctx.ellipse(x + 3, y + 6, 40, 20, 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = "#3a2616";
-      for (const dy of [-17, 17]) ctx.fillRect(x - 18, y + dy - 3, 14, 6);
-      ctx.fillStyle = "#7a5230";
-      ctx.fillRect(x - 32, y - 14, 58, 28);
-      ctx.fillStyle = "#e8dcc0";
-      ctx.beginPath();
-      ctx.roundRect(x - 30, y - 13, 46, 26, 9);
-      ctx.fill();
-      ctx.strokeStyle = "rgba(120,90,60,0.5)";
-      ctx.lineWidth = 1.5;
-      for (const dx of [-18, -6, 6]) {
-        ctx.beginPath();
-        ctx.moveTo(x + dx, y - 13);
-        ctx.lineTo(x + dx, y + 13);
-        ctx.stroke();
-      }
-      ctx.strokeStyle = "#5a3a22";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(x + 26, y - 6);
-      ctx.lineTo(x + 44, y - 4);
-      ctx.moveTo(x + 26, y + 6);
-      ctx.lineTo(x + 44, y + 4);
-      ctx.stroke();
-      this.atlas.draw(ctx, "trader", x + 14, y + 30, 1, -Math.PI / 2);
+      prop(ctx, "wagon", 100, 60, x + 4, y, wagon);
+      const idle = standing(x + 14, y + 30, -Math.PI / 2, this.time, 5);
+      drawBody(ctx, this.atlas, "trader", idle.x, idle.y, idle);
     }
     // a soft ring that shrinks as the chance runs out
     const k = left / CAMP_EVENTS.lasts;
@@ -758,40 +749,41 @@ export class Scene {
     // round the campfire, not through it
     add("fishing", "combat", [{ x: 720, y: 640 }, { x: 720, y: 300 }], 110, ARENA_R + 16);
     for (const [ri, r] of routes.entries()) {
-      const legs: number[] = [];
-      let total = 0;
-      for (let i = 1; i < r.path.length; i++) {
-        const l = Math.hypot(r.path[i].x - r.path[i - 1].x, r.path[i].y - r.path[i - 1].y);
-        legs.push(l);
-        total += l;
-      }
       const count = Math.min(3, 1 + Math.floor(helperCount(s, r.from) / 4));
-      const speed = 38;
-      const trip = (total * 2) / speed;
+      const a = st(r.from);
+      const b = st(r.to);
+      const round = tour(`porter|${r.from}|${r.to}`, () => {
+        const [first, last] = [r.path[0], r.path[r.path.length - 1]];
+        const via = r.path.slice(1, -1);
+        return {
+          stops: [
+            { ...first, face: Math.atan2(a.y - first.y, a.x - first.x), work: 2 },
+            { ...last, face: Math.atan2(b.y - last.y, b.x - last.x), work: 1.8 },
+          ],
+          via: (from) => (from.x === first.x && from.y === first.y ? via : [...via].reverse()),
+        };
+      });
+      const frame = r.from === "fishing" ? `fish_${currentNode(s, "fishing")?.id}` : `chip_${r.item}`;
+      const load = (at: Pt, face: number) => {
+        if (r.item) this.atlas.draw(ctx, frame, at.x, at.y, r.from === "fishing" ? 0.8 : 1.9, face + Math.PI / 2);
+      };
       for (let k = 0; k < count; k++) {
-        // out loaded, back empty
-        const u = ((this.time / trip + k / count + ri * 0.13) % 1) * 2;
-        const out = u < 1;
-        let d = (out ? u : 2 - u) * total;
-        let i = 0;
-        while (i < legs.length - 1 && d > legs[i]) d -= legs[i++];
-        const p0 = r.path[i];
-        const p1 = r.path[i + 1];
-        const f = legs[i] ? d / legs[i] : 0;
-        let dir = Math.atan2(p1.y - p0.y, p1.x - p0.x);
-        if (!out) dir += Math.PI;
-        const step = Math.sin(this.time * 9 + k * 2);
-        const x = p0.x + (p1.x - p0.x) * f + Math.cos(dir + Math.PI / 2) * step * 1.2;
-        const y = p0.y + (p1.y - p0.y) * f + Math.sin(dir + Math.PI / 2) * step * 1.2;
-        this.atlas.draw(ctx, "softshadow", x + 3, y + 5, 0.32);
-        this.atlas.draw(ctx, "porter", x, y, 0.9, dir + step * 0.06);
-        // the load sits on the shoulder, out in front of the head
-        if (out && r.item) {
-          const lx = x + Math.cos(dir) * 5 + Math.cos(dir + Math.PI / 2) * 3;
-          const ly = y + Math.sin(dir) * 5 + Math.sin(dir + Math.PI / 2) * 3;
-          const frame = r.from === "fishing" ? `fish_${currentNode(s, "fishing")?.id}` : `chip_${r.item}`;
-          this.atlas.draw(ctx, frame, lx, ly, r.from === "fishing" ? 0.8 : 1.9, dir + Math.PI / 2);
+        const w = onTour(round, this.time + (k / count + ri * 0.13) * round.total);
+        // keep to the right, so those going and coming back pass each other
+        const lane = w.walking ? 6 * w.ease : 0;
+        const p = beside(w.x, w.y, w.face, 0, lane);
+        if (w.walking) {
+          // out loaded, back empty
+          const loaded = w.k === 0;
+          const stance = walking(p.x, p.y, w.face, w.phase, w.ease, loaded ? "both" : undefined);
+          drawBody(ctx, this.atlas, "porter", stance.x, stance.y, { ...stance, scale: 0.95 }, loaded ? () => load(beside(stance.x, stance.y, w.face, 9.5, 0), w.face) : undefined);
+          continue;
         }
+        // stooping to pick it up or set it down
+        const bend = Math.sin(Math.min(1, w.work / 1.7) * Math.PI);
+        const hands = beside(p.x, p.y, w.face, 8.5 + bend * 4, 0);
+        const holding = w.k === 0 ? w.work > 0.85 : w.work < 0.85;
+        drawBody(ctx, this.atlas, "porter", p.x, p.y, { face: w.face, crouch: bend, scale: 0.95, left: beside(hands.x, hands.y, w.face, 0, -3.4), right: beside(hands.x, hands.y, w.face, 0, 3.4) }, holding ? () => load(hands, w.face) : undefined);
       }
     }
   }
@@ -802,9 +794,14 @@ export class Scene {
     s.orders.open.forEach((o, i) => {
       const { x, y } = Scene.visitorSpot(i);
       const face = Math.atan2(CAMPFIRE.y - y, CAMPFIRE.x - x);
-      const bob = Math.sin(this.time * 1.6 + i * 2) * 0.05;
-      this.atlas.draw(ctx, "softshadow", x + 3, y + 5, 0.35);
-      this.atlas.draw(ctx, `visitor_${"abc"[o.id % 3]}`, x, y, 1, face + bob);
+      const idle = standing(x, y, face, this.time, o.id);
+      // hands held out to the warmth now and then
+      const warm = clamp(Math.sin(this.time * 0.5 + o.id * 2) * 2, 0, 1);
+      if (warm > 0) {
+        idle.left = between(beside(idle.x, idle.y, face, 3, -9), beside(idle.x, idle.y, face, 11, -3.4), warm);
+        idle.right = between(beside(idle.x, idle.y, face, 3, 9), beside(idle.x, idle.y, face, 11, 3.4), warm);
+      }
+      drawBody(ctx, this.atlas, `visitor_${"abc"[o.id % 3]}`, idle.x, idle.y, idle);
       if (s.inventory[o.item]?.gte(o.qty)) {
         const k = 1 + Math.sin(this.time * 4) * 0.1;
         this.outlined("!", x, y - 22 - Math.abs(Math.sin(this.time * 3)) * 3, "#ffd24a", 16 * k);
@@ -916,9 +913,9 @@ export class Scene {
     const r = rnd(42);
 
     // grass: a base coat, then big soft patches of lighter and darker green
-    g.fillStyle = "#5f9e3c";
+    g.fillStyle = "#5c7638";
     g.fillRect(x0, y0, w, h);
-    const patch = ["#4e8a32", "#6fae44", "#7db94c", "#568f36", "#8bbf55", "#4a7f30"];
+    const patch = ["#4a652f", "#6a8240", "#7a8848", "#526e33", "#858b4e", "#435c2b"];
     for (let i = 0; i < 520; i++) {
       const x = x0 + r() * w;
       const y = y0 + r() * h;
@@ -938,13 +935,6 @@ export class Scene {
     bakeCtx(grassOnly).drawImage(c, 0, 0);
 
     // worn ground: paths from the fire to each station, then clearings around them
-    const dirtBlob = (x: number, y: number, rad: number, col: string, alpha: number) => {
-      g.globalAlpha = alpha;
-      g.fillStyle = col;
-      g.beginPath();
-      blobPath(g, x, y, rad, r, 9, 0.35);
-      g.fill();
-    };
     const clearings: [number, number, number, number][] = [[CAMPFIRE.x, CAMPFIRE.y, 78, 62]];
     for (const sk of skills) {
       const st = sk.station;
@@ -956,60 +946,128 @@ export class Scene {
       }
     }
     const paths: [number, number, number, number][] = skills.map((sk) => [CAMPFIRE.x, CAMPFIRE.y, sk.station.x, sk.station.y]);
-    // three passes: a dark worn edge, the dirt, then a dusty middle
-    for (const [col, grow, alpha] of [["#6b5331", 1.12, 0.45], ["#a07a4c", 1, 1]] as const) {
-      for (const [ax, ay, bx, by] of paths) {
-        const len = Math.hypot(bx - ax, by - ay);
-        for (let d = 0; d < len; d += 9) {
-          const t = d / len;
-          const wob = Math.sin(t * 9 + ax * 0.01) * 6;
-          dirtBlob(ax + (bx - ax) * t + wob * 0.5, ay + (by - ay) * t + wob * 0.4, (15 + r() * 4) * grow, col, alpha);
-        }
-      }
-      // each clearing is one smooth, slightly lumpy shape per pass, not a pile of circles
-      for (const [x, y, rx, ry] of clearings) {
-        g.globalAlpha = alpha;
-        g.fillStyle = col;
-        g.beginPath();
-        blobPath(g, x, y, rx * grow, rnd(Math.floor(x + y)), 13, 0.16, ry / rx);
-        g.fill();
-      }
-    }
-    // sun-baked middles fade out softly instead of ending in a ring
-    for (const [x, y, rx, ry] of clearings) {
-      const grd = g.createRadialGradient(x - rx * 0.1, y - ry * 0.1, 0, x, y, rx * 0.8);
-      grd.addColorStop(0, "rgba(206,170,118,0.55)");
-      grd.addColorStop(1, "rgba(206,170,118,0)");
-      g.globalAlpha = 1;
-      g.fillStyle = grd;
-      g.beginPath();
-      g.ellipse(x, y, rx * 0.8, ry * 0.8, 0, 0, Math.PI * 2);
-      g.fill();
-      // grass creeping over the rim
-      g.globalAlpha = 0.85;
-      g.strokeStyle = "#5a9638";
-      g.lineWidth = 1.2;
-      g.lineCap = "round";
-      g.beginPath();
-      for (let i = 0; i < 260; i++) {
-        const a = r() * Math.PI * 2;
-        const k = 1.0 + r() * 0.12;
-        const ex = x + Math.cos(a) * rx * k;
-        const ey = y + Math.sin(a) * ry * k;
-        g.moveTo(ex, ey);
-        g.lineTo(ex - Math.cos(a) * (3 + r() * 6), ey - Math.sin(a) * (3 + r() * 6) - 1.5);
-      }
-      g.stroke();
-      g.globalAlpha = 1;
-    }
-    for (const [ax, ay, bx, by] of paths) {
+    // a clearing's outline wanders in and out by a few percent, coarse bends with finer ones on top
+    const rim = ([x, y]: number[], a: number) => {
+      const q = x * 0.37 + y * 0.71;
+      return 1 + Math.sin(a * 3 + q) * 0.045 + Math.sin(a * 5 + q * 2.1) * 0.03 + Math.sin(a * 11 + q * 3.7) * 0.014 + Math.sin(a * 23 + q) * 0.008;
+    };
+    // how far a path's edge is from its middle, `d` along it; `side` is -1 or 1
+    const verge = (i: number, d: number, side: number) => 17 + Math.sin(d * 0.031 + i * 2 + side) * 2.6 + Math.sin(d * 0.113 + i * 5 + side * 2) * 1.5 + Math.sin(d * 0.31 + i + side * 4) * 0.7;
+    const along = (i: number, d: number, off: number): [number, number] => {
+      const [ax, ay, bx, by] = paths[i];
       const len = Math.hypot(bx - ax, by - ay);
-      for (let d = 0; d < len; d += 14) {
-        const t = d / len;
-        dirtBlob(ax + (bx - ax) * t, ay + (by - ay) * t, 6 + r() * 4, "#c39d68", 0.35);
+      const wob = Math.sin((d / len) * 9 + ax * 0.01) * 4;
+      return [ax + ((bx - ax) * d - (by - ay) * (off + wob)) / len, ay + ((by - ay) * d + (bx - ax) * (off + wob)) / len];
+    };
+    /** Every path and clearing as one outline, `grow` units past the edge. */
+    const worn = (grow: number) => {
+      const p = new Path2D();
+      paths.forEach(([ax, ay, bx, by], i) => {
+        const len = Math.hypot(bx - ax, by - ay);
+        // wound the same way as the clearings, or the two would cut holes in each other
+        for (let d = 0; d <= len; d += 6) p.lineTo(...along(i, d, -verge(i, d, -1) - grow));
+        for (let d = len; d >= 0; d -= 6) p.lineTo(...along(i, d, verge(i, d, 1) + grow));
+        p.closePath();
+      });
+      for (const c of clearings) {
+        const [x, y, rx, ry] = c;
+        for (let k = 0; k < 150; k++) {
+          const a = (k / 150) * Math.PI * 2;
+          const m = rim(c, a);
+          const px = x + Math.cos(a) * (rx * m + grow);
+          const py = y + Math.sin(a) * (ry * m + grow);
+          if (k) p.lineTo(px, py);
+          else p.moveTo(px, py);
+        }
+        p.closePath();
       }
+      return p;
+    };
+    // trodden grass fades into the dirt over a few steps
+    for (const [grow, alpha] of [[9, 0.1], [6, 0.14], [3, 0.2]] as const) {
+      g.globalAlpha = alpha;
+      g.fillStyle = "#6f6a34";
+      g.fill(worn(grow));
     }
     g.globalAlpha = 1;
+    const dirt = worn(0);
+    g.fillStyle = "#846a4c";
+    g.fill(dirt);
+    g.save();
+    g.clip(dirt);
+    // damp and dusty patches, so no two bits of dirt are quite the same brown
+    const soils = ["#67503a", "#735c42", "#998060", "#a78d6b", "#8c7354"];
+    const soft = (x: number, y: number, rad: number, col: string, alpha: number, squash = 1) => {
+      g.save();
+      g.translate(x, y);
+      g.scale(1, squash);
+      const grd = g.createRadialGradient(0, 0, 0, 0, 0, rad);
+      grd.addColorStop(0, col);
+      grd.addColorStop(1, `${col}00`);
+      g.globalAlpha = alpha;
+      g.fillStyle = grd;
+      g.fillRect(-rad, -rad, rad * 2, rad * 2);
+      g.restore();
+    };
+    for (const c of clearings) {
+      const [x, y, rx, ry] = c;
+      for (let i = 0; i < 34; i++) {
+        const a = r() * Math.PI * 2;
+        const k = Math.sqrt(r());
+        soft(x + Math.cos(a) * rx * k, y + Math.sin(a) * ry * k, 18 + r() * 46, soils[Math.floor(r() * soils.length)], 0.3 + r() * 0.3, 0.7);
+      }
+      // sun-baked and swept bare in the middle
+      soft(x - rx * 0.08, y - ry * 0.08, rx * 0.9, "#b39a75", 0.5, ry / rx);
+    }
+    // paths are packed pale down the middle, with a pair of cart ruts
+    paths.forEach(([ax, ay, bx, by], i) => {
+      const len = Math.hypot(bx - ax, by - ay);
+      for (let d = 0; d < len; d += 13) {
+        const [x, y] = along(i, d, (r() - 0.5) * 8);
+        soft(x, y, 11 + r() * 9, r() < 0.75 ? "#a68b68" : "#735c42", 0.24);
+      }
+      g.lineCap = "round";
+      for (const [off, w, col, alpha] of [[-6.5, 3.4, "#5f4a34", 0.3], [6.5, 3.4, "#5f4a34", 0.3], [-7.6, 1, "#b7a17e", 0.3], [5.4, 1, "#b7a17e", 0.3]] as const) {
+        g.strokeStyle = col;
+        g.lineWidth = w;
+        g.globalAlpha = alpha;
+        g.beginPath();
+        for (let d = 0; d <= len; d += 7) g.lineTo(...along(i, d, off + Math.sin(d * 0.05 + i) * 1.2));
+        g.stroke();
+      }
+    });
+    g.restore();
+    g.globalAlpha = 1;
+    // blades hang in over the edge all the way round, dark ones first
+    const onPath = (x: number, y: number, except = -1) =>
+      paths.some(([ax, ay, bx, by], i) => {
+        if (i === except) return false;
+        const t = clamp(((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2), 0, 1);
+        return Math.hypot(x - ax - t * (bx - ax), y - ay - t * (by - ay)) < 17;
+      });
+    const fringe = (col: string, reach: number, n: number) => {
+      g.strokeStyle = col;
+      g.lineWidth = 0.95;
+      g.lineCap = "round";
+      g.beginPath();
+      for (const c of clearings) {
+        const [x, y, rx, ry] = c;
+        for (let i = 0; i < ((rx + ry) / 150) * n; i++) {
+          const a = r() * Math.PI * 2;
+          const k = rim(c, a) + r() * 0.035;
+          const ex = x + Math.cos(a) * rx * k;
+          const ey = y + Math.sin(a) * ry * k;
+          const l = reach * (0.5 + r());
+          if (onPath(ex, ey)) continue;
+          g.moveTo(ex, ey);
+          g.quadraticCurveTo(ex - Math.cos(a) * l * 0.5, ey - Math.sin(a) * l * 0.5 - 1, ex - Math.cos(a) * l + (r() - 0.5) * 3, ey - Math.sin(a) * l - 1.5);
+        }
+      }
+      g.stroke();
+    };
+    fringe("#3a5226", 7, 420);
+    fringe("#4f6b32", 6, 360);
+    fringe("#6c8444", 4.5, 150);
     // a dirt mask at quarter size, so placing tufts and pebbles is a lookup, not geometry
     const MS = 0.25;
     const mask = document.createElement("canvas");
@@ -1039,14 +1097,20 @@ export class Scene {
       const x = x0 + r() * w;
       const y = y0 + r() * h;
       if (!onDirt(x, y)) continue;
-      g.fillStyle = r() < 0.5 ? "rgba(90,66,40,0.55)" : "rgba(214,190,150,0.6)";
-      g.beginPath();
-      g.ellipse(x, y, 1.2 + r() * 2.2, 1 + r() * 1.4, r() * 3, 0, Math.PI * 2);
-      g.fill();
+      const rx = 1 + r() * r() * 3.4;
+      const ry = rx * (0.6 + r() * 0.3);
+      const rot = (r() - 0.5) * 1.2;
+      const v = Math.round(118 + r() * 70);
+      for (const [ox, oy, k, col] of [[0.7, 0.9, 1.05, "rgba(50,32,16,0.45)"], [0, 0, 1, `rgb(${v},${Math.round(v * 0.88)},${Math.round(v * 0.7)})`], [-rx * 0.22, -ry * 0.28, 0.5, "rgba(255,244,220,0.4)"]] as const) {
+        g.fillStyle = col;
+        g.beginPath();
+        g.ellipse(x + ox, y + oy, rx * k, ry * k, rot, 0, Math.PI * 2);
+        g.fill();
+      }
     }
 
     // grass tufts: batched by tone so it's a handful of strokes, not thousands
-    const tones = ["#3f7228", "#4d8a30", "#7ab548", "#97c95e"];
+    const tones = ["#3b5426", "#4a6730", "#687f42", "#7f8a50"];
     const blades: Path2D[] = tones.map(() => new Path2D());
     for (let i = 0; i < 16000; i++) {
       const x = x0 + r() * w;
@@ -1062,35 +1126,61 @@ export class Scene {
       }
     }
     g.lineCap = "round";
-    g.lineWidth = 1.1;
+    g.lineWidth = 0.8;
     tones.forEach((t, i) => {
       g.strokeStyle = t;
       g.globalAlpha = 0.7;
       g.stroke(blades[i]);
     });
     g.globalAlpha = 1;
-    // grass creeping over the path edges
-    for (const [ax, ay, bx, by] of paths) {
-      const len = Math.hypot(bx - ax, by - ay);
-      const nx = -(by - ay) / len;
-      const ny = (bx - ax) / len;
-      g.strokeStyle = "#5a9638";
+    // taller clumps stand up out of the lawn, each with a dark foot and pale tips
+    for (let i = 0; i < 700; i++) {
+      const x = x0 + r() * w;
+      const y = y0 + r() * h;
+      if (onDirt(x, y) || onDirt(x - 8, y) || onDirt(x + 8, y)) continue;
+      const big = 0.7 + r() * 0.8;
+      g.fillStyle = "rgba(24,52,18,0.28)";
       g.beginPath();
-      for (let d = 0; d < len; d += 3) {
-        for (const side of [-1, 1]) {
-          if (r() < 0.5) continue;
-          const t = d / len;
-          const ex = ax + (bx - ax) * t + nx * side * (17 + r() * 4);
-          const ey = ay + (by - ay) * t + ny * side * (17 + r() * 4);
-          if (clearings.some(([cx, cy, rx, ry]) => ((ex - cx) / rx) ** 2 + ((ey - cy) / ry) ** 2 < 1.05)) continue;
-          g.moveTo(ex, ey);
-          g.lineTo(ex - nx * side * (3 + r() * 5), ey - ny * side * (3 + r() * 5) - 2);
+      g.ellipse(x + 2, y + 1, 7 * big, 3.2 * big, 0, 0, Math.PI * 2);
+      g.fill();
+      for (const [col, lift, lw] of [["#314a21", 0, 1.5], ["#4f6b32", 1, 1.1], ["#76894a", 2, 0.7]] as const) {
+        g.strokeStyle = col;
+        g.lineWidth = lw;
+        g.beginPath();
+        for (let k = 0; k < 6; k++) {
+          const lean = (k - 2.5) * 1.9 + (r() - 0.5) * 2;
+          const len = (6 + r() * 5 + lift) * big;
+          g.moveTo(x + (k - 2.5) * 1.1 * big, y);
+          g.quadraticCurveTo(x + (k - 2.5) * 1.3 * big, y - len * 0.6, x + lean * big * 1.4, y - len);
         }
+        g.stroke();
       }
+    }
+    g.lineWidth = 1.2;
+    // grass creeping over the path edges
+    for (const col of ["#3a5226", "#526e34"]) {
+      g.strokeStyle = col;
+      g.beginPath();
+      paths.forEach(([ax, ay, bx, by], i) => {
+        const len = Math.hypot(bx - ax, by - ay);
+        for (let d = 0; d < len; d += 2.4) {
+          for (const side of [-1, 1]) {
+            if (r() < 0.45) continue;
+            const off = verge(i, d, side) + r() * 2;
+            const [ex, ey] = along(i, d, side * off);
+            if (clearings.some(([cx, cy, rx, ry]) => ((ex - cx) / rx) ** 2 + ((ey - cy) / ry) ** 2 < 1.05)) continue;
+            // two paths can share a stretch, as to the tree and the meadow past it
+            if (onPath(ex, ey, i)) continue;
+            const [tx, ty] = along(i, d + (r() - 0.5) * 5, side * (off - 3 - r() * 5));
+            g.moveTo(ex, ey);
+            g.lineTo(tx, ty - 1.5);
+          }
+        }
+      });
       g.stroke();
     }
     // wildflowers in little clumps
-    const petals = ["#f4e27a", "#fbfbf2", "#e98fb4", "#a9c8f0", "#f2a65a"];
+    const petals = ["#d9c868", "#dedcd0", "#b9788f", "#8d9fc0", "#c08a50"];
     for (let i = 0; i < 170; i++) {
       const x = x0 + r() * w;
       const y = y0 + r() * h;
@@ -1101,11 +1191,11 @@ export class Scene {
         const fy = y + (r() - 0.5) * 16;
         g.fillStyle = "rgba(30,60,20,0.35)";
         g.beginPath();
-        g.arc(fx + 0.6, fy + 0.8, 1.9, 0, Math.PI * 2);
+        g.arc(fx + 0.5, fy + 0.7, 1.4, 0, Math.PI * 2);
         g.fill();
         g.fillStyle = col;
         g.beginPath();
-        g.arc(fx, fy, 1.7, 0, Math.PI * 2);
+        g.arc(fx, fy, 1.2, 0, Math.PI * 2);
         g.fill();
       }
     }
@@ -1146,7 +1236,7 @@ export class Scene {
       }
     }
     gg.lineCap = "round";
-    gg.lineWidth = 1.1;
+    gg.lineWidth = 0.8;
     gg.globalAlpha = 0.7;
     tones.forEach((tone, i) => {
       gg.strokeStyle = tone;
@@ -1162,11 +1252,11 @@ export class Scene {
         const fy = y + (rg() - 0.5) * 16;
         gg.fillStyle = "rgba(30,60,20,0.35)";
         gg.beginPath();
-        gg.arc(fx + 0.6, fy + 0.8, 1.9, 0, Math.PI * 2);
+        gg.arc(fx + 0.5, fy + 0.7, 1.4, 0, Math.PI * 2);
         gg.fill();
         gg.fillStyle = col;
         gg.beginPath();
-        gg.arc(fx, fy, 1.7, 0, Math.PI * 2);
+        gg.arc(fx, fy, 1.2, 0, Math.PI * 2);
         gg.fill();
       }
     }
@@ -1249,7 +1339,8 @@ export class Scene {
         const keep = r() >= 0.25;
         const kind = kinds[Math.floor(r() * kinds.length)];
         const sc = 0.3 + r() * 0.22;
-        const rot = r() * Math.PI * 2;
+        // turned only a little, so the light painted on every crown comes from the same side
+        const rot = (r() - 0.5) * 1.5;
         if (!keep || Math.hypot(px - CAMPFIRE.x, py - CAMPFIRE.y) < 210) continue;
         // a spot a station will need gets trees too, cleared when it's built
         const site = skills.filter((s) => Math.hypot(px - s.station.x, py - s.station.y) < 210 || nearPath(px, py, s.station)).map((s) => s.id);
@@ -1346,7 +1437,7 @@ export class Scene {
     // a tap is its own blow, so the bar can catch up straight away
     this.hp.sync = true;
     const { ex, ey } = this.arenaSpots();
-    if (s.settings.particles) this.burst(ex, ey, "spark", 8, 140, 120, 0.4, 1);
+    if (s.settings.particles) this.burst(ex, ey, "spark", 10, 180, 130, 0.35, 0.26);
     if (s.settings.floatingText) this.float(`-${fmt(damage, s.settings.notation)}`, ex, ey - 26, "#ffffff", 18, 0.9);
   }
 
@@ -1421,6 +1512,8 @@ export class Scene {
   render(s: GameState, dt: number): void {
     const ctx = this.ctx;
     this.time += dt;
+    this.frameNo++;
+    this.frameTime += (clamp(dt, 0.004, 0.1) - this.frameTime) * 0.05;
     this.fireDt = dt;
     this.fpsFrames++;
     this.fpsTime += dt;
@@ -1443,11 +1536,24 @@ export class Scene {
     this.follow(s, dt);
     this.fireBoost = 1 + Math.min(0.8, Math.log2(1 + s.prestige.embersEarned.toNumber()) * 0.06);
 
-    this.layerBudget = TIERS[this.quality].budget;
+    const tier = TIERS[this.quality];
+    this.layerBudget = tier.budget;
+    // as often as the level asks for, but never so many on one frame that it runs late
+    for (const kind of ["sway", "crew"] as const) {
+      const room = kind === "sway" ? tier.budget : tier.budget + 1;
+      this.beats[kind] = Math.max(1, Math.round(tier[kind] / this.frameTime), Math.ceil(this.moving[kind] / room));
+      this.moving[kind] = 0;
+    }
     const z = this.zoom;
     this.gpu.beginFrame(dt);
     this.gpu.setCamera(z, this.cam.x, this.cam.y, this.W, this.H);
     this.gpu.bloom = !this.lowFx;
+    // Close up, what's away from the middle goes soft. It clears while the map is being dragged,
+    // and from high up everything is about as far away, so there's next to none.
+    this.dragged = Math.max(0, this.dragged - dt * 1.6);
+    const near = 1 - clamp((Math.min(this.W, this.H) / z - 560) / 560, 0, 1);
+    const depth = tier.depth ? near * (1 - Math.min(1, this.dragged)) : 0;
+    this.gpu.depth += (depth - this.gpu.depth) * Math.min(1, dt * 7);
     const pad = 120;
     const view = {
       x0: this.cam.x - this.W / 2 / z - pad,
@@ -1459,7 +1565,13 @@ export class Scene {
 
     // ground, the grass over unbuilt sites and the camp props only change as stations open
     const sites = skills.map((sk) => (skillUnlocked(s, sk.id) ? 1 : 0)).join("");
-    const all = () => true;
+    const sun = this.sun();
+    const nature = this.gpu.nature;
+    if (nature) {
+      nature.weather.set(this.time, this.sunlight(sun), [this.cam.x, this.cam.y, this.W / 2 / z, this.H / 2 / z], this.quality);
+      nature.terrain.compose(this.gpu.renderer, sites, () => this.groundPatches(s));
+      this.gpu.place(nature.terrain.mesh);
+    }
     this.layer(
       "ground",
       GROUND.x0,
@@ -1468,24 +1580,22 @@ export class Scene {
       GROUND.y1,
       "still",
       (p) => {
-        if (this.ground) p.ctx.drawImage(this.ground, GROUND.x0, GROUND.y0, GROUND.x1 - GROUND.x0, GROUND.y1 - GROUND.y0);
-        this.drawCovers(p.ctx, s, all);
+        if (!nature) for (const g of this.groundPatches(s)) p.ctx.drawImage(g.img, g.x, g.y, g.w, g.h);
         this.drawGround(p.ctx);
       },
       sites,
     );
 
+    this.overlay = [];
     // shadows lie on the ground, under everything that throws them
     this.gpu.shadows = !this.lowFx;
-    const sun = this.sun();
     this.gpu.placeShadows(sun.dx, sun.dy, sun.a);
 
-    const mods = computeMods(s);
     for (const sk of skills) {
       const st = sk.station;
       if (!visible(st.x, st.y, 260)) continue;
       // nothing shows for a station until its building is up
-      if (skillUnlocked(s, sk.id)) this.drawStation(s, sk, mods);
+      if (skillUnlocked(s, sk.id)) this.drawStation(s, sk);
     }
     this.drawFire(ctx, CAMPFIRE.x, CAMPFIRE.y, false);
     this.drawPorters(s);
@@ -1495,11 +1605,15 @@ export class Scene {
     this.drawSealDecor(s);
 
     // the forest stands over everything on the ground; trees go as sites and works clear them
-    this.layer("decor", GROUND.x0, GROUND.y0, GROUND.x1, GROUND.y1, "still", (p) => this.drawDecor(p.ctx, s, all), sites + Object.keys(s.works).sort().join(","));
+    const woods = sites + Object.keys(s.works).sort().join(",");
+    if (nature) {
+      nature.forest.plant(textureOf(this.atlas.leaves).source, textureOf(this.atlas.form).source, woods, () => this.standing(s).flatMap((d) => this.asTree(d.frame, d.x, d.y, d.sc, d.rot)));
+      this.gpu.place(nature.forest.mesh);
+    } else this.layer("decor", GROUND.x0, GROUND.y0, GROUND.x1, GROUND.y1, "still", (p) => this.drawDecor(p.ctx, s), woods);
 
     this.drawSmoke(ctx, dt);
 
-    for (const c of this.lowFx ? [] : this.shadows) {
+    for (const c of this.lowFx || nature ? [] : this.shadows) {
       c.x += c.v * dt;
       if (c.x > BOUNDS.x1 + 300) c.x = BOUNDS.x0 - 300;
       if (visible(c.x, c.y, 250)) this.atlas.draw(ctx, "cloudshadow", c.x, c.y, c.s * 1.6);
@@ -1515,8 +1629,16 @@ export class Scene {
       ctx.globalAlpha = 1;
       this.nightGlows(ctx, s);
     }
+    if (nature && !this.lowFx) {
+      nature.air.life = s.settings.particles;
+      this.gpu.place(nature.air.scene);
+    }
     this.gpu.placeGlow();
 
+    this.gpu.sharpFromHere();
+    const held = this.overlay;
+    this.overlay = null;
+    for (const draw of held) draw();
     if (this.campEvent) this.drawCampEvent(ctx, s, dt);
     this.drawLabels(s);
     this.drawRings(ctx, dt);
@@ -1525,22 +1647,32 @@ export class Scene {
     this.gpu.endFrame();
   }
 
-  /** Grass over locked stations, then built ones' dirt back on top where a neighbour's grass overlaps. */
-  private drawCovers(ctx: CanvasRenderingContext2D, s: GameState, visible: (x: number, y: number, r: number) => boolean): void {
-    const covered = skills.filter((sk) => !skillUnlocked(s, sk.id));
-    if (!covered.length) return;
-    for (const pass of [false, true]) {
-      for (const sk of skills) {
-        const c = this.covers.get(sk.id);
-        if (!c || covered.includes(sk) === pass || !visible(c.x + c.w / 2, c.y + c.h / 2, Math.max(c.w, c.h) / 2)) continue;
-        ctx.drawImage(pass ? c.dirt : c.img, c.x, c.y, c.w, c.h);
-      }
-    }
+  /** The painted ground, grass over locked stations, then built ones' dirt back on top where a neighbour's grass overlaps. */
+  private groundPatches(s: GameState): Patch[] {
+    const out: Patch[] = [];
+    if (this.ground) out.push({ img: this.ground, x: GROUND.x0, y: GROUND.y0, w: GROUND.x1 - GROUND.x0, h: GROUND.y1 - GROUND.y0 });
+    const covers = skills.flatMap((sk) => {
+      const c = this.covers.get(sk.id);
+      return c ? [{ ...c, open: skillUnlocked(s, sk.id) }] : [];
+    });
+    if (covers.every((c) => c.open)) return out;
+    for (const c of covers) if (!c.open) out.push(c);
+    for (const c of covers) if (c.open) out.push({ ...c, img: c.dirt });
+    return out;
   }
 
-  private drawDecor(ctx: CanvasRenderingContext2D, s: GameState, visible: (x: number, y: number, r: number) => boolean): void {
-    for (const d of this.decor) {
-      if (!visible(d.x, d.y, 100) || d.site?.some((id) => skillUnlocked(s, id)) || (d.work && s.works[d.work])) continue;
+  /** Forest trees not yet cleared for a station or a great work. */
+  private standing(s: GameState): Scene["decor"] {
+    return this.decor.filter((d) => !d.site?.some((id) => skillUnlocked(s, id)) && !(d.work && s.works[d.work]));
+  }
+
+  private asTree(name: string, x: number, y: number, sc: number, rot: number): Tree[] {
+    const frame = this.atlas.tree(name);
+    return frame ? [{ x, y, frame, sc, rot }] : [];
+  }
+
+  private drawDecor(ctx: CanvasRenderingContext2D, s: GameState): void {
+    for (const d of this.standing(s)) {
       this.atlas.draw(ctx, "softshadow", d.x + 14 * d.sc, d.y + 18 * d.sc, d.sc * 2.15);
       this.atlas.draw(ctx, d.frame, d.x, d.y, d.sc, d.rot);
     }
@@ -1564,6 +1696,25 @@ export class Scene {
     const f = clamp((d.getHours() + d.getMinutes() / 60 - 6) / 14, 0, 1);
     const long = Math.abs(f - 0.5) * 2;
     return { dx: -10 + 36 * f, dy: 12 + 9 * long, a: 0.36 * (1 - (this.dark / 0.55) * 0.6) };
+  }
+
+  /** The same sun for the shaders: which way it shines, how low it is and its colour. */
+  private sunlight(sun: { dx: number; dy: number }): SunLight {
+    const d = new Date();
+    const h = d.getHours() + d.getMinutes() / 60;
+    const len = Math.hypot(sun.dx, sun.dy);
+    const dawn = clamp((9.5 - h) / 3, 0, 1);
+    const dusk = clamp((h - 15.5) / 3, 0, 1);
+    const tint = dawn > 0 ? [1, 0.78, 0.6] : [1, 0.66, 0.36];
+    const low = Math.max(dawn, dusk);
+    return {
+      x: sun.dx / len,
+      y: sun.dy / len,
+      long: len / 42,
+      day: 1 - this.dark / 0.55,
+      low,
+      color: [1, lerp(0.95, tint[1], low), lerp(0.82, tint[2], low)],
+    };
   }
 
   /**
@@ -1731,22 +1882,21 @@ export class Scene {
     this.smoke = this.smoke.filter((p) => p.life < 4.5);
   }
 
-  private drawStation(s: GameState, sk: SkillDef, mods: Mods): void {
+  private drawStation(s: GameState, sk: SkillDef): void {
     const { x, y } = sk.station;
-    const pen = this.pen;
     const id = sk.id;
     switch (sk.station.kind) {
       case "tree": {
         const bark = itemById.get(currentNode(s, id)?.item ?? "")?.color ?? "#7a5230";
         this.layer(`${id}:pile`, x + 122 - 70, y + 66 - 70, x + 122 + 70, y + 66 + 70, "still", (p) => drawWoodpile(p, s, x + 122, y + 66, bark));
-        return this.gpu.castLive(() => this.drawTree(s, sk));
+        return this.drawTree(s, sk);
       }
       case "rock": {
         const stage = upgradeStage(s, ["sturdy_pick", "miner"]);
         const ore = currentNode(s, id)?.color ?? "#c8794a";
         const metal = tierColor(s, id);
         this.layer(`${id}:cart`, x - 122 - 50, y - 6 - 90, x - 122 + 50, y - 6 + 90, stage >= 2 ? "sway" : "still", (p) => drawMineCart(p, stage, x - 122, y - 6, ore, metal));
-        return this.gpu.castLive(() => this.drawRock(s, sk));
+        return this.drawRock(s, sk);
       }
       case "pond": {
         const fish = currentNode(s, id)?.color ?? "#d9a441";
@@ -1761,19 +1911,16 @@ export class Scene {
         const px = x + BENCH_W / 2 + 46;
         this.layer(`${id}:rack`, rx - 40, y - 14 - 60, rx + 40, y - 14 + 80, "still", (p) => drawToolRack(p, s, rx, y - 14, metal));
         this.layer(`${id}:planks`, px - 45, y - 60, px + 45, y + 60, "still", (p) => drawPlankStack(p, s, px, y, wood));
-        return this.gpu.castLive(() => this.drawBench(s, sk));
+        return this.drawBench(s, sk);
       }
       case "forge": {
         const metal = toolColor(s, id, "#ff9a40");
         this.layer(`${id}:crucibles`, x - 70 - 25, y + 50 - 25, x - 70 + 70, y + 50 + 25, "sway", (p) => drawCrucibles(p, s, x - 70, y + 50, metal));
-        this.gpu.castLive(() => {
-          this.drawForge(s, sk);
-          drawChimney(pen, s, x - 84, y - 34, this.lowFx);
-        });
-        return;
+        this.drawForge(s, sk);
+        return this.gpu.castLive(() => drawChimney(this.pen, s, x - 84, y - 34, this.lowFx));
       }
       case "arena": {
-        this.drawArena(s, sk, mods);
+        this.drawArena(s, sk, computeMods(s));
         const stage = upgradeStage(s, ["sparring"]);
         const R = ARENA_R + 80;
         this.layer(`${id}:rim`, x - R, y - R, x + R, y + R, "sway", (p) => {
@@ -1836,9 +1983,9 @@ export class Scene {
     const { x, y } = sk.station;
     const r = currentRecipe(s, sk.id);
     const brew = itemById.get(r?.output.item ?? "")?.color ?? "#6fe0a0";
-    const jars = 2 + Math.floor((s.skills[sk.id]?.level ?? 1) / 10);
-    this.layer(`${sk.id}:cauldron`, x - CAULDRON.w - 70, y - CAULDRON.h - 70, x + CAULDRON.w + 70, y + CAULDRON.h + 70, "sway", (p) => drawCauldron(p, x, y, brew, jars));
     const herb = itemById.get(Object.keys(r?.inputs ?? {})[0] ?? "")?.color ?? "#6dbb4a";
+    const jars = 2 + Math.floor((s.skills[sk.id]?.level ?? 1) / 10);
+    this.layer(`${sk.id}:cauldron`, x - CAULDRON.w - 70, y - CAULDRON.h - 70, x + CAULDRON.w + 70, y + CAULDRON.h + 70, "sway", (p) => drawCauldron(p, x, y, brew, jars, herb));
     const brewers = Math.min(helperCount(s, sk.id), MAX_VISIBLE_HELPERS);
     this.layer(`${sk.id}:crew`, x - CAULDRON.w - 80, y - CAULDRON.h - 80, x + CAULDRON.w + 80, y + CAULDRON.h + 80, "crew", (p) => drawBrewers(p, x, y, brewers, "#8a5f38", brew, herb));
   }
@@ -1848,21 +1995,24 @@ export class Scene {
     const { x, y } = sk.station;
     const node = currentNode(s, sk.id);
     const sh = this.shake[sk.id] ?? 0;
-    this.atlas.draw(ctx, "softshadow", x + TREE_R * 0.16, y + TREE_R * 0.2, (TREE_R * 2.3) / 100);
     const sc = (TREE_R * 2) / (200 * 0.92);
     const jitter = Math.sin(sh * 40) * sh * 3;
-    const pulse = 1 + sh * 0.05 + Math.sin(this.time * 1.4) * 0.008;
-    this.atlas.draw(ctx, `canopy_${node?.id ?? "pine"}`, x + jitter, y, sc * pulse, Math.sin(this.time * 0.9) * 0.03);
+    const canopy = `canopy_${node?.id ?? "pine"}`;
+    // under the crown, so the boughs hang over them
     const R = TREE_R + 80;
     this.layer(`${sk.id}:crew`, x - R, y - R, x + R, y + R, "crew", () => this.woodcutters(s, sk, node?.id ?? "pine", `chip_${node?.item}`, sc));
+    const crown = this.gpu.nature?.crown;
+    if (crown) {
+      crown.plant(textureOf(this.atlas.leaves).source, textureOf(this.atlas.form).source, canopy, () => this.asTree(canopy, x, y, sc, 0));
+      crown.nudge(jitter, 0, sh * 0.05);
+      this.gpu.place(crown.mesh);
+    } else {
+      this.atlas.draw(ctx, "softshadow", x + TREE_R * 0.16, y + TREE_R * 0.2, (TREE_R * 2.3) / 100);
+      this.atlas.draw(ctx, canopy, x + jitter, y, sc * (1 + sh * 0.05));
+    }
   }
 
-  /**
-   * Woodcutters round the tree, each facing the trunk with both hands at the end of the
-   * handle. A felling stroke is a flat swing: wound back over the right shoulder (raised, so
-   * it looks shorter from above), swept round fast into the trunk, a moment stuck in the
-   * wood, then worked free and wound back.
-   */
+  /** Woodcutters round the tree, standing under the edge of the crown and swinging in at the trunk. */
   private woodcutters(s: GameState, sk: SkillDef, nodeId: string, chip: string, canopyScale: number): void {
     const ctx = this.ctx;
     const axe = toolFrame(s, sk.id, "axe");
@@ -1872,52 +2022,13 @@ export class Scene {
     const last = (this.lastSwing[sk.id] ??= []);
     for (let i = 0; i < shown; i++) {
       const at = Math.PI / 2 + RING_SPOTS[i];
-      const face = at + Math.PI;
-      const fx = Math.cos(face);
-      const fy = Math.sin(face);
-      // right hand side of someone facing `face`
-      const rx = -fy;
-      const ry = fx;
-      const u = (this.time / 1.4 + i * 0.37) % 1;
-      // how far round the axe is: 0 = in the trunk, 1 = cocked behind the shoulder
-      let wind: number;
-      let raise: number;
-      if (u < 0.45) {
-        const k = u / 0.45;
-        wind = k * k * (3 - 2 * k);
-        raise = wind;
-      } else if (u < 0.55) {
-        wind = 1;
-        raise = 1;
-      } else if (u < 0.65) {
-        const k = (u - 0.55) / 0.1;
-        wind = 1 - k * k;
-        raise = 1 - k;
-      } else {
-        // stuck, then a little wiggle to work it loose
-        wind = u > 0.85 ? Math.sin((u - 0.85) * 60) * 0.04 : 0;
-        raise = 0;
-      }
-      const lean = 3 - wind * 6; // leans back on the wind-up, into the stroke
-      // right at the edge of the crown, so the axe disappears in under the leaves toward the trunk
-      const R = (this.atlas.edge(`canopy_${nodeId}`, at) ?? TREE_R * 0.8) * canopyScale + 10;
-      const bx = cx + Math.cos(at) * R + fx * lean;
-      const by = cy + Math.sin(at) * R + fy * lean;
-      // hands travel from the right shoulder (wound up) to out in front (at impact)
-      const hx = bx + fx * lerp(6, 0, wind) + rx * lerp(1, 6, wind);
-      const hy = by + fy * lerp(6, 0, wind) + ry * lerp(1, 6, wind);
-      const rot = face + wind * 2.4;
-      this.atlas.draw(ctx, "worker", bx, by, 1, face);
-      ctx.save();
-      ctx.translate(hx, hy);
-      ctx.rotate(rot);
-      ctx.scale(1 - raise * 0.45, 1);
-      this.atlas.draw(ctx, axe, 0, 0, 1.1);
-      ctx.restore();
+      const { u, rest } = labour(this.time, i, 1.55);
+      const R = (this.atlas.edge(`canopy_${nodeId}`, at) ?? TREE_R * 0.8) * canopyScale - 9;
+      const tipX = cx + Math.cos(at) * R;
+      const tipY = cy + Math.sin(at) * R;
+      sideSwing(ctx, this.atlas, "worker", { x: tipX, y: tipY }, at + Math.PI, u, rest, AXE_HEAD, () => this.atlas.draw(ctx, axe, 0, 0, 1.1));
       const prev = last[i] ?? u;
-      if (prev < 0.65 && u >= 0.65 && s.settings.particles && this.particles.length < MAX_PARTICLES - 50) {
-        const tipX = hx + fx * 24;
-        const tipY = hy + fy * 24;
+      if (prev < STRIKE_AT && u >= STRIKE_AT && s.settings.particles && this.particles.length < MAX_PARTICLES - 50) {
         for (let c = 0; c < 3; c++) {
           const a = at + (Math.random() - 0.5) * 1.6;
           const v = 40 + Math.random() * 50;
@@ -1932,18 +2043,20 @@ export class Scene {
       }
       last[i] = u;
     }
-    if (n > shown) this.outlined(`×${n}`, cx + TREE_R * 0.95, cy + TREE_R * 0.95, "#fff", 12);
   }
 
   private drawRock(s: GameState, sk: SkillDef): void {
-    const ctx = this.ctx;
     const { x, y } = sk.station;
     const node = currentNode(s, sk.id);
     const sh = this.shake[sk.id] ?? 0;
-    this.atlas.draw(ctx, "softshadow", x + 12, y + 14, (ROCK_R * 2.3) / 100);
-    const jitter = Math.sin(sh * 50) * sh * 3;
-    this.atlas.draw(ctx, `rock_${node?.id ?? "copper"}`, x + jitter, y, ((ROCK_R * 2) / 180) * 1.1 * (1 + sh * 0.03));
+    const rock = `rock_${node?.id ?? "copper"}`;
     const R = ROCK_R + 80;
+    // only rebuilt while it's shaking from a hit
+    this.layer(`${sk.id}:rock`, x - R, y - R, x + R, y + R, "still", ({ ctx }) => {
+      this.atlas.draw(ctx, "softshadow", x + 12, y + 14, (ROCK_R * 2.3) / 100);
+      const jitter = Math.sin(sh * 50) * sh * 3;
+      this.atlas.draw(ctx, rock, x + jitter, y, ((ROCK_R * 2) / 180) * 1.1 * (1 + sh * 0.03));
+    }, `${rock}${sh}`);
     this.layer(`${sk.id}:crew`, x - R, y - R, x + R, y + R, "crew", () => this.minerHelpers(s, sk, `rock_${node?.id ?? "copper"}`, ((ROCK_R * 2) / 180) * 1.1, `chip_${node?.item}`));
   }
 
@@ -2010,77 +2123,48 @@ export class Scene {
     f.phase += dt * (3 + f.speed * 0.32);
   }
 
-  /** A fish seen from above through the water: a bending body, tail and fins, with a shadow below. */
+  /** A fish under the water: its picture cut across into slices that follow a bend down the body. */
   private drawFish(ctx: CanvasRenderingContext2D, x: number, y: number, f: Fish, color: string): void {
-    const len = 22 * f.size;
-    const half = 3.6 * f.size;
-    const amp = len * (0.05 + Math.min(1, f.speed / 40) * 0.09);
-    const N = 7;
-    const ch = Math.cos(f.heading);
-    const sh = Math.sin(f.heading);
-    // spine from head (s = 0) to tail root (s = 1), bending in a travelling wave
-    const left: [number, number][] = [];
-    const right: [number, number][] = [];
-    const spine: [number, number][] = [];
-    for (let i = 0; i <= N; i++) {
-      const t = i / N;
-      const along = -t * len;
-      const side = Math.sin(f.phase - t * 3.2) * amp * t * t;
-      const w = half * Math.sin(Math.PI * Math.min(1, 0.18 + t * 0.95)) * (1 - t * 0.55);
-      spine.push([along, side]);
-      left.push([along, side - w]);
-      right.push([along, side + w]);
-    }
-    const tx = (p: [number, number]) => x + p[0] * ch - p[1] * sh;
-    const ty = (p: [number, number]) => y + p[0] * sh + p[1] * ch;
-    const [tailX, tailY] = spine[N];
-    const [preX, preY] = spine[N - 1];
-    const ta = Math.atan2(tailY - preY, tailX - preX);
-    const fin = len * 0.32;
-    const finTips: [number, number][] = [
-      [tailX + Math.cos(ta - 0.55) * fin, tailY + Math.sin(ta - 0.55) * fin],
-      [tailX + Math.cos(ta) * fin * 0.6, tailY + Math.sin(ta) * fin * 0.6],
-      [tailX + Math.cos(ta + 0.55) * fin, tailY + Math.sin(ta + 0.55) * fin],
-    ];
-    const outline = (dx: number, dy: number) => {
-      ctx.beginPath();
-      ctx.moveTo(tx(left[0]) + dx, ty(left[0]) + dy);
-      for (const p of left) ctx.lineTo(tx(p) + dx, ty(p) + dy);
-      for (const p of finTips) ctx.lineTo(tx(p) + dx, ty(p) + dy);
-      for (let i = N; i >= 0; i--) ctx.lineTo(tx(right[i]) + dx, ty(right[i]) + dy);
-      ctx.closePath();
+    const W = 30;
+    const H = 14;
+    const N = 11;
+    const RES_F = 4;
+    const img = propImage(`fish|${color}`, W, H, fishBody(color), { turns: true }, RES_F);
+    const k = f.size;
+    const len = W * k;
+    const amp = len * (0.035 + Math.min(1, f.speed / 40) * 0.075);
+    // the head hardly moves; the wave grows as it runs back to the tail
+    const bend = (t: number) => Math.sin(f.phase - t * 3.4) * amp * (0.06 + t * t);
+    const step = W / N;
+    const body = () => {
+      for (let i = 0; i < N; i++) {
+        const t0 = i / N;
+        const t1 = (i + 1) / N;
+        const s0 = bend(t0);
+        const tilt = Math.atan2(bend(t1) - s0, len / N);
+        ctx.save();
+        ctx.translate(-t0 * len, s0);
+        ctx.rotate(Math.PI + -tilt);
+        // a sliver of overlap, so no gaps open on the outside of the bend
+        const w = Math.min(step + 0.08, W - i * step);
+        ctx.drawImage(img, i * step * RES_F, 0, w * RES_F, H * RES_F, 0, (-H * k) / 2, w * k, H * k);
+        ctx.restore();
+      }
     };
-    // the deeper it swims, the further its shadow falls and the fainter it gets
     const deep = f.depth;
-    ctx.fillStyle = `rgba(10,40,60,${0.28 - deep * 0.12})`;
-    outline(3 + (1 - deep) * 5, 4 + (1 - deep) * 6);
-    ctx.fill();
-    const water = "#2f7fae";
-    ctx.globalAlpha = 0.9 - deep * 0.35;
-    ctx.fillStyle = mix(color, water, 0.2 + deep * 0.35);
-    outline(0, 0);
-    ctx.fill();
-    // pectoral fins, sculling slowly
-    const flap = Math.sin(f.phase * 0.6) * 0.35;
-    ctx.fillStyle = mix(shade(color, -0.2), water, 0.35 + deep * 0.3);
-    for (const side of [-1, 1]) {
-      const p: [number, number] = [-len * 0.26, spine[2][1] + side * half * 0.8];
-      ctx.beginPath();
-      ctx.ellipse(tx(p), ty(p), half * 0.9, half * 0.38, f.heading + side * (0.9 + flap), 0, Math.PI * 2);
-      ctx.fill();
-    }
-    // darker back along the spine, and a pale glint on the head
-    ctx.strokeStyle = mix(shade(color, -0.45), water, 0.2 + deep * 0.3);
-    ctx.lineWidth = half * 0.7;
-    ctx.lineCap = "round";
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.fillStyle = `rgba(4,16,22,${0.3 - deep * 0.14})`;
+    // the deeper it swims, the nearer the bottom its shadow is
+    const drop = 3 + (1 - deep) * 5;
     ctx.beginPath();
-    ctx.moveTo(tx(spine[1]), ty(spine[1]));
-    for (let i = 2; i < N; i++) ctx.lineTo(tx(spine[i]), ty(spine[i]));
-    ctx.stroke();
-    ctx.fillStyle = "rgba(255,255,255,0.35)";
-    ctx.beginPath();
-    ctx.arc(tx([-len * 0.08, -half * 0.25]), ty([-len * 0.08, -half * 0.25]), half * 0.35, 0, Math.PI * 2);
+    ctx.ellipse(-Math.cos(f.heading) * len * 0.45 + drop, -Math.sin(f.heading) * len * 0.45 + drop * 1.2, len * 0.42, 2.8 * k, f.heading, 0, Math.PI * 2);
     ctx.fill();
+    ctx.rotate(f.heading);
+    // water between it and us
+    ctx.globalAlpha = 0.86 - deep * 0.42;
+    body();
+    ctx.restore();
     ctx.globalAlpha = 1;
   }
 
@@ -2122,83 +2206,84 @@ export class Scene {
     const cx = w / 2;
     const cy = h / 2;
     const r = rnd(77);
-    // muddy bank, then grass blades leaning over its outer edge
-    g.fillStyle = "#7d6a46";
-    g.fill(Scene.pondPath(cx, cy, 1.16, 0.015, 3));
-    g.fillStyle = "#5d4e33";
-    g.fill(Scene.pondPath(cx, cy, 1.07, 0.01, 4));
-    g.strokeStyle = "#5a9638";
-    g.lineWidth = 1.2;
+    // The bank slopes down through dry earth and wet mud to the water, which goes from sandy
+    // shallows to dark deeps. Worked out pixel by pixel, since every edge here is a soft one.
+    const img = g.createImageData(c.width, c.height);
+    const mix3 = (a: number[], b: number[], k: number) => a.map((v, i) => v + (b[i] - v) * k);
+    const step = (a: number, b: number, v: number) => {
+      const k = clamp((v - a) / (b - a), 0, 1);
+      return k * k * (3 - 2 * k);
+    };
+    // the shoreline, looked up by angle
+    const shores = Float32Array.from({ length: 1024 }, (_, i) => Scene.shore((i / 1024) * Math.PI * 2));
+    for (let py = 0; py < c.height; py++)
+      for (let px = 0; px < c.width; px++) {
+        const x = px / RESP - cx;
+        const y = py / RESP - cy;
+        const ex = x / POND_RX;
+        const ey = y / POND_RY;
+        const flat = Math.hypot(ex, ey);
+        if (flat > 1.34) continue;
+        const a = Math.atan2(ey, ex);
+        const k = flat / shores[Math.floor(((a / (Math.PI * 2) + 1) % 1) * 1024)];
+        const n = fbm(x * 0.055 + 40, y * 0.055 + 40);
+        const fine = noise(x * 0.55 + 9, y * 0.55);
+        const grit = noise(x * 1.9, y * 1.9 + 5);
+        let col: number[];
+        let alpha = 1;
+        const edge = k + (fine - 0.5) * 0.012;
+        if (edge < 1) {
+          const deep = step(0, 0.42, 1 - k + (n - 0.5) * 0.12);
+          col = mix3([104, 96, 66], [48, 74, 66], step(0, 0.35, deep));
+          col = mix3(col, [17, 42, 52], step(0.25, 1, deep));
+          // stones and weed on the bottom, lost as it deepens
+          const bottom = (1 - deep) ** 2;
+          const pebble = noise(x * 0.32 + 77, y * 0.32);
+          const m = 1 + ((fine - 0.5) * 0.35 + (pebble > 0.62 ? 0.22 : pebble < 0.3 ? -0.2 : 0)) * bottom;
+          col = col.map((v) => v * m);
+          // the bank shades the water along the side the light comes from
+          const shade = 1 - 0.45 * step(0.9, 1, k) * clamp(-(ex * 0.65 + ey * 0.76) * 1.6, 0, 1);
+          col = col.map((v) => v * shade);
+        } else {
+          const out = k - 1;
+          // mud is dark and slick at the waterline and dries out going up
+          col = mix3([50, 40, 28], [112, 92, 66], step(0.005, 0.1, out + (n - 0.5) * 0.05));
+          const slope = (ex * 0.65 + ey * 0.76) / Math.max(0.01, flat);
+          const lit = 1 + slope * 0.24 * (1 - step(0.02, 0.13, out)) + (fine - 0.5) * 0.3 + (grit - 0.5) * 0.24;
+          col = col.map((v) => v * lit);
+          alpha = 1 - step(0.09, 0.19, out + (n - 0.5) * 0.13 + (fine - 0.5) * 0.05);
+        }
+        const i = (py * c.width + px) * 4;
+        img.data[i] = col[0];
+        img.data[i + 1] = col[1];
+        img.data[i + 2] = col[2];
+        img.data[i + 3] = alpha * 255;
+      }
+    g.putImageData(img, 0, 0);
+    // grass leaning in over the top of the bank
     g.lineCap = "round";
-    g.beginPath();
-    for (let i = 0; i < 420; i++) {
-      const a = r() * Math.PI * 2;
-      const k = Scene.shore(a) * (1.14 + r() * 0.06);
-      const ex = cx + Math.cos(a) * POND_RX * k;
-      const ey = cy + Math.sin(a) * POND_RY * k;
-      g.moveTo(ex, ey);
-      g.lineTo(ex - Math.cos(a) * (3 + r() * 6), ey - Math.sin(a) * (3 + r() * 6) - 1.5);
-    }
-    g.stroke();
-    // water: shallow and sandy at the edge, deep blue in the middle
-    const water = Scene.pondPath(cx, cy, 1);
-    g.save();
-    g.clip(water);
-    g.save();
-    g.translate(cx, cy);
-    g.scale(1, POND_RY / POND_RX);
-    const grd = g.createRadialGradient(-12, -10, 0, 0, 0, POND_RX * 1.05);
-    grd.addColorStop(0, "#1f5878");
-    grd.addColorStop(0.55, "#2b759c");
-    grd.addColorStop(0.8, "#3f93a8");
-    grd.addColorStop(0.93, "#71ab98");
-    grd.addColorStop(1, "#8fae82");
-    g.fillStyle = grd;
-    g.fillRect(-POND_RX * 1.2, -POND_RX * 1.2, POND_RX * 2.4, POND_RX * 2.4);
-    g.restore();
-    // pebbles and weed seen through the shallows
-    for (let i = 0; i < 90; i++) {
-      const a = r() * Math.PI * 2;
-      const k = Scene.shore(a) * (0.8 + r() * 0.18);
-      const px = cx + Math.cos(a) * POND_RX * k;
-      const py = cy + Math.sin(a) * POND_RY * k;
-      g.fillStyle = r() < 0.5 ? "rgba(70,90,70,0.35)" : "rgba(200,190,150,0.3)";
+    for (const [col, n, lw] of [["#38502a", 420, 1.1], ["#506c33", 380, 0.9], ["#738648", 170, 0.7]] as const) {
+      g.strokeStyle = col;
+      g.lineWidth = lw;
       g.beginPath();
-      g.ellipse(px, py, 1.5 + r() * 2.5, 1 + r() * 1.5, r() * 3, 0, Math.PI * 2);
-      g.fill();
+      for (let i = 0; i < n; i++) {
+        const a = r() * Math.PI * 2;
+        const k = Scene.shore(a) * (1.13 + r() * 0.08);
+        const ex = cx + Math.cos(a) * POND_RX * k;
+        const ey = cy + Math.sin(a) * POND_RY * k;
+        const l = 3 + r() * 6;
+        g.moveTo(ex, ey);
+        g.quadraticCurveTo(ex - Math.cos(a) * l * 0.5, ey - Math.sin(a) * l * 0.5 - 2, ex - Math.cos(a) * l + (r() - 0.5) * 3, ey - Math.sin(a) * l - 1);
+      }
+      g.stroke();
     }
-    // the bank's shade on the water along the far (top-left) edge
-    g.strokeStyle = "rgba(20,40,30,0.35)";
-    g.lineWidth = 8;
-    g.save();
-    g.translate(3, 4);
-    g.stroke(Scene.pondPath(cx, cy, 1));
-    g.restore();
-    g.restore();
-    // wet dark line where water meets mud
-    g.strokeStyle = "rgba(40,34,22,0.6)";
-    g.lineWidth = 2;
-    g.stroke(water);
-    // shore stones
-    for (let i = 0; i < 14; i++) {
+    // shore stones, some of them half in the water
+    for (let i = 0; i < 22; i++) {
       const a = r() * Math.PI * 2;
       if (Math.abs(a - Math.PI * 1.5) < 0.35) continue; // keep the jetty's spot clear
-      const k = Scene.shore(a) * (1.02 + r() * 0.08);
-      const px = cx + Math.cos(a) * POND_RX * k;
-      const py = cy + Math.sin(a) * POND_RY * k;
-      const rad = 3 + r() * 5;
-      g.fillStyle = "rgba(20,16,10,0.4)";
-      g.beginPath();
-      blobPath(g, px + 1.5, py + 2, rad, r, 7, 0.25);
-      g.fill();
-      g.fillStyle = ["#8c867c", "#7a756d", "#9a9386"][Math.floor(r() * 3)];
-      g.beginPath();
-      blobPath(g, px, py, rad, r, 7, 0.25);
-      g.fill();
-      g.fillStyle = "rgba(255,248,230,0.3)";
-      g.beginPath();
-      blobPath(g, px - rad * 0.25, py - rad * 0.3, rad * 0.45, r, 6, 0.3);
-      g.fill();
+      const k = Scene.shore(a) * (0.98 + r() * 0.13);
+      const rad = 2 + Math.round(r() * r() * 7);
+      prop(g, `shore|${i}`, rad * 3 + 4, rad * 3 + 4, cx + Math.cos(a) * POND_RX * k, cy + Math.sin(a) * POND_RY * k, shoreStone(rad, i));
     }
     return c;
   }
@@ -2221,8 +2306,8 @@ export class Scene {
       const img = (this.caustics ??= Scene.makeCaustics());
       ctx.globalCompositeOperation = "lighter";
       for (const [T, vx, vy, a] of [
-        [170, 7, 3, 0.2],
-        [250, -5, 4, 0.13],
+        [170, 7, 3, 0.055],
+        [250, -5, 4, 0.04],
       ]) {
         ctx.globalAlpha = a;
         const ox = (((t * vx) % T) + T) % T;
@@ -2234,7 +2319,7 @@ export class Scene {
       ctx.globalCompositeOperation = "source-over";
     }
     // sky glinting on the surface, drifting slowly
-    ctx.fillStyle = "rgba(235,248,255,0.13)";
+    ctx.fillStyle = "rgba(200,220,228,0.05)";
     for (let i = 0; i < 4; i++) {
       const gx = x - POND_RX * 0.5 + ((t * 3 + i * 70) % (POND_RX * 1.3));
       const gy = y - POND_RY * 0.45 + i * 22;
@@ -2243,8 +2328,8 @@ export class Scene {
       ctx.fill();
     }
     // rings spreading from where something touched the water
-    ctx.strokeStyle = "rgba(255,255,255,0.3)";
-    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = "rgba(205,225,230,0.22)";
+    ctx.lineWidth = 0.9;
     for (let i = 0; i < 3; i++) {
       const k = (t * 0.3 + i / 3) % 1;
       ctx.globalAlpha = (1 - k) * 0.9;
@@ -2283,67 +2368,6 @@ export class Scene {
     return c;
   }
 
-  /** A lily pad at 0,0 with its shadow, notch turned by `rot`; a flower on some. */
-  private static paintLily(ctx: CanvasRenderingContext2D, rad: number, rot: number, flower: boolean): void {
-    ctx.fillStyle = "rgba(10,40,40,0.3)";
-    ctx.beginPath();
-    ctx.moveTo(2, 2.5);
-    ctx.arc(2, 2.5, rad, rot + 0.35, rot + Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = "#3f7d3a";
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.arc(0, 0, rad, rot + 0.35, rot + Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = "#5f9e48";
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.arc(-1, -1, rad * 0.75, rot + 0.45, rot + Math.PI * 2 - 0.1);
-    ctx.fill();
-    if (flower) {
-      ctx.fillStyle = "#f6d8e6";
-      ctx.beginPath();
-      ctx.arc(rad * 0.2, -rad * 0.1, 2.6, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = "#f2c94c";
-      ctx.beginPath();
-      ctx.arc(rad * 0.2, -rad * 0.1, 1, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-
-  /** One clump of reeds and cattails around 0,0, standing still. */
-  private static paintReeds(ctx: CanvasRenderingContext2D, ci: number): void {
-    const rr = rnd(30 + ci);
-    ctx.lineCap = "round";
-    for (let j = 0; j < 14; j++) {
-      const ox = (rr() - 0.5) * 22;
-      const oy = (rr() - 0.5) * 14;
-      const len = 9 + rr() * 9;
-      const lean = -0.9 + (rr() - 0.5) * 0.9;
-      const tx = ox + Math.cos(lean) * len * 0.5;
-      const ty = oy + Math.sin(lean) * len;
-      ctx.strokeStyle = "rgba(20,30,10,0.3)";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(ox + 1.5, oy + 2);
-      ctx.lineTo(tx + 3, ty + 4);
-      ctx.stroke();
-      ctx.strokeStyle = j % 3 ? "#6f9a3c" : "#8db04e";
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(ox, oy);
-      ctx.lineTo(tx, ty);
-      ctx.stroke();
-      if (j % 4 === 0) {
-        ctx.fillStyle = "#6b4226";
-        ctx.beginPath();
-        ctx.ellipse(tx, ty, 1.6, 3.2, lean + Math.PI / 2, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-  }
-
   /** Lily pads, reeds and the jetty: the pond's still dressing, drawn over the fish. */
   private pondDressing(p: Pen, s: GameState, x: number, y: number): void {
     const ctx = p.ctx;
@@ -2357,37 +2381,16 @@ export class Scene {
       const ly = y + Math.sin(a) * POND_RY * k;
       const rad = 6 + r() * 5;
       const turn = r() * 6;
-      const rot = turn + Math.sin(t * 0.6 + i) * 0.08;
-      if (p.sprites) {
-        // each pad's turn is baked in so its shadow keeps falling the same way; only the nod rotates
-        p.sprites.draw(ctx, `lily|${i}`, rad + 6, lx, ly, rot - turn, (g) => Scene.paintLily(g, rad, turn, i % 3 === 0));
-        continue;
-      }
-      ctx.fillStyle = "rgba(10,40,40,0.3)";
+      ctx.fillStyle = "rgba(6,20,22,0.34)";
       ctx.beginPath();
-      ctx.moveTo(lx + 2, ly + 2.5);
-      ctx.arc(lx + 2, ly + 2.5, rad, rot + 0.35, rot + Math.PI * 2);
+      ctx.arc(lx + 2.5, ly + 3.5, rad * 0.95, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = "#3f7d3a";
-      ctx.beginPath();
-      ctx.moveTo(lx, ly);
-      ctx.arc(lx, ly, rad, rot + 0.35, rot + Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = "#5f9e48";
-      ctx.beginPath();
-      ctx.moveTo(lx, ly);
-      ctx.arc(lx - 1, ly - 1, rad * 0.75, rot + 0.45, rot + Math.PI * 2 - 0.1);
-      ctx.fill();
-      if (i % 3 === 0) {
-        ctx.fillStyle = "#f6d8e6";
-        ctx.beginPath();
-        ctx.arc(lx + rad * 0.2, ly - rad * 0.1, 2.6, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = "#f2c94c";
-        ctx.beginPath();
-        ctx.arc(lx + rad * 0.2, ly - rad * 0.1, 1, 0, Math.PI * 2);
-        ctx.fill();
-      }
+      ctx.save();
+      ctx.translate(lx, ly);
+      ctx.rotate(Math.sin(t * 0.6 + i) * 0.08);
+      const size = Math.round(rad) * 2 + 10;
+      prop(ctx, `lily|${i}`, size, size, 0, 0, lily(Math.round(rad), turn, i % 3 === 0), undefined, 4);
+      ctx.restore();
     }
     // reeds and cattails in clumps along the edge, swaying in the breeze
     const clumps = [2.6, 0.5, 3.6, 5.7];
@@ -2397,40 +2400,12 @@ export class Scene {
       const k = Scene.shore(a) * 0.98;
       const bx = x + Math.cos(a) * POND_RX * k;
       const by = y + Math.sin(a) * POND_RY * k;
-      if (p.sprites) {
-        // the whole clump leans together, near enough to each stem bending on its own
-        const lean = Math.sin(t * 1.3 + bx * 0.05) * 0.12;
-        p.sprites.draw(ctx, `reeds|${ci}`, 34, bx, by, lean, (g) => Scene.paintReeds(g, ci));
-        continue;
-      }
-      const rr = rnd(30 + ci);
-      for (let j = 0; j < 14; j++) {
-        const ox = bx + (rr() - 0.5) * 22;
-        const oy = by + (rr() - 0.5) * 14;
-        const sway = Math.sin(t * 1.3 + ox * 0.05) * 2.5;
-        const len = 9 + rr() * 9;
-        const lean = -0.9 + (rr() - 0.5) * 0.9;
-        const tx = ox + Math.cos(lean) * len * 0.5 + sway;
-        const ty = oy + Math.sin(lean) * len;
-        ctx.strokeStyle = "rgba(20,30,10,0.3)";
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(ox + 1.5, oy + 2);
-        ctx.lineTo(tx + 3, ty + 4);
-        ctx.stroke();
-        ctx.strokeStyle = j % 3 ? "#6f9a3c" : "#8db04e";
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.moveTo(ox, oy);
-        ctx.lineTo(tx, ty);
-        ctx.stroke();
-        if (j % 4 === 0) {
-          ctx.fillStyle = "#6b4226";
-          ctx.beginPath();
-          ctx.ellipse(tx, ty, 1.6, 3.2, lean + Math.PI / 2, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
+      // the whole clump leans together, near enough to each stem bending on its own
+      ctx.save();
+      ctx.translate(bx, by);
+      ctx.rotate(Math.sin(t * 1.3 + bx * 0.05) * 0.07);
+      prop(ctx, `reeds|${ci}`, 60, 60, 0, -2, reeds(ci), undefined, 4);
+      ctx.restore();
     }
     // the jetty's shadow lands on the water only, then the jetty
     ctx.save();
@@ -2473,13 +2448,11 @@ export class Scene {
       [...bank(2.05), -Math.PI / 2 + 0.4] as [number, number, number],
       [...bank(-1.0), Math.PI / 2 + 0.3] as [number, number, number],
     ];
-    const total = helperCount(s, sk.id);
     this.layer(`${sk.id}:crew`, x - POND_RX - 90, y - POND_RY - 90, x + POND_RX + 90, y + POND_RY + 90, "crew", () => {
       for (let i = 0; i < n; i++) {
         const [ax, ay, face] = spots[i];
         this.angler(s, i, ax, ay, face, currentNode(s, sk.id)?.id);
       }
-      if (total > MAX_VISIBLE_HELPERS) this.outlined(`×${total}`, x + POND_RX, y + POND_RY, "#fff", 12);
     });
   }
 
@@ -2559,8 +2532,18 @@ export class Scene {
         ctx.fill();
       }
     }
-    this.atlas.draw(ctx, "angler", ax, ay, 1, face);
-    // rod over the angler: dark butt in the hands tapering to the tip
+    // the body goes back with the cast, leans on the strike and winds the line in
+    const winding = u >= 0.8 && u < 0.95;
+    const back = u < 0.06 ? u / 0.06 : u < 0.1 ? 1 - ((u - 0.06) / 0.04) * 1.8 : u < 0.16 ? -0.8 * (1 - (u - 0.1) / 0.06) : u >= 0.76 && u < 0.95 ? 0.8 * Math.min(1, (u - 0.76) / 0.03) : u >= 0.95 ? 0.8 * (1 - (u - 0.95) / 0.05) : 0;
+    const wind = this.time * 9;
+    const calm = u > 0.16 && u < 0.72 ? 1 : 0;
+    const left = winding
+      ? { x: hx + (tipX - hx) * 0.12 - rx * 2 + Math.cos(wind) * 1.8, y: hy + (tipY - hy) * 0.12 - ry * 2 + Math.sin(wind) * 1.8 }
+      : { x: hx + (tipX - hx) * 0.2, y: hy + (tipY - hy) * 0.2 };
+    drawBody(ctx, this.atlas, "angler", ax, ay, {
+      face, lean: -back * 2, twist: back * 0.3, look: calm * Math.sin(this.time * 0.4 + i * 2) * 0.35, scale: 1 + Math.sin(this.time * 1.5 + i) * 0.006,
+      left, right: { x: hx, y: hy }, feet: braced(2.6),
+    }, () => {
     ctx.lineCap = "round";
     ctx.strokeStyle = "#4a3220";
     ctx.lineWidth = 2.4;
@@ -2585,6 +2568,7 @@ export class Scene {
       ctx.lineWidth = 0.8;
       ctx.stroke();
     }
+    });
     // splashes and the catch
     const last = (this.lastSwing[`angler${i}`] ??= [u]);
     const prev = last[0];
@@ -2596,11 +2580,10 @@ export class Scene {
   }
 
   private drawBench(s: GameState, sk: SkillDef): void {
-    const ctx = this.ctx;
     const { x, y } = sk.station;
     const k = 1 + (this.shake[sk.id] ?? 0) * 0.04;
     // the sprite carries its own shadow and shavings
-    this.atlas.draw(ctx, "bench", x, y, k);
+    this.layer(`${sk.id}:bench`, x - BENCH_W, y - BENCH_H, x + BENCH_W, y + BENCH_H, "still", ({ ctx }) => this.atlas.draw(ctx, "bench", x, y, k), String(k));
     this.layer(`${sk.id}:crew`, x - BENCH_W / 2 - 90, y - BENCH_H / 2 - 90, x + BENCH_W / 2 + 90, y + BENCH_H / 2 + 90, "crew", () => this.lineHelpers(s, sk, BENCH_W, BENCH_H, "apprentice", "hammer"));
   }
 
@@ -2608,8 +2591,14 @@ export class Scene {
     const ctx = this.ctx;
     const { x, y } = sk.station;
     const k = 1 + (this.shake[sk.id] ?? 0) * 0.05;
-    // hearth centre sits at x - 40; the bellows stick out to its left
-    this.atlas.draw(ctx, "furnace", x - 50, y, 1);
+    const made = currentRecipe(s, sk.id)?.output.item;
+    this.layer(`${sk.id}:forge`, x - 130, y - 80, x + 130, y + 80, "still", (p) => {
+      // hearth centre sits at x - 40; the bellows stick out to its left
+      this.atlas.draw(p.ctx, "furnace", x - 50, y, 1);
+      this.atlas.draw(p.ctx, "anvil", x + 44, y, k);
+      this.atlas.draw(p.ctx, "bucket", x + 84, y - 30, 1);
+      if (made) this.atlas.draw(p.ctx, `chip_${made}`, x + 38, y - 2, 2.2);
+    }, `${made}${k}`);
     const t = this.time;
     // a pump on the bellows makes the coals flare
     const heat = 0.8 + Math.sin(t * 6) * 0.1 + Math.sin(t * 13) * 0.05 + this.bellowsPump * 0.25;
@@ -2622,10 +2611,6 @@ export class Scene {
       const f = 0.5 + 0.5 * Math.abs(Math.sin(t * (7 + i) + ph));
       this.atlas.draw(ctx, "flame", x - 40 + Math.cos(ph) * 7, y + Math.sin(ph) * 5 - 4, 0.45 * f * heat, -0.2 + Math.sin(t * 2 + ph) * 0.15, 0.85);
     }
-    this.atlas.draw(ctx, "anvil", x + 44, y, k);
-    this.atlas.draw(ctx, "bucket", x + 84, y - 30, 1);
-    const recipe = currentRecipe(s, sk.id);
-    if (recipe) this.atlas.draw(ctx, `chip_${recipe.output.item}`, x + 38, y - 2, 2.2);
     this.layer(`${sk.id}:crew`, x - 190, y - 140, x + 190, y + 140, "crew", () => this.smithHelpers(s, sk));
   }
 
@@ -2639,7 +2624,8 @@ export class Scene {
     const dt = Math.min(0.1, Math.max(0, this.time - this.arenaAt));
     this.arenaAt = this.time;
     const theme = zone ? themeFor(zone) : null;
-    this.drawArenaFloor(ctx, theme, x, y, dt);
+    this.drawArenaFloor(ctx, theme ?? "yard", x, y, dt);
+    this.drawScars(ctx);
     for (let i = 0; i < 20; i++) {
       const a = (i / 20) * Math.PI * 2;
       if (Math.abs(a - Math.PI / 2) < 0.25) continue; // gate facing camp
@@ -2784,16 +2770,26 @@ export class Scene {
     // a dodge is a quick hop out of the way and back
     const fy = py - Math.sin(Math.min(1, this.dodgeT) * Math.PI) * 22;
     this.dodgeT = Math.min(2, this.dodgeT + dt * 2.5);
-    this.atlas.draw(ctx, "softshadow", fx + 4, fy + 6, 0.4 * (1 - Math.min(0.4, pose.dz * 0.015)));
     if (pose.trail) this.drawTrail(ctx, fx, fy - pose.dz, pose.rot, pose.trail);
     const k = 1 + pose.dz * 0.008;
-    const hx = fx + (Math.cos(pose.rot) * 8 - Math.sin(pose.rot) * 6) * k;
-    const hy = fy - pose.dz + (Math.sin(pose.rot) * 8 + Math.cos(pose.rot) * 6) * k;
+    const sword = pose.sword - this.lunge.player * 0.6;
+    // the sword arm carries the blade round, the shoulders go with it
+    const swing = pose.rot + clamp(sword, -2.2, 1.7) * 0.42 + 0.55;
+    const hand = { x: fx + Math.cos(swing) * 13 * k, y: fy - pose.dz + Math.sin(swing) * 13 * k };
+    const blade = pose.rot + sword;
+    const both = pose.move === "overhead";
+    const ready = Math.sin(this.time * 2.1);
+    const moving = Math.min(1, Math.abs(pose.dx) / 14);
+    const bs = 1.25 * k;
+    const stance: Stance = {
+      face: pose.rot, twist: clamp(sword * 0.3, -0.75, 0.5) + ready * 0.02, look: 0, lean: moving * 1.6 + ready * 0.25, scale: bs, up: pose.dz, crouch: fighting ? 0.25 + ready * 0.08 : 0,
+      right: hand, left: both ? beside(hand.x, hand.y, blade, 3.5, 0) : beside(fx, fy - pose.dz, pose.rot, 9 * k, -8 * k),
+      feet: { left: { x: 4 + moving * 4, y: -5 }, right: { x: -3.6 - moving * 4, y: 5.4 } },
+    };
     // the counter for this ground, if they have it, is what they've put on
     const worn = st.warded && st.hazard ? st.hazard.counter : null;
     if (worn && WEAR_UNDER.has(worn)) this.atlas.draw(ctx, `wear_${worn}`, fx, fy - pose.dz, 1.25 * k, pose.rot);
-    this.atlas.draw(ctx, "sword", hx, hy, 1.1 * k, pose.rot + pose.sword - this.lunge.player * 0.6);
-    this.atlas.draw(ctx, "fighter", fx, fy - pose.dz, 1.25 * k, pose.rot);
+    drawBody(ctx, this.atlas, "fighter", fx, fy, stance, () => this.atlas.draw(ctx, "sword", hand.x, hand.y, 1.1 * k, blade));
     if (worn && !WEAR_UNDER.has(worn)) this.atlas.draw(ctx, `wear_${worn}`, fx, fy - pose.dz, 1.25 * k, pose.rot);
     if (worn) this.wearGlow(ctx, worn, fx, fy - pose.dz, 1.25 * k, pose.rot);
     if (this.impact.player > 0.6) {
@@ -2838,9 +2834,8 @@ export class Scene {
     this.atlas.draw(ctx, "softshadow", bx - 30, by + 2, 0.12);
     this.atlas.draw(ctx, "sword", bx - 30, by - 10, 1.1, Math.PI / 2 + 0.25);
     // the fighter sits up on the roll, breathing slow
-    const breathe = 1 + Math.sin(t * 1.4) * 0.035;
-    this.atlas.draw(ctx, "softshadow", bx + 3, by + 5, 0.4);
-    this.atlas.draw(ctx, "fighter", bx, by, 1.25 * breathe, -Math.PI / 2 + Math.sin(t * 0.7) * 0.05);
+    const up = -Math.PI / 2;
+    drawBody(ctx, this.atlas, "fighter", bx, by, { face: up, crouch: 0.8, scale: 1.25 * (1 + Math.sin(t * 1.4) * 0.018), lean: Math.sin(t * 1.4) * 0.3, look: Math.sin(t * 0.35) * 0.25, left: beside(bx, by, up, 11, -4), right: beside(bx, by, up, 11, 4) });
     // drifting z's
     for (let i = 0; i < 3; i++) {
       const u = (t * 0.45 + i / 3) % 1;
@@ -2915,6 +2910,27 @@ export class Scene {
       this.bossFell = null;
     }
   }
+  /** what the last few rounds did to the ground, oldest first; it slowly settles back */
+  private scars: { frame: string; x: number; y: number; rot: number; scale: number; at: number }[] = [];
+  private static readonly SCAR_T = 50;
+  private static readonly MAX_SCARS = 60;
+
+  private scar(frame: string, x: number, y: number, rot: number, scale = 1, spread = 12): void {
+    const off = () => (Math.random() - 0.5) * 2 * spread;
+    if (this.scars.length >= Scene.MAX_SCARS) this.scars.shift();
+    this.scars.push({ frame, x: x + off(), y: y + off(), rot: rot + (Math.random() - 0.5) * 0.5, scale: scale * (0.85 + Math.random() * 0.3), at: this.time });
+  }
+
+  private drawScars(ctx: CanvasRenderingContext2D): void {
+    while (this.scars.length && this.time - this.scars[0].at > Scene.SCAR_T) this.scars.shift();
+    for (const m of this.scars) {
+      const age = (this.time - m.at) / Scene.SCAR_T;
+      ctx.globalAlpha = Math.min(1, (1 - age) * 1.6) * this.floorMix;
+      this.atlas.draw(ctx, m.frame, m.x, m.y, m.scale, m.rot);
+    }
+    ctx.globalAlpha = 1;
+  }
+
   private floors = new Map<ArenaTheme, ArenaFloor>();
   private floorCur: ArenaTheme | null = null;
   private floorPrev: ArenaTheme | null = null;
@@ -2930,17 +2946,20 @@ export class Scene {
   }
 
   /** The zone's ground under the ring, crossfading when the zone changes. */
-  private drawArenaFloor(ctx: CanvasRenderingContext2D, theme: ArenaTheme | null, x: number, y: number, dt: number): void {
+  private drawArenaFloor(ctx: CanvasRenderingContext2D, theme: ArenaTheme, x: number, y: number, dt: number): void {
     if (theme !== this.floorCur) {
       this.floorPrev = this.floorCur;
       this.floorCur = theme;
       this.floorMix = 0;
+      this.scars = [];
     }
-    this.floorMix = Math.min(1, this.floorMix + dt * 1.5);
+    // the last zone's ground stays until this one's is ready
+    if (this.floorFor(theme).ready) this.floorMix = Math.min(1, this.floorMix + dt * 1.5);
     const span = ARENA_R + FLOOR_PAD;
     const layer = (t: ArenaTheme | null, alpha: number) => {
       if (!t || alpha <= 0) return;
       const f = this.floorFor(t);
+      if (!f.ready) return;
       ctx.globalAlpha = alpha;
       ctx.drawImage(f.canvas, x - span, y - span, span * 2, span * 2);
       ctx.globalAlpha = 1;
@@ -3128,28 +3147,43 @@ export class Scene {
     ctx.globalAlpha = 1;
   }
 
+  /** Snow doesn't throw up brown dust. */
+  private dusty = () => this.floorCur !== "frost";
+
   private landPlayerHit(s: GameState, move: FighterMove | undefined, x: number, y: number): void {
     this.impact.enemy = 1;
+    // the blade follows through into the ground, and the fighter's back foot digs in
+    this.scar("mark_slash", x - 6, y + 4, move === "overhead" ? 0 : 1.1, move === "overhead" ? 1.15 : 0.9);
+    if (Math.random() < 0.6) this.scar("mark_skid", x - 62, y + 2, 0, 0.8, 9);
     if (!s.settings.particles) return;
-    this.burst(x, y, "spark", move === "overhead" ? 14 : 8, 150, 120, 0.45, 0.9);
+    if (this.dusty()) this.burst(x - 8, y + 6, "poof", 3, 36, 24, 0.55, 0.55, 0);
+    this.burst(x, y, "spark", move === "overhead" ? 16 : 10, 190, 130, 0.32, 0.24);
     if (move === "overhead") this.rings.push({ x, y, life: 0, max: 0.45, color: "rgba(255,240,200,0.8)", radius: 34 });
   }
 
   private landEnemyHit(s: GameState, look: EnemyLook, px: number, py: number, frontX: number, y: number): void {
     this.impact.player = 1;
+    const far = look.attack === "cast" || look.attack === "breath";
+    if (look.attack === "slam") this.scar("mark_pit", frontX, y, 0, 1.2, 6);
+    else if (far) this.scar("mark_burn", px + 8, py + 4, 0, 1, 8);
+    else {
+      this.scar("mark_claw", px + 14, py, 0.2, 0.9);
+      if (Math.random() < 0.6) this.scar("mark_skid", frontX - 16, y, 0, look.size, 9);
+    }
     if (!s.settings.particles) return;
     if (look.attack === "slam") {
       this.rings.push({ x: frontX, y, life: 0, max: 0.5, color: "rgba(200,170,120,0.8)", radius: 46 });
-      this.burst(frontX, y, "poof", 6, 70, 40, 0.6, 0.8, 0);
+      if (this.dusty()) this.burst(frontX, y, "poof", 6, 70, 40, 0.6, 0.8, 0);
     } else if (look.attack === "charge") {
-      this.burst(px + 10, py, "poof", 5, 60, 40, 0.5, 0.7, 0);
+      if (this.dusty()) this.burst(px + 10, py, "poof", 5, 60, 40, 0.5, 0.7, 0);
     } else if (look.attack === "cast" || look.attack === "breath") {
       this.rings.push({ x: px, y: py, life: 0, max: 0.4, color: look.magic ?? "#ffd080", radius: 26 });
     }
-    this.burst(px + 6, py, "spark", 5, 110, 90, 0.35, 0.7);
+    this.burst(px + 6, py, "spark", 6, 130, 90, 0.28, 0.2);
   }
 
   private bar(cx: number, y: number, w: number, frac: number, color: string): void {
+    if (this.putOff(() => this.bar(cx, y, w, frac, color))) return;
     const ctx = this.ctx;
     ctx.fillStyle = "rgba(0,0,0,0.6)";
     ctx.fillRect(cx - w / 2 - 1, y - 1, w + 2, 7);
@@ -3227,30 +3261,12 @@ export class Scene {
     const last = (this.lastSwing[sk.id] ??= []);
     for (let i = 0; i < shown; i++) {
       const at = Math.PI / 2 + RING_SPOTS[i];
-      const face = at + Math.PI;
-      const fx = Math.cos(face);
-      const fy = Math.sin(face);
-      const rx = -fy;
-      const ry = fx;
-      // the point lands on the rock's real edge, whatever its shape; work back from there
+      // the point lands on the rock's real edge, whatever its shape
       const edge = (this.atlas.edge(rock, at) ?? ROCK_R * 0.75) * rockScale;
       const tipX = cx + Math.cos(at) * (edge - 5);
       const tipY = cy + Math.sin(at) * (edge - 5);
-      const t = (this.time / 1.3 + i * 0.37) % 1;
-      const { reach, lean } = overhead(t);
-      // 0 at the strike, up to about 2.2 with the pick wound back over the shoulder
-      const sweep = Math.acos(clamp(reach, -1, 1)) - 0.2;
-      const strike = 3; // overhead's lean at the moment of the blow
-      const hx = tipX - rx * PICK_X - fx * (PICK_Y + strike - lean);
-      const hy = tipY - ry * PICK_X - fy * (PICK_Y + strike - lean);
-      this.atlas.draw(ctx, "miner", hx - fx * 7 - rx * 2, hy - fy * 7 - ry * 2, 1, face);
-      ctx.save();
-      ctx.translate(hx, hy);
-      ctx.rotate(face + Math.PI / 2 + sweep);
-      // raised up toward the eye, so it looks shorter from above
-      ctx.scale(1 - 0.35 * Math.sin(Math.min(sweep, Math.PI / 2)), 1);
-      this.atlas.draw(ctx, pick, 0, 0, PICK_SCALE);
-      ctx.restore();
+      const { u: t, rest } = labour(this.time, i, 1.45);
+      sideSwing(ctx, this.atlas, "miner", { x: tipX, y: tipY }, at + Math.PI, t, rest, PICK_HEAD, () => this.atlas.draw(ctx, pick, 0, 0, PICK_SCALE));
       const prev = last[i] ?? t;
       if (prev < STRIKE_AT && t >= STRIKE_AT) {
         if (s.settings.particles && this.particles.length < MAX_PARTICLES - 50) {
@@ -3264,12 +3280,10 @@ export class Scene {
       }
       last[i] = t;
     }
-    if (n > shown) this.outlined(`×${n}`, cx + ROCK_R * 0.95, cy + ROCK_R * 0.95, "#fff", 12);
   }
 
-  /** Helpers lined up along the long sides of a bench-like station. */
-  /** Helpers along the long sides of the bench, hammering with overhead blows. */
-  private lineHelpers(s: GameState, sk: SkillDef, w: number, h: number, sprite: string, tool: string): void {
+  /** Helpers along the long sides of the bench, one hand steadying the work, hammering with the other. */
+  private lineHelpers(s: GameState, sk: SkillDef, w: number, h: number, who: string, tool: string): void {
     const ctx = this.ctx;
     const n = helperCount(s, sk.id);
     const shown = Math.min(n, MAX_VISIBLE_HELPERS);
@@ -3279,28 +3293,17 @@ export class Scene {
       const below = i % 2 === 0;
       const col = Math.floor(i / 2);
       const face = below ? -Math.PI / 2 : Math.PI / 2;
-      const fx = Math.cos(face);
-      const fy = Math.sin(face);
-      const t = (this.time / 0.9 + i * 0.29) % 1;
-      const { reach, lean } = overhead(t);
-      const x = cx + (col - 1) * w * 0.3 + fx * lean;
-      const y = cy + (below ? 1 : -1) * (h / 2 + 12) + fy * lean;
-      const hand = 2 + 4 * Math.max(0, reach);
-      const hx = x + fx * hand;
-      const hy = y + fy * hand;
-      this.atlas.draw(ctx, sprite, x, y, 1, face);
-      ctx.save();
-      ctx.translate(hx, hy);
-      ctx.rotate(face);
-      ctx.scale(reach, 1);
-      this.atlas.draw(ctx, toolFrame(s, sk.id, tool), 0, 0, 1);
-      ctx.restore();
+      const { u: t, rest } = labour(this.time, i, 1.05);
+      const x = cx + (col - 1) * w * 0.3;
+      const y = cy + (below ? 1 : -1) * (h / 2 + 11);
+      const mark = beside(x, y, face, 27, 3);
+      const frame = toolFrame(s, sk.id, tool);
+      overheadBlow(ctx, this.atlas, who, { x, y, face, u: t, rest, at: mark, left: beside(x, y, face, 12.5, -4), tool: () => this.atlas.draw(ctx, frame, 0, 0, 1) });
       const prev = last[i] ?? t;
       if (prev < STRIKE_AT && t >= STRIKE_AT && s.settings.particles && this.particles.length < MAX_PARTICLES - 50)
-        this.spawn({ x: hx + fx * 17, y: hy + fy * 17, z: 4, vx: (Math.random() - 0.5) * 60, vy: (Math.random() - 0.5) * 60, vz: 60, max: 0.4, frame: "poof", scale: 0.25 });
+        this.spawn({ x: mark.x, y: mark.y, z: 4, vx: (Math.random() - 0.5) * 60, vy: (Math.random() - 0.5) * 60, vz: 60, max: 0.4, frame: "poof", scale: 0.25 });
       last[i] = t;
     }
-    if (n > shown) this.outlined(`×${n}`, cx + w * 0.55, cy + h * 0.7, "#fff", 12);
   }
 
   /**
@@ -3318,9 +3321,9 @@ export class Scene {
     const wx = x + 40;
     const wy = y - 2;
     const spots: [number, number, number][] = [
-      [x + 44, y + 28, -Math.PI / 2],
-      [x + 44, y - 28, Math.PI / 2],
-      [x - 116, y + 4, 0],
+      [x + 40, y + 27, -Math.PI / 2],
+      [x + 40, y - 31, Math.PI / 2],
+      [x - 111, y + 4, 0.05],
       [x + 88, y + 6, Math.PI],
     ];
     if (shown > 0) {
@@ -3332,53 +3335,36 @@ export class Scene {
       ctx.globalAlpha = 1;
     }
     for (let i = 0; i < shown; i++) {
-      const [bx0, by0, face] = spots[i];
+      const [bx, by, face] = spots[i];
       const fx = Math.cos(face);
       const fy = Math.sin(face);
-      const rx = -fy;
-      const ry = fx;
       if (i === 2) {
-        // bellows: lean in to squeeze, back to fill
-        const pump = Math.sin(this.time * 3.2);
-        const bx = bx0 + fx * pump * 3;
-        const by = by0 + fy * pump * 3;
-        this.atlas.draw(ctx, "smith", bx, by, 1, face);
-        ctx.strokeStyle = "#5a3a22";
-        ctx.lineWidth = 2.5;
-        ctx.beginPath();
-        ctx.moveTo(bx + fx * 6, by + fy * 6);
-        ctx.lineTo(bx + fx * 16, by + fy * 6 - pump * 2);
-        ctx.stroke();
+        // bellows: a long squeeze with the weight behind it, a quicker draw back
+        const k = (this.time / 1.9) % 1;
+        const pump = k < 0.6 ? Math.sin((k / 0.6) * Math.PI - Math.PI / 2) : -Math.sin(((k - 0.6) / 0.4) * Math.PI - Math.PI / 2);
+        const grip = { x: x - 99 + pump * 2.2, y: by + 2 };
+        drawBody(ctx, this.atlas, "smith", bx, by, { face, lean: pump * 2.6, crouch: Math.max(0, pump) * 0.4, left: { x: grip.x, y: grip.y - 2.4 }, right: { x: grip.x, y: grip.y + 2.4 }, feet: braced(4.2) });
         this.bellowsPump = Math.max(0, pump);
         continue;
       }
-      const t = (this.time / 1.1 + i * 0.5) % 1;
-      const { reach, lean } = overhead(t);
-      const bx = bx0 + fx * lean * 0.6;
-      const by = by0 + fy * lean * 0.6;
-      this.atlas.draw(ctx, "smith", bx, by, 1, face);
+      if (i === 3) {
+        // waiting a turn, watching the work
+        const idle = standing(bx, by, face, this.time, 3);
+        drawBody(ctx, this.atlas, "smith", idle.x, idle.y, idle);
+        continue;
+      }
+      const { u: t, rest } = labour(this.time + (i % 2) * 0.546, 0, 1.2); // two at one anvil take turns
+      const hold = beside(bx, by, face, 10, -5);
       // tongs from the left hand to the bar
-      const lx = bx + fx * 5 - rx * 5;
-      const ly = by + fy * 5 - ry * 5;
-      ctx.strokeStyle = "#3a3430";
+      ctx.strokeStyle = "#2f2c2a";
       ctx.lineWidth = 1.1;
       ctx.beginPath();
-      ctx.moveTo(lx, ly);
-      ctx.lineTo(wx - rx * 6, wy - ry * 6);
-      ctx.moveTo(lx + rx * 1.5, ly + ry * 1.5);
-      ctx.lineTo(wx - rx * 4, wy - ry * 4);
+      for (const o of [-0.8, 0.8]) {
+        ctx.moveTo(hold.x + o, hold.y);
+        ctx.lineTo(wx + fy * 5 - o * 0.6, wy - fx * 5 - fy * 1.5);
+      }
       ctx.stroke();
-      // hammer in the right hand, aimed at the bar
-      const hand = 2 + 4 * Math.max(0, reach);
-      const hx = bx + fx * hand + rx * 4;
-      const hy = by + fy * hand + ry * 4;
-      const aim = Math.atan2(wy - hy, wx - hx);
-      ctx.save();
-      ctx.translate(hx, hy);
-      ctx.rotate(aim);
-      ctx.scale(reach, 1);
-      this.atlas.draw(ctx, hammer, 0, 0, 1.1);
-      ctx.restore();
+      overheadBlow(ctx, this.atlas, "smith", { x: bx, y: by, face, u: t, rest, at: { x: wx, y: wy }, left: hold, tool: () => this.atlas.draw(ctx, hammer, 0, 0, 1.1) });
       const prev = last[i] ?? t;
       if (prev < STRIKE_AT && t >= STRIKE_AT && s.settings.particles && this.particles.length < MAX_PARTICLES - 50) {
         for (let c = 0; c < 6; c++) {
@@ -3389,12 +3375,25 @@ export class Scene {
       }
       last[i] = t;
     }
-    if (n > shown) this.outlined(`×${n}`, x + 90, y + 50, "#fff", 12);
   }
 
-  /** Text is costly to draw, so below High each label is drawn once into a little image. */
+  /** Names and bars met while drawing the stations, held back to go over the blur. */
+  private overlay: (() => void)[] | null = null;
+
+  /** True if this has been put off until the overlay. */
+  private putOff(draw: () => void): boolean {
+    if (!this.overlay) return false;
+    const a = this.ctx.globalAlpha;
+    this.overlay.push(() => {
+      this.ctx.globalAlpha = a;
+      draw();
+      this.ctx.globalAlpha = 1;
+    });
+    return true;
+  }
 
   private outlined(text: string, x: number, y: number, color: string, size: number): void {
+    if (this.putOff(() => this.outlined(text, x, y, color, size))) return;
     const ctx = this.ctx;
     const px = Math.round(size / Math.max(0.75, Math.min(1, this.zoom)));
     ctx.font = `700 ${px}px system-ui, sans-serif`;
@@ -3408,7 +3407,8 @@ export class Scene {
   }
 
   private drawLabels(s: GameState): void {
-    const ctx = this.ctx;
+    // text is slow to lay out, so the labels are kept and only redone when one changes
+    const list: { text: string; x: number; y: number; color: string; size: number; alpha: number }[] = [];
     for (const sk of skills) {
       const { x, y, kind } = sk.station;
       const hs = stationHalfSize(kind);
@@ -3425,24 +3425,38 @@ export class Scene {
       else if (kind === "hearth") label = "Kitchen";
       else if (kind === "cauldron") label = "Brewery";
       else if (kind === "arena") label = s.hunts.hunting ? "Elite hunt" : (s.combat.zone && zoneById(s.combat.zone)?.name) || "Training yard";
-      ctx.globalAlpha = s.focus === sk.id ? 1 : 0.85;
-      this.outlined(label, x, ly, "#ffffff", 14);
+      const alpha = s.focus === sk.id ? 1 : 0.85;
+      list.push({ text: label, x, y: ly, color: "#ffffff", size: 14, alpha });
       // mastery shows as a gold rank under the name
       const rank = masteryRank(s, sk.id);
-      if (rank > 0) this.outlined(`★ ${rank}`, x, ly + 17, "#ffd24a", 12);
-      ctx.globalAlpha = 1;
-      if (kind === "arena" && s.hunts.elite && !s.hunts.hunting) {
-        ctx.globalAlpha = 0.7 + Math.sin(this.time * 3) * 0.3;
-        this.outlined(`Elite about: ${s.hunts.elite.name}`, x, y - ARENA_R - 14, "#ff9a6a", 13);
-        ctx.globalAlpha = 1;
-      }
+      if (rank > 0) list.push({ text: `★ ${rank}`, x, y: ly + 17, color: "#ffd24a", size: 12, alpha });
+      // more helpers than there's room to draw
+      const crowd = ({ tree: [TREE_R * 0.95, TREE_R * 0.95], rock: [ROCK_R * 0.95, ROCK_R * 0.95], pond: [POND_RX, POND_RY], bench: [BENCH_W * 0.55, BENCH_H * 0.7], forge: [90, 50] } as Partial<Record<typeof kind, number[]>>)[kind];
+      const n = helperCount(s, sk.id);
+      if (crowd && n > (kind === "forge" ? 4 : MAX_VISIBLE_HELPERS)) list.push({ text: `×${n}`, x: x + crowd[0], y: y + crowd[1], color: "#ffffff", size: 12, alpha: 1 });
     }
     for (const w of WORKS) {
       const p = s.works[w.id];
       if (!p) continue;
       const done = p.stage >= w.stages.length;
-      ctx.globalAlpha = 0.85;
-      this.outlined(p.stage === 0 ? `${w.name} (planned)` : done ? w.name : `${w.name} (${p.stage}/${w.stages.length})`, w.x, w.y + (WORK_LABEL_DY[w.id] ?? 50), done ? "#ffe2b0" : "#ffffff", 13);
+      const text = p.stage === 0 ? `${w.name} (planned)` : done ? w.name : `${w.name} (${p.stage}/${w.stages.length})`;
+      list.push({ text, x: w.x, y: w.y + (WORK_LABEL_DY[w.id] ?? 50), color: done ? "#ffe2b0" : "#ffffff", size: 13, alpha: 0.85 });
+    }
+    // text sizes follow the zoom when it's far out
+    const key = `${Math.round(Math.min(1, this.zoom) * 40)}|${list.map((l) => l.text + l.alpha).join("|")}`;
+    this.layer("labels", BOUNDS.x0, BOUNDS.y0, BOUNDS.x1, BOUNDS.y1, "still", ({ ctx }) => {
+      for (const l of list) {
+        ctx.globalAlpha = l.alpha;
+        this.outlined(l.text, l.x, l.y, l.color, l.size);
+      }
+      ctx.globalAlpha = 1;
+    }, key);
+    // the two that pulse are drawn live
+    const ctx = this.ctx;
+    const arena = skills.find((k) => k.station.kind === "arena");
+    if (arena && skillUnlocked(s, arena.id) && s.hunts.elite && !s.hunts.hunting) {
+      ctx.globalAlpha = 0.7 + Math.sin(this.time * 3) * 0.3;
+      this.outlined(`Elite about: ${s.hunts.elite.name}`, arena.station.x, arena.station.y - ARENA_R - 14, "#ff9a6a", 13);
       ctx.globalAlpha = 1;
     }
     if (s.stats.clicks < 3) {
@@ -3486,7 +3500,8 @@ export class Scene {
       const t = r.life / r.max;
       ctx.strokeStyle = r.color;
       ctx.globalAlpha = 1 - t;
-      ctx.lineWidth = 6 * (1 - t) + 1;
+      // a splash is a fine ripple; the big celebratory rings are bold
+      ctx.lineWidth = Math.min(6, r.radius * 0.06) * (1 - t) + Math.min(1, r.radius * 0.03);
       ctx.beginPath();
       ctx.arc(r.x, r.y, easeOut(t) * r.radius, 0, Math.PI * 2);
       ctx.stroke();

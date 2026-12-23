@@ -2,7 +2,7 @@
 // Drawn once per item into a data URL and cached.
 import { itemById } from "../engine/content";
 import type { ItemDef } from "../engine/content";
-import { shade } from "./atlas";
+import { shade } from "./paint";
 import { wearFrames } from "./wear";
 
 let wear: Map<string, (g: CanvasRenderingContext2D, w: number, h: number) => void> | null = null;

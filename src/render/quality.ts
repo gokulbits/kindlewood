@@ -19,17 +19,19 @@ export interface Tier {
   fx: boolean;
   /** the frosted blur behind the panel, which the GPU redoes whenever the map moves */
   blur: boolean;
+  /** depth of field: things away from the middle go soft */
+  depth: boolean;
 }
 
 /** What each level does. Station art lives on the GPU; these say how often the moving parts rebuild. */
 export const TIERS: Record<Quality, Tier> = {
-  0: { dpr: 1, sway: 1 / 4, crew: 1 / 20, budget: 1, fx: false, blur: false },
-  1: { dpr: 1.5, sway: 1 / 10, crew: 1 / 30, budget: 2, fx: true, blur: false },
-  2: { dpr: 2, sway: 1 / 15, crew: 1 / 30, budget: 3, fx: true, blur: true },
+  0: { dpr: 1, sway: 1 / 4, crew: 1 / 20, budget: 1, fx: false, blur: false, depth: false },
+  1: { dpr: 1.5, sway: 1 / 10, crew: 1 / 30, budget: 2, fx: true, blur: false, depth: true },
+  2: { dpr: 2, sway: 1 / 15, crew: 1 / 30, budget: 3, fx: true, blur: true, depth: true },
 };
 
-/** Frames slower than this on average (about 52 fps) mean step down. */
-const SLOW_MS = 19;
+/** Frames slower than this on average (a 60 Hz screen missing more than about 1 in 12) mean step down. */
+const SLOW_MS = 18;
 /** Frames this slow (about 33 fps) skip straight to Low. */
 const AWFUL_MS = 30;
 /** Frames this quick on average mean we're pinned at the display's rate with room to spare. */

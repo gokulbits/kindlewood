@@ -41,7 +41,7 @@ Then burn it all down for embers and build it back stronger.
 
 ## About
 
-Kindlewood is a browser idle game played on a hand-painted, top-down map of a camp in the woods. Every station on the map is a skill. Tap the tree and you chop logs; tap the forge and you smelt bars. Hire helpers and each station runs on its own, even with the tab closed. The ten skills feed into each other, so the camp slowly grows from one pine tree and a workbench into a working village.
+Kindlewood is a browser idle game played on a detailed, top-down map of a camp in the woods. Every station on the map is a skill. Tap the tree and you chop logs; tap the forge and you smelt bars. Hire helpers and each station runs on its own, even with the tab closed. The ten skills feed into each other, so the camp slowly grows from one pine tree and a workbench into a working village.
 
 There's no account, no server and no ads. The game runs entirely in your browser, saves locally, installs as an app and plays offline.
 
@@ -187,7 +187,7 @@ Anything off target is marked `OFF`, with what a stuck skill was waiting for. Ru
 ### Tech stack
 
 - **Language and build:** TypeScript and [Vite](https://vite.dev).
-- **Rendering:** [PixiJS](https://pixijs.com) on WebGL. Every sprite is painted in code, with no image assets. The art is written against Canvas 2D, and a small bridge turns it into GPU geometry.
+- **Rendering:** [PixiJS](https://pixijs.com) on WebGL. Every sprite is sculpted and lit in code, with no image assets. The art is written against Canvas 2D, and a small bridge turns it into GPU geometry.
 - **Numbers:** [break_infinity.js](https://github.com/Patashu/break_infinity.js) for very large values.
 - **Saves:** [zod](https://zod.dev) validation, versioned migrations, and a signed save format.
 - **Tests:** [Vitest](https://vitest.dev) and [Playwright](https://playwright.dev).

@@ -87,8 +87,11 @@ function shadeHex(hex: string, amt: number): string {
   return `rgb(${f((n >> 16) & 255)},${f((n >> 8) & 255)},${f(n & 255)})`;
 }
 
-/** Fill a shape twice: a dark outline grown by `o`, then the colour. */
-function inked(g: G, path: (grow: number) => void, fill: string | CanvasGradient, o: number, ink = "rgba(20,14,10,0.9)"): void {
+/** The dark that gathers where one part lies over another; faint enough not to read as a line. */
+const SHADE = "rgba(20,14,10,0.34)";
+
+/** Fill a shape twice: soft shade grown by `o`, then the colour. */
+function inked(g: G, path: (grow: number) => void, fill: string | CanvasGradient, o: number, ink = SHADE): void {
   g.fillStyle = ink;
   path(o);
   g.fill();
@@ -119,6 +122,35 @@ function eyes(g: G, x: number, y: number, gap: number, r: number, glow?: string)
       ellipse(g, x + r * 0.3, y + sy * gap - r * 0.3, r * 0.35, r * 0.35);
       g.fill();
     }
+  }
+}
+
+/**
+ * A coat of fur over what's painted so far: short hairs in the colour under them, lying back
+ * toward the tail and out from the spine, and running over the edge so it isn't cut clean.
+ */
+export function fur(g: G, w: number, h: number, seed: number): void {
+  const r = rng(seed * 7 + 5);
+  const d = g.getImageData(0, 0, w, h).data;
+  const u = w / 100;
+  g.lineCap = "round";
+  for (let i = 0; i < 2600; i++) {
+    const x = (0.04 + r() * 0.92) * w;
+    const y = (0.2 + r() * 0.6) * h;
+    const at = (Math.floor(y) * w + Math.floor(x)) * 4;
+    if (d[at + 3] < 230) continue;
+    const k = 0.62 + r() * 0.78;
+    // eyes, noses and claws stay bare
+    if (d[at] + d[at + 1] + d[at + 2] < 90) continue;
+    const out = (y - h / 2) / h;
+    const len = (1.6 + r() * 2.2) * u;
+    const a = Math.PI - out * 2.6 + (r() - 0.5) * 0.5;
+    g.strokeStyle = `rgba(${Math.min(255, d[at] * k)},${Math.min(255, d[at + 1] * k)},${Math.min(255, d[at + 2] * k)},0.8)`;
+    g.lineWidth = (0.35 + r() * 0.4) * u;
+    g.beginPath();
+    g.moveTo(x, y);
+    g.lineTo(x + Math.cos(a) * len, y + Math.sin(a) * len);
+    g.stroke();
   }
 }
 
@@ -158,7 +190,7 @@ function paintBeastPlan(g: G, w: number, h: number, u: number, r: () => number, 
   const o = 1.6 * u;
   // tail
   const tailX = cx - len;
-  g.strokeStyle = "rgba(20,14,10,0.9)";
+  g.strokeStyle = SHADE;
   if (f.has("bushyTail")) {
     inked(g, (k) => { g.beginPath(); g.moveTo(tailX + 4 * u, cy); g.quadraticCurveTo(tailX - 10 * u, cy - 8 * u, tailX - 20 * u, cy - 2 * u + 0 * k); g.quadraticCurveTo(tailX - 12 * u, cy + 7 * u + k, tailX + 4 * u, cy + 3 * u + k); g.closePath(); }, shadeHex(L.color, -0.1), o);
   } else if (f.has("thinTail")) {
@@ -188,7 +220,7 @@ function paintBeastPlan(g: G, w: number, h: number, u: number, r: () => number, 
     const px = lx + step * 5 * u;
     const py = cy + side * wid * 1.12;
     for (const pass of [0, 1]) {
-      g.strokeStyle = pass ? dark : "rgba(20,14,10,0.9)";
+      g.strokeStyle = pass ? dark : SHADE;
       g.lineWidth = ((pass ? 3.2 : 5.6) * u) * Math.max(1, bulk * 0.9);
       g.beginPath();
       g.moveTo(lx, cy + side * wid * 0.4);
@@ -335,7 +367,7 @@ function paintBeastPlan(g: G, w: number, h: number, u: number, r: () => number, 
   }
   if (f.has("antlers") || f.has("horns")) {
     const glow = f.has("antlers") ? L.accent : shadeHex(L.accent, 0.4);
-    g.strokeStyle = "rgba(20,14,10,0.9)";
+    g.strokeStyle = SHADE;
     for (const pass of [0, 1]) {
       g.lineWidth = (pass ? 2.2 : 3.8) * v * (f.has("horns") ? 1.4 : 1);
       if (pass) g.strokeStyle = f.has("antlers") ? "#cdb890" : glow;
@@ -429,7 +461,7 @@ function paintLizardPlan(g: G, w: number, h: number, u: number, r: () => number,
   for (const pass of [0, 1]) {
     for (let i = 0; i < tail.length - 1; i++) {
       const t = i / 12;
-      g.strokeStyle = pass ? L.color : "rgba(20,14,10,0.9)";
+      g.strokeStyle = pass ? L.color : SHADE;
       g.lineWidth = (wyrm ? 9 : 7) * u * (1 - t * 0.85) + (pass ? 0 : o * 2);
       g.beginPath();
       g.moveTo(...tail[i]);
@@ -464,13 +496,13 @@ function paintLizardPlan(g: G, w: number, h: number, u: number, r: () => number,
   }
   // splayed legs with toes
   for (const [lx, s] of [[8, -1], [8, 1], [-10, -1], [-10, 1]]) {
-    g.strokeStyle = "rgba(20,14,10,0.9)";
+    g.strokeStyle = SHADE;
     g.lineWidth = 5.5 * u;
     const kx = cx + lx * u;
     const fx = kx + (lx > 0 ? 6 : -6) * u;
     const fy = cy + s * 15 * u;
     for (const pass of [0, 1]) {
-      g.strokeStyle = pass ? dark : "rgba(20,14,10,0.9)";
+      g.strokeStyle = pass ? dark : SHADE;
       g.lineWidth = (pass ? 3.4 : 5.6) * u;
       g.beginPath();
       g.moveTo(kx, cy + s * 4 * u);
@@ -533,7 +565,7 @@ function paintLizardPlan(g: G, w: number, h: number, u: number, r: () => number,
   if (f.has("horns")) {
     g.lineWidth = 2.4 * u;
     for (const s of [-1, 1]) {
-      g.strokeStyle = "rgba(20,14,10,0.9)";
+      g.strokeStyle = SHADE;
       g.lineWidth = 3.8 * u;
       g.beginPath();
       g.moveTo(hx, cy + s * 4 * u);
@@ -575,7 +607,7 @@ function paintHumanoid(g: G, w: number, h: number, u: number, r: () => number, L
     const ax = cx + 14 * u;
     const ay = cy + s * 15 * u;
     for (const pass of [0, 1]) {
-      g.strokeStyle = pass ? (f.has("armor") ? "#6a6e7a" : shadeHex(L.color, -0.1)) : "rgba(20,14,10,0.9)";
+      g.strokeStyle = pass ? (f.has("armor") ? "#6a6e7a" : shadeHex(L.color, -0.1)) : SHADE;
       g.lineWidth = (pass ? 5 : 7.6) * u;
       g.beginPath();
       g.moveTo(cx, cy + s * 12 * u);
@@ -596,7 +628,7 @@ function paintHumanoid(g: G, w: number, h: number, u: number, r: () => number, L
   }
   if (f.has("armor")) {
     // greatsword held out in front
-    g.strokeStyle = "rgba(20,14,10,0.9)";
+    g.strokeStyle = SHADE;
     g.lineWidth = 5 * u;
     g.beginPath();
     g.moveTo(cx + 16 * u, cy + 14 * u);
@@ -661,7 +693,7 @@ function paintHumanoid(g: G, w: number, h: number, u: number, r: () => number, L
   if (f.has("horns")) {
     for (const s of [-1, 1]) {
       for (const pass of [0, 1]) {
-        g.strokeStyle = pass ? "#d8ccb0" : "rgba(20,14,10,0.9)";
+        g.strokeStyle = pass ? "#d8ccb0" : SHADE;
         g.lineWidth = (pass ? 2.2 : 3.8) * u;
         g.beginPath();
         g.moveTo(hx, cy + s * 4 * u);

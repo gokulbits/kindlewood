@@ -1,4 +1,5 @@
-// Painting helpers for the hand-painted look: lumpy shapes, soft light, a bit of grain.
+// Painting helpers: lumpy shapes, soft light, a bit of grain, and the shades of a colour.
+import { rgb } from "./relief";
 
 export type Rng = () => number;
 
@@ -58,4 +59,18 @@ export function mix(a: string, b: string, t: number): string {
   const x = p(a);
   const y = p(b);
   return `rgb(${x.map((v, i) => Math.round(v + (y[i] - v) * t)).join(",")})`;
+}
+
+export function shade(color: string, amt: number): string {
+  const [r, g, b] = rgb(color);
+  const f = (c: number) => Math.round(255 * (amt >= 0 ? c + (1 - c) * amt : c * (1 + amt)));
+  return `rgb(${f(r)},${f(g)},${f(b)})`;
+}
+
+export function rnd(seed: number): () => number {
+  let s = seed >>> 0;
+  return () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
 }

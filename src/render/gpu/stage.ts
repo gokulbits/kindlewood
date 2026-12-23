@@ -3,8 +3,13 @@ import type { GraphicsContext, Renderer } from "pixi.js";
 import { GpuCanvas } from "./canvas";
 import { TracedLights } from "./lights";
 import type { LightOpts, Occluder } from "./lights";
-import { track, untrack } from "./textures";
+import { textureOf, track, untrack } from "./textures";
 import type { Blend, Sink } from "./canvas";
+import { Air } from "./air";
+import { Focus } from "./focus";
+import { Forest } from "./forest";
+import { Terrain } from "./terrain";
+import { Weather } from "./wind";
 import { bakeCtx } from "../bake";
 
 // Owns the WebGL renderer and the world. Drawing comes in through GpuCanvas objects: one for
@@ -167,8 +172,23 @@ export class Run implements Sink {
   }
 }
 
+/** How far treetops slide against the ground as the view moves, per unit of their size. */
+const TREE_LIFT = 0.0009;
+
+/** The ground, trees and air, drawn by their own shaders. WebGL only; elsewhere they stay flat pictures. */
+export interface Nature {
+  weather: Weather;
+  terrain: Terrain;
+  forest: Forest;
+  /** the one big tree at the woodcutters' station */
+  crown: Forest;
+  air: Air;
+}
+
 export interface Layer {
   run: Run;
+  /** its turn among layers of the same kind, so they don't all rebuild on one frame */
+  slot: number;
   /** sim time it was last built */
   at: number;
   key?: string;
@@ -214,9 +234,27 @@ function ripples(): Texture {
   return new Texture({ source: new ImageSource({ resource: c, addressMode: "repeat" }) });
 }
 
+/** Make these the container's children, touching it only when they've changed. */
+function fill(box: Container, list: Container[]): void {
+  const kids = box.children;
+  let same = kids.length === list.length;
+  for (let i = 0; same && i < kids.length; i++) same = kids[i] === list[i];
+  if (same) return;
+  box.removeChildren();
+  if (list.length) box.addChild(...list);
+}
+
 export class Stage {
   readonly world = new Container();
   private root = new Container();
+  /** the camp itself, which can go out of focus */
+  private camp = new Container();
+  /** text and rings laid over it, which never do */
+  private over = new Container();
+  private sharpFrom = -1;
+  private focus: Focus | null = null;
+  /** how strongly things away from the middle blur, 0 to 1 */
+  depth = 0;
   private w = 1;
   private h = 1;
   private cam = { x: 0, y: 0 };
@@ -255,6 +293,8 @@ export class Stage {
   private casters: Container[] = [];
   private castAt = 0;
   shadows = true;
+  nature: Nature | null = null;
+  private slots: Record<string, number> = {};
   /** what gets drawn fresh this frame */
   readonly live: Run;
   readonly layers = new Map<string, Layer>();
@@ -263,7 +303,8 @@ export class Stage {
   private dpr = 1;
 
   private constructor(readonly renderer: Renderer) {
-    this.root.addChild(this.fxWorld, this.world);
+    this.camp.addChild(this.fxWorld, this.world);
+    this.root.addChild(this.camp, this.over);
     this.lightHolder.addChild(this.lightSprite);
     if (renderer.name === "webgl") {
       this.traced = new TracedLights();
@@ -293,7 +334,7 @@ export class Stage {
       canvas,
       preference: "webgl",
       antialias: true,
-      backgroundColor: 0x5f9e3c,
+      backgroundColor: 0x5c7638,
       width: Math.max(1, r.width),
       height: Math.max(1, r.height),
       resolution: 1,
@@ -319,6 +360,8 @@ export class Stage {
     this.world.position.set(w / 2 - x * zoom, h / 2 - y * zoom);
     this.fxWorld.scale.set(zoom);
     this.fxWorld.position.copyFrom(this.world.position);
+    this.over.scale.set(zoom);
+    this.over.position.copyFrom(this.world.position);
   }
 
   /** A light at world x,y reaching r units, in a 0xRRGGBB colour at strength a (0..1). */
@@ -363,6 +406,12 @@ export class Stage {
   /** Ray steps for light shadows; 0 turns them off. */
   set lightSteps(n: number) {
     if (this.traced) this.traced.steps = n;
+  }
+
+  /** Whatever's drawn after this stays in focus. */
+  sharpFromHere(): void {
+    this.live.cut();
+    this.sharpFrom = this.order.length;
   }
 
   /** Put the bloom (whatever was drawn into `glow` this frame) here in the order. */
@@ -421,8 +470,8 @@ export class Stage {
     if (!s || !this.shadows) return;
     const list = this.casters;
     if (!list.length) return;
-    // a handful each frame keeps the cost flat; a pass over the camp takes a few frames
-    for (let n = 0; n < 6 && this.castAt < list.length; n++, this.castAt++) {
+    // a few each frame keeps the cost flat; a pass over the camp takes several frames
+    for (let n = 0; n < 2 && this.castAt < list.length; n++, this.castAt++) {
       this.renderer.render({ container: list[this.castAt], target: s.raw, clear: this.castAt === 0, transform: s.at });
     }
     if (this.castAt >= list.length) {
@@ -468,6 +517,7 @@ export class Stage {
 
   beginFrame(dt = 0): void {
     this.order = [];
+    this.sharpFrom = -1;
     this.live.begin();
     this.glow.begin();
     this.nLights = 0;
@@ -479,7 +529,7 @@ export class Stage {
     this.rippleMap.position.set((this.time * 9) % 205, (this.time * 5) % 205);
   }
 
-  layer(id: string): Layer {
+  layer(id: string, kind = ""): Layer {
     let l = this.layers.get(id);
     if (!l) {
       const holder: { box: Container | null } = { box: null };
@@ -487,7 +537,7 @@ export class Stage {
         () => this.layerDetail(),
         (box) => (holder.box = box),
       );
-      l = { run, at: -1e9, builtDetail: 0, built: false };
+      l = { run, slot: (this.slots[kind] = (this.slots[kind] ?? -1) + 1), at: -1e9, builtDetail: 0, built: false };
       this.layers.set(id, l);
     }
     return l;
@@ -498,6 +548,27 @@ export class Stage {
     this.live.cut();
     const box = l.run.first;
     if (box) this.order.push(box);
+  }
+
+  /** Set up the ground, tree and air shaders, where the renderer can run them. */
+  grow(area: { x0: number; y0: number; x1: number; y1: number }, res: number, leaves: HTMLCanvasElement, form: HTMLCanvasElement): void {
+    if (this.renderer.name !== "webgl") return;
+    const weather = new Weather();
+    const trees = textureOf(leaves).source;
+    const shape = textureOf(form).source;
+    this.nature = {
+      weather,
+      terrain: new Terrain(weather, area, res),
+      forest: new Forest(weather, trees, shape, TREE_LIFT),
+      crown: new Forest(weather, trees, shape, 0),
+      air: new Air(weather),
+    };
+  }
+
+  /** Put something with its own shader at this point in the frame's drawing order. */
+  place(c: Container): void {
+    this.live.cut();
+    this.order.push(c);
   }
 
   dropLayers(): void {
@@ -516,13 +587,31 @@ export class Stage {
     }
     if (this.lightOn) this.renderLights();
     this.castShadows();
-    const kids = this.world.children;
-    let same = kids.length === this.order.length;
-    for (let i = 0; same && i < kids.length; i++) same = kids[i] === this.order[i];
-    if (!same) {
-      this.world.removeChildren();
-      if (this.order.length) this.world.addChild(...this.order);
-    }
+    const cut = this.sharpFrom < 0 ? this.order.length : this.sharpFrom;
+    fill(this.world, this.order.slice(0, cut));
+    fill(this.over, this.order.slice(cut));
+    this.focusOn();
     this.renderer.render(this.root);
+  }
+
+  /** Swap the camp for its depth-of-field picture while there's any blur to see. */
+  private focusOn(): void {
+    const on = this.depth > 0.02 && this.renderer.name === "webgl";
+    const { width, height } = this.renderer.screen;
+    if (this.focus && (!on || !this.focus.fits(width, height, this.dpr))) {
+      // kept through a drag, when the blur only goes for a moment
+      if (on) {
+        this.focus.destroy();
+        this.focus = null;
+      } else if (this.focus.view.parent) this.root.removeChild(this.focus.view);
+    }
+    if (!on) {
+      if (!this.camp.parent) this.root.addChildAt(this.camp, 0);
+      return;
+    }
+    this.focus ??= new Focus(width, height, this.dpr);
+    if (this.camp.parent) this.root.removeChild(this.camp);
+    if (!this.focus.view.parent) this.root.addChildAt(this.focus.view, 0);
+    this.focus.render(this.renderer, this.camp, this.depth);
   }
 }

@@ -1,18 +1,19 @@
 // The homestead stations, seen from above: the farm field, the herb meadow, the camp kitchen and
-// the brewery. Chunky shapes with bold outlines, and workers who walk to their next job rather
-// than popping there.
+// the brewery. The things in them are sculpted in props.ts; the people move as in body.ts.
 import type { Atlas } from "./atlas";
-import { shade } from "./atlas";
+import { shade } from "./paint";
 import type { Plot } from "../engine/farm";
 import { cropDef } from "../engine/farm";
-import type { Sprites } from "./sprites";
+import { between, beside, drawBody, labour, onTour, overheadBlow, tour, walking } from "./body";
+import type { Pt } from "./body";
+import { basket, bed, bottle, bottleRack, bundle, crossbar, fence, hoe, knife, morsel, paddle, pot, potRing, prepTable, prop, rosette, sack, sickle, vapour } from "./props";
+import { fbm, plain } from "./relief";
+import type { Skin } from "./relief";
 
 export interface Pen {
   ctx: CanvasRenderingContext2D;
   atlas: Atlas;
   time: number;
-  /** when set, small repeated bits (plants, clumps) are drawn from cached pictures */
-  sprites?: Sprites;
 }
 
 export const FIELD = { w: 150, h: 105 };
@@ -20,18 +21,12 @@ export const MEADOW = { w: 125, h: 92 };
 export const HEARTH = { w: 100, h: 72 };
 export const CAULDRON = { w: 105, h: 78 };
 
-const INK = "rgba(28,18,10,0.9)";
 const PLOT_W = 52;
 const PLOT_H = 38;
 
-const ease = (k: number) => k * k * (3 - 2 * k);
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
-
-function ink(ctx: CanvasRenderingContext2D, w = 2): void {
-  ctx.lineWidth = w;
-  ctx.strokeStyle = INK;
-  ctx.stroke();
-}
+/** Tools and food get turned, so they're lit from nearly overhead. */
+const HELD = { turns: true };
 
 function dropShadow(ctx: CanvasRenderingContext2D, x: number, y: number, rx: number, ry: number, a = 0.28): void {
   ctx.fillStyle = `rgba(20,12,4,${a})`;
@@ -49,119 +44,29 @@ export function plotSpot(i: number, n: number, x: number, y: number): { x: numbe
   return { x: x + (c - 1.5) * (PLOT_W + 12), y: y + (r - (rows - 1) / 2) * (PLOT_H + 14) };
 }
 
-/**
- * Someone who works a spot for a while, then walks to the next one. Returns where they are,
- * which way they're heading, and how long they've been at the current job.
- */
-function rounds(time: number, i: number, work: number, walk: number, spot: (k: number) => { x: number; y: number }) {
-  const period = work + walk;
-  const t = time + i * 2.3;
-  const k = Math.floor(t / period);
-  const into = t - k * period;
-  const a = spot(k);
-  if (into < work) return { x: a.x, y: a.y, walking: false, step: 0, work: into, dir: 0, k };
-  const b = spot(k + 1);
-  const u = ease((into - work) / walk);
-  return { x: lerp(a.x, b.x, u), y: lerp(a.y, b.y, u), walking: true, step: (into - work) * 9, work: 0, dir: Math.atan2(b.y - a.y, b.x - a.x), k };
-}
-
-/** Walk bob: a little squash and stretch with each step. */
-const bob = (walking: boolean, step: number) => (walking ? 1 + Math.abs(Math.sin(step)) * 0.06 : 1);
-
 // ---------- farm ----------
-
-function fence(p: Pen, x: number, y: number, w: number, h: number): void {
-  const { ctx } = p;
-  // two rails
-  for (const off of [-2.5, 2.5]) {
-    ctx.beginPath();
-    ctx.roundRect(x - w + off, y - h + off, w * 2 - off * 2, h * 2 - off * 2, 10);
-    ctx.lineWidth = 4.5;
-    ctx.strokeStyle = INK;
-    ctx.stroke();
-    ctx.lineWidth = 2.5;
-    ctx.strokeStyle = off < 0 ? "#a0703f" : "#8a5c32";
-    ctx.stroke();
-  }
-  const post = (px: number, py: number) => {
-    ctx.fillStyle = "rgba(20,12,4,0.3)";
-    ctx.beginPath();
-    ctx.arc(px + 2, py + 3, 5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(px, py, 4.6, 0, Math.PI * 2);
-    ctx.fillStyle = "#7a5230";
-    ctx.fill();
-    ink(ctx, 1.6);
-    ctx.fillStyle = "#b8895a";
-    ctx.beginPath();
-    ctx.arc(px - 1, py - 1, 2.4, 0, Math.PI * 2);
-    ctx.fill();
-  };
-  for (let i = 0; i <= 8; i++) {
-    const fx = x - w + 8 + (i / 8) * (w * 2 - 16);
-    post(fx, y - h);
-    post(fx, y + h);
-  }
-  for (let i = 1; i < 5; i++) {
-    const fy = y - h + (i / 5) * h * 2;
-    post(x - w, fy);
-    post(x + w, fy);
-  }
-}
 
 /** One crop plant: a sprout, then a leafy rosette, then the crop itself swelling up and ripening. */
 function plant(p: Pen, x: number, y: number, color: string, g: number, seed: number, ripePop: number): void {
   const { ctx } = p;
-  const sway = Math.sin(p.time * 1.6 + seed) * 0.08;
-  if (p.sprites) {
-    // growth and the ripe bounce in steps, and a handful of leaf turns, keep the set small
-    const gq = g >= 1 ? 1 : Math.min(0.95, Math.round(g * 20) / 20);
-    const pop = Math.round(ripePop * 3) / 3;
-    const turn = seed % 8;
-    p.sprites.draw(ctx, `plant|${color}|${gq}|${turn}|${pop}`, 14, x, y, sway, (c) => paintPlant(c, color, gq, turn, pop));
-    return;
-  }
+  // growth in steps and a few different plants keep the set of sculptures small
+  const step = g >= 1 ? 8 : Math.min(7, Math.floor(g * 8));
+  const k = step / 8;
+  const turn = seed & 3;
+  const size = 14;
   ctx.save();
   ctx.translate(x, y);
-  ctx.rotate(sway);
-  paintPlant(ctx, color, g, seed, ripePop);
+  ctx.rotate(Math.sin(p.time * 1.6 + seed) * 0.07);
+  if (ripePop > 0.02) ctx.scale(1 + ripePop * 0.07, 1 + ripePop * 0.07);
+  prop(ctx, `plant|${color}|${step}|${turn}`, size * 2, size * 2, 0, 0, rosette({
+    r: 3.2 + Math.min(1, k / 0.6) * 6,
+    leaves: k < 0.2 ? 3 : 5,
+    layers: k < 0.2 ? 1 : k < 0.5 ? 2 : 3,
+    seed: turn + 1,
+    fruit: k >= 0.55 ? (k >= 1 ? color : shade(color, -0.3)) : undefined,
+    size: 1.7 + (k - 0.55) * 5.4,
+  }), { shadow: 0.6 }, 4);
   ctx.restore();
-}
-
-function paintPlant(ctx: CanvasRenderingContext2D, color: string, g: number, seed: number, ripePop: number): void {
-  if (g < 0.2) {
-    // two little seed leaves
-    for (const s of [-1, 1]) {
-      ctx.beginPath();
-      ctx.ellipse(s * 2.4, 0, 2.6, 1.5, s * 0.5, 0, Math.PI * 2);
-      ctx.fillStyle = "#7cc45a";
-      ctx.fill();
-      ink(ctx, 0.9);
-    }
-    return;
-  }
-  const leaf = 3 + Math.min(1, g / 0.6) * 3.2;
-  for (let k = 0; k < 4; k++) {
-    const a = (k / 4) * Math.PI * 2 + seed;
-    ctx.beginPath();
-    ctx.ellipse(Math.cos(a) * leaf * 0.75, Math.sin(a) * leaf * 0.75, leaf, leaf * 0.5, a, 0, Math.PI * 2);
-    ctx.fillStyle = k % 2 ? "#5aa83e" : "#6dbb4a";
-    ctx.fill();
-    ink(ctx, 1);
-  }
-  if (g >= 0.55) {
-    const r = (1.8 + (Math.min(1, g) - 0.55) * 7) * (1 + ripePop * 0.25);
-    ctx.beginPath();
-    ctx.arc(0, 0, r, 0, Math.PI * 2);
-    ctx.fillStyle = g >= 1 ? color : shade(color, -0.3);
-    ctx.fill();
-    ink(ctx, 1.1);
-    ctx.fillStyle = "rgba(255,255,255,0.6)";
-    ctx.beginPath();
-    ctx.arc(-r * 0.35, -r * 0.35, r * 0.32, 0, Math.PI * 2);
-    ctx.fill();
-  }
 }
 
 function sparkle(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, a: number): void {
@@ -189,8 +94,8 @@ export function drawFieldBase(p: Pen, x: number, y: number, plots: Plot[]): void
   const h = Math.max(62, (rows * (PLOT_H + 14)) / 2 + 18);
   // packed earth inside the fence
   const ground = ctx.createLinearGradient(x, y - h, x, y + h);
-  ground.addColorStop(0, "rgba(150,108,62,0.5)");
-  ground.addColorStop(1, "rgba(120,84,46,0.5)");
+  ground.addColorStop(0, "rgba(112,84,54,0.5)");
+  ground.addColorStop(1, "rgba(96,70,44,0.5)");
   ctx.fillStyle = ground;
   ctx.beginPath();
   ctx.roundRect(x - w, y - h, w * 2, h * 2, 12);
@@ -198,40 +103,8 @@ export function drawFieldBase(p: Pen, x: number, y: number, plots: Plot[]): void
   for (let i = 0; i < n; i++) {
     const s = plotSpot(i, n, x, y);
     const plot = plots[i];
-    // raised bed: dark outline, rich soil, a lit top edge
-    ctx.fillStyle = "rgba(20,12,4,0.3)";
-    ctx.beginPath();
-    ctx.roundRect(s.x - PLOT_W / 2 + 3, s.y - PLOT_H / 2 + 4, PLOT_W, PLOT_H, 8);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.roundRect(s.x - PLOT_W / 2, s.y - PLOT_H / 2, PLOT_W, PLOT_H, 8);
-    const soil = ctx.createLinearGradient(s.x, s.y - PLOT_H / 2, s.x, s.y + PLOT_H / 2);
-    soil.addColorStop(0, "#7d5431");
-    soil.addColorStop(1, "#5c3c20");
-    ctx.fillStyle = soil;
-    ctx.fill();
-    ink(ctx, 2.2);
-    ctx.strokeStyle = "rgba(255,220,170,0.25)";
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(s.x - PLOT_W / 2 + 6, s.y - PLOT_H / 2 + 2.5);
-    ctx.lineTo(s.x + PLOT_W / 2 - 6, s.y - PLOT_H / 2 + 2.5);
-    ctx.stroke();
-    // furrows: a dark groove with a lit ridge under it
-    for (let f = -1; f <= 1; f++) {
-      ctx.strokeStyle = "rgba(35,20,8,0.55)";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(s.x - PLOT_W / 2 + 6, s.y + f * 10);
-      ctx.lineTo(s.x + PLOT_W / 2 - 6, s.y + f * 10);
-      ctx.stroke();
-      ctx.strokeStyle = "rgba(160,115,70,0.45)";
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(s.x - PLOT_W / 2 + 6, s.y + f * 10 + 2);
-      ctx.lineTo(s.x + PLOT_W / 2 - 6, s.y + f * 10 + 2);
-      ctx.stroke();
-    }
+    dropShadow(ctx, s.x, s.y, PLOT_W / 2 + 2, PLOT_H / 2 + 2, 0.18);
+    prop(ctx, `bed${i % 3}`, PLOT_W + 10, PLOT_H + 10, s.x, s.y, bed(PLOT_W, PLOT_H, (i % 3) + 1));
     const def = cropDef(plot?.crop ?? null);
     if (!def || !plot) continue;
     const g = Math.min(1, plot.grown);
@@ -243,7 +116,6 @@ export function drawFieldBase(p: Pen, x: number, y: number, plots: Plot[]): void
       ctx.roundRect(bx, by, 32, 5, 2.5);
       ctx.fillStyle = "rgba(0,0,0,0.5)";
       ctx.fill();
-      ink(ctx, 1.2);
       if (g > 0.02) {
         ctx.beginPath();
         ctx.roundRect(bx + 1, by + 1, 30 * g, 3, 1.5);
@@ -252,7 +124,7 @@ export function drawFieldBase(p: Pen, x: number, y: number, plots: Plot[]): void
       }
     }
   }
-  fence(p, x, y, w, h);
+  prop(ctx, `fence${h}`, w * 2 + 20, h * 2 + 20, x, y, fence(w * 2, h * 2));
 }
 
 /** The plants in each bed, swaying, and a sparkle over ripe ones. */
@@ -278,85 +150,72 @@ export function drawCrops(p: Pen, x: number, y: number, plots: Plot[]): void {
 }
 
 /**
- * Farmhands work a plot for a while, chopping the soil between the rows with a hoe, then walk
- * over to another plot. The hoe goes up (shorter from above), then bites in with a puff of dirt.
+ * Farmhands work along the edge of a bed with a hoe, both hands on it, then shoulder it and walk
+ * round by the lanes to another.
  */
 export function drawFarmhands(p: Pen, x: number, y: number, plots: Plot[], count: number, hoeColor: string): void {
   const { ctx, atlas } = p;
   const n = Math.max(4, plots.length);
+  const blade = hoe(hoeColor);
+  const drawHoe = () => prop(ctx, `hoe|${hoeColor}`, 30, 12, 14, 0, blade, HELD, 4);
   for (let i = 0; i < count; i++) {
-    const side = i % 2 === 0 ? -1 : 1;
-    const spot = (k: number) => {
-      const s = plotSpot((k * 3 + i * 5) % n, n, x, y);
-      return { x: s.x + side * (PLOT_W / 2 + 9), y: s.y + ((i * 7) % 3 - 1) * 9 };
-    };
-    const w = rounds(p.time, i, 6.5, 1.8, spot);
-    const face = w.walking ? w.dir : side < 0 ? 0 : Math.PI;
-    atlas.draw(ctx, "softshadow", w.x + 3, w.y + 5, 0.36);
-    if (!w.walking) {
-      const u = (w.work / 1.05) % 1;
-      // wind up slow, chop fast, a beat in the dirt
-      const lift = u < 0.55 ? ease(u / 0.55) : u < 0.68 ? 1 - ease((u - 0.55) / 0.13) : 0;
-      const reach = 8 + (1 - lift) * 9;
-      ctx.save();
-      ctx.translate(w.x, w.y);
-      ctx.rotate(face);
-      ctx.scale(1 - lift * 0.35, 1);
-      ctx.beginPath();
-      ctx.moveTo(4, 2);
-      ctx.lineTo(4 + reach, 2);
-      ctx.lineWidth = 4;
-      ctx.strokeStyle = INK;
-      ctx.stroke();
-      ctx.lineWidth = 2.4;
-      ctx.strokeStyle = "#a8743f";
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.roundRect(4 + reach - 1, -3, 4, 10, 1.5);
-      ctx.fillStyle = hoeColor;
-      ctx.fill();
-      ink(ctx, 1.2);
-      ctx.restore();
-      atlas.draw(ctx, "farmhand", w.x, w.y, 1, face);
-      // dirt kicked up where the blade lands
-      if (u > 0.66 && u < 0.95) {
-        const k = (u - 0.66) / 0.29;
-        const dx = w.x + Math.cos(face) * (reach + 8);
-        const dy = w.y + Math.sin(face) * 2 + 2;
-        ctx.fillStyle = `rgba(120,82,46,${0.8 * (1 - k)})`;
-        for (let c = 0; c < 3; c++) {
-          ctx.beginPath();
-          ctx.arc(dx + (c - 1) * 4 * k, dy - k * 6 - c, Math.max(0.3, 2.2 - k), 0, Math.PI * 2);
-          ctx.fill();
-        }
+    // everyone on the same round, spread out along it, so they don't end up in a heap
+    const round = tour(`farm|${x},${y}|${n}`, () => ({
+      stops: Array.from({ length: n }, (_, k) => {
+        const at = (k * (n % 3 ? 3 : 5)) % n;
+        const s = plotSpot(at, n, x, y);
+        const side = k % 2 ? 1 : -1;
+        return { x: s.x + side * (PLOT_W / 2 + 7), y: s.y + ((k * 7) % 3 - 1) * 9, face: side < 0 ? 0 : Math.PI, work: 8 };
+      }),
+      // up the lane, along between the rows, and down the next lane: never over the crops
+      via: (a, b) => {
+        if (Math.abs(a.x - b.x) < 1) return [];
+        const row = plotSpot(0, n, x, y).y;
+        const gap = PLOT_H + 14;
+        const between = row + (Math.floor((Math.min(a.y, b.y) - row) / gap + 0.5) + 0.5) * gap;
+        return [{ x: a.x, y: between }, { x: b.x, y: between }];
+      },
+    }));
+    const w = onTour(round, p.time + (i / count) * round.total);
+    if (w.walking) {
+      const s = walking(w.x, w.y, w.face, w.phase, w.ease, "right");
+      const grip = s.right!;
+      drawBody(ctx, atlas, "farmhand", s.x, s.y, s, () => {
+        // over the shoulder, blade behind
+        ctx.save();
+        ctx.translate(grip.x, grip.y);
+        ctx.rotate(w.face + Math.PI + 0.16);
+        ctx.scale(0.86, 1);
+        drawHoe();
+        ctx.restore();
+      });
+      continue;
+    }
+    const { u, rest } = labour(p.time, i, 1.5);
+    const mark = beside(w.x, w.y, w.face, 28 - (u > 0.64 ? Math.sin(Math.min(1, (u - 0.64) / 0.3) * Math.PI) * 4 : 0), 0.5);
+    overheadBlow(ctx, atlas, "farmhand", { x: w.x, y: w.y, face: w.face, u, rest: Math.max(rest, 1 - w.settled), at: mark, tool: drawHoe, grip: 9.5 });
+    // dirt kicked up where the blade lands
+    if (rest === 0 && w.settled > 0.9 && u > 0.62 && u < 0.92) {
+      const k = (u - 0.62) / 0.3;
+      ctx.fillStyle = `rgba(74,50,30,${0.85 * (1 - k)})`;
+      for (let c = 0; c < 5; c++) {
+        const a = c * 1.9 + i;
+        ctx.beginPath();
+        ctx.arc(mark.x + Math.cos(a) * 7 * k, mark.y + Math.sin(a) * 4 * k - Math.sin(k * Math.PI) * 5, 1.5 - k * 0.7 - (c % 2) * 0.4, 0, Math.PI * 2);
+        ctx.fill();
       }
-    } else {
-      // hoe carried over the shoulder
-      ctx.save();
-      ctx.translate(w.x, w.y);
-      ctx.rotate(face - 0.6);
-      ctx.beginPath();
-      ctx.moveTo(-6, 4);
-      ctx.lineTo(10, 4);
-      ctx.lineWidth = 2.4;
-      ctx.strokeStyle = "#a8743f";
-      ctx.stroke();
-      ctx.fillStyle = hoeColor;
-      ctx.fillRect(9, 1, 3, 7);
-      ctx.restore();
-      atlas.draw(ctx, "farmhand", w.x, w.y, bob(true, w.step), face + Math.sin(w.step) * 0.08);
     }
   }
 }
 
 // ---------- meadow ----------
 
-const CLUMPS = 7;
+const CLUMPS = 11;
 
 /** Fixed clump spots, golden-angle spread so they never line up. */
 function clumpSpot(i: number, x: number, y: number): { x: number; y: number } {
   const a = i * 2.39996;
-  const r = 22 + ((i * 37) % 70);
+  const r = 30 + ((i * 37) % 71);
   return { x: x + Math.cos(a) * r * 1.05, y: y + Math.sin(a) * r * 0.72 };
 }
 
@@ -364,162 +223,89 @@ export function drawMeadow(p: Pen, x: number, y: number, color: string, level: n
   const { ctx } = p;
   // a soft lighter patch of long grass
   const g = ctx.createRadialGradient(x, y, 10, x, y, MEADOW.w);
-  g.addColorStop(0, "rgba(170,220,110,0.5)");
-  g.addColorStop(1, "rgba(170,220,110,0)");
+  g.addColorStop(0, "rgba(140,165,90,0.35)");
+  g.addColorStop(1, "rgba(140,165,90,0)");
   ctx.fillStyle = g;
   ctx.beginPath();
   ctx.ellipse(x, y, MEADOW.w, MEADOW.h, 0, 0, Math.PI * 2);
   ctx.fill();
-  const clumps = CLUMPS + Math.min(6, Math.floor(level / 15));
+  const clumps = CLUMPS + Math.min(5, Math.floor(level / 15));
   for (let i = 0; i < clumps; i++) {
     const c = clumpSpot(i, x, y);
     const sway = Math.sin(p.time * 1.3 + i) * 0.1;
-    dropShadow(ctx, c.x, c.y, 10, 7, 0.22);
-    if (p.sprites) {
-      p.sprites.draw(ctx, `clump|${color}|${i}`, 14, c.x, c.y, sway, (g) => paintClump(g, color, i));
-      continue;
-    }
+    dropShadow(ctx, c.x, c.y, 10, 7, 0.2);
     ctx.save();
     ctx.translate(c.x, c.y);
     ctx.rotate(sway);
-    paintClump(ctx, color, i);
+    prop(ctx, `clump|${color}|${i % 5}`, 34, 34, 0, 0, rosette({ r: 12.5, leaves: 8, layers: 4, seed: i % 5 + 2, color: "#547d3a", wide: 0.3, fruit: color, fruits: 5, size: 1.7 }), undefined, 4);
     ctx.restore();
   }
   dryingRack(p, x, y, color);
 }
 
-/** A herb clump at 0,0: a ring of leaves with the herb's berries in the middle. */
-function paintClump(ctx: CanvasRenderingContext2D, color: string, i: number): void {
-  {
-    for (let k = 0; k < 6; k++) {
-      const b = (k / 6) * Math.PI * 2 + i;
-      ctx.beginPath();
-      ctx.ellipse(Math.cos(b) * 5.5, Math.sin(b) * 4.5, 6.5, 3, b, 0, Math.PI * 2);
-      ctx.fillStyle = k % 2 ? "#4f9a3c" : "#62b04a";
-      ctx.fill();
-      ink(ctx, 1.1);
-    }
-    for (let k = 0; k < 4; k++) {
-      const b = (k / 4) * Math.PI * 2 + i * 0.7;
-      ctx.beginPath();
-      ctx.arc(Math.cos(b) * 4, Math.sin(b) * 3, 2.6, 0, Math.PI * 2);
-      ctx.fillStyle = color;
-      ctx.fill();
-      ink(ctx, 0.9);
-    }
-    ctx.fillStyle = "rgba(255,255,255,0.55)";
-    ctx.beginPath();
-    ctx.arc(-1.5, -1.5, 1.4, 0, Math.PI * 2);
-    ctx.fill();
-  }
-}
-
 function dryingRack(p: Pen, x: number, y: number, color: string): void {
   const { ctx } = p;
-  // drying rack with bundles swinging a little
   const rx = x + MEADOW.w * 0.62;
   const ry = y - MEADOW.h * 0.55;
-  dropShadow(ctx, rx, ry + 6, 30, 6, 0.2);
-  ctx.beginPath();
-  ctx.moveTo(rx - 28, ry);
-  ctx.lineTo(rx + 28, ry);
-  ctx.lineWidth = 5;
-  ctx.strokeStyle = INK;
-  ctx.stroke();
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = "#8a5c32";
-  ctx.stroke();
-  for (const dx of [-28, 28]) {
-    ctx.beginPath();
-    ctx.arc(rx + dx, ry, 3.5, 0, Math.PI * 2);
-    ctx.fillStyle = "#6b4426";
-    ctx.fill();
-    ink(ctx, 1.2);
-  }
+  dropShadow(ctx, rx, ry + 8, 30, 6, 0.24);
+  prop(ctx, "crossbar56", 70, 14, rx, ry, crossbar(56));
   for (let k = 0; k < 4; k++) {
-    const swing = Math.sin(p.time * 1.7 + k) * 0.12;
     ctx.save();
-    ctx.translate(rx - 18 + k * 12, ry + 1);
-    ctx.rotate(swing);
-    ctx.beginPath();
-    ctx.ellipse(0, 6, 3.8, 6.5, 0, 0, Math.PI * 2);
-    ctx.fillStyle = shade(color, -0.25 + k * 0.08);
-    ctx.fill();
-    ink(ctx, 1);
-    ctx.fillStyle = "#c9a26e";
-    ctx.fillRect(-2.5, 0, 5, 2);
+    ctx.translate(rx - 18 + k * 12, ry);
+    ctx.rotate(Math.sin(p.time * 1.7 + k) * 0.12);
+    prop(ctx, `bundle|${color}|${k}`, 10, 18, 0, 7, bundle(color, k), undefined, 4);
     ctx.restore();
   }
 }
 
 /**
- * Herbalists go clump to clump: crouch, snip a few stems with a sickle, drop them in the basket
- * on their arm, then stand and walk to the next.
+ * Herbalists go clump to clump: get down beside one, gather a handful of stems, cut them with a
+ * sickle and lay them in the basket, then pick it up and walk to the next.
  */
-export function drawHerbalists(p: Pen, x: number, y: number, count: number, sickle: string, color: string): void {
+export function drawHerbalists(p: Pen, x: number, y: number, count: number, blade: string, color: string): void {
   const { ctx, atlas } = p;
+  const cane = (at: Pt) => prop(ctx, `basket|${color}`, 14, 14, at.x, at.y, basket(color), HELD, 4);
   for (let i = 0; i < count; i++) {
-    const clumpOf = (k: number) => clumpSpot((k * 3 + i * 4) % CLUMPS, x, y);
-    const spot = (k: number) => {
-      const c = clumpOf(k);
-      // kneel just off the clump, on the side toward the middle
-      const a = Math.atan2(y - c.y, x - c.x);
-      return { x: c.x + Math.cos(a) * 15, y: c.y + Math.sin(a) * 12 };
-    };
-    const w = rounds(p.time, i, 5, 2.2, spot);
-    const target = clumpOf(w.k);
-    const face = w.walking ? w.dir : Math.atan2(target.y - w.y, target.x - w.x);
-    atlas.draw(ctx, "softshadow", w.x + 3, w.y + 5, 0.34);
-    // basket on the far arm
-    const bx = w.x - Math.sin(face) * 9;
-    const by = w.y + Math.cos(face) * 9;
-    ctx.beginPath();
-    ctx.arc(bx, by, 5, 0, Math.PI * 2);
-    ctx.fillStyle = "#c08a4a";
-    ctx.fill();
-    ink(ctx, 1.3);
-    ctx.beginPath();
-    ctx.arc(bx, by, 3.2, 0, Math.PI * 2);
-    ctx.fillStyle = color;
-    ctx.fill();
-    if (!w.walking) {
-      // short sweeps across the stems, then a pause to drop them in the basket
-      const u = (w.work / 1.25) % 1;
-      const sweep = u < 0.6 ? Math.sin((u / 0.6) * Math.PI * 2) * 0.7 : 0.9;
-      ctx.save();
-      ctx.translate(w.x, w.y);
-      ctx.rotate(face + sweep * 0.6);
-      ctx.beginPath();
-      ctx.moveTo(5, 3);
-      ctx.lineTo(11, 3);
-      ctx.lineWidth = 2.4;
-      ctx.strokeStyle = "#8a5c32";
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(14, 3, 4.2, -Math.PI * 0.9, Math.PI * 0.2);
-      ctx.lineWidth = 3.4;
-      ctx.strokeStyle = INK;
-      ctx.stroke();
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = sickle;
-      ctx.stroke();
-      ctx.restore();
-      // crouched: a touch smaller, leaning in
-      atlas.draw(ctx, "herbalist", w.x + Math.cos(face) * 1.5, w.y + Math.sin(face) * 1.5, 0.92, face);
-      // a sprig flying to the basket after each pass
-      if (u > 0.6 && u < 0.9) {
-        const k = (u - 0.6) / 0.3;
-        const sx = lerp(w.x + Math.cos(face) * 14, bx, k);
-        const sy = lerp(w.y + Math.sin(face) * 14, by, k) - Math.sin(k * Math.PI) * 8;
-        ctx.beginPath();
-        ctx.ellipse(sx, sy, 3, 1.6, k * 4, 0, Math.PI * 2);
-        ctx.fillStyle = color;
-        ctx.fill();
-        ink(ctx, 0.8);
-      }
-    } else {
-      atlas.draw(ctx, "herbalist", w.x, w.y, bob(true, w.step), face + Math.sin(w.step) * 0.08);
+    // everyone on the same round, spread out along it, so no two pick the same clump
+    const round = tour(`herbs|${x},${y}`, () => ({
+      stops: Array.from({ length: CLUMPS }, (_, k) => {
+        const c = clumpSpot((k * 3) % CLUMPS, x, y);
+        // just off the clump, on whichever side has more room
+        const a = Math.atan2(c.y - y, c.x - x) + (Math.hypot(c.x - x, c.y - y) > 60 ? Math.PI : 0);
+        const at = { x: c.x + Math.cos(a) * 16, y: c.y + Math.sin(a) * 15 };
+        return { ...at, face: Math.atan2(c.y - at.y, c.x - at.x), work: 7 };
+      }),
+    }));
+    const w = onTour(round, p.time + (i / count) * round.total);
+    if (w.walking) {
+      const s = walking(w.x, w.y, w.face, w.phase, w.ease, "right");
+      const held = beside(s.x, s.y, w.face, 9, 6);
+      drawBody(ctx, atlas, "herbalist", s.x, s.y, { ...s, right: held }, () => cane(held));
+      continue;
     }
+    const down = w.settled;
+    const basketAt = beside(w.x, w.y, w.face, lerp(9, 5, down), lerp(6, -14, down));
+    if (down > 0.5) cane(basketAt);
+    // reach in and gather, draw the blade through, carry the stems across
+    const u = (w.work / 2.3) % 1;
+    const plantAt = beside(w.x, w.y, w.face, 12, -1.5);
+    const rest = beside(w.x, w.y, w.face, 8, 5);
+    const cut = u < 0.35 ? 0 : u < 0.55 ? (u - 0.35) / 0.2 : u < 0.7 ? 1 - (u - 0.55) / 0.15 : 0;
+    const bladeAt = between(rest, beside(w.x, w.y, w.face, 11.5, 0.5), cut);
+    const away = u < 0.55 ? 0 : u < 0.75 ? (u - 0.55) / 0.2 : u < 0.82 ? 1 : 1 - (u - 0.82) / 0.18;
+    const gather = u < 0.55 ? Math.sin(Math.min(1, u / 0.3) * 1.57) : 1;
+    const e = away * away * (3 - 2 * away);
+    const left = between(between(beside(w.x, w.y, w.face, 7, -5), plantAt, gather), basketAt, e);
+    const sway = Math.sin(u * Math.PI * 2) * 0.08;
+    const face = w.face;
+    drawBody(ctx, atlas, "herbalist", w.x, w.y, { face, crouch: down, twist: (sway - e * 0.4) * down, look: -e * 0.5, left: between(beside(w.x, w.y, face, 4, -9), left, down), right: bladeAt, lean: 1.5 * down }, () => {
+      ctx.save();
+      ctx.translate(bladeAt.x, bladeAt.y);
+      ctx.rotate(face - 0.35 - cut * 0.9);
+      prop(ctx, `sickle|${blade}`, 20, 14, 7, 0, sickle(blade), HELD, 4);
+      ctx.restore();
+      if (u > 0.5 && u < 0.78 && down > 0.9) prop(ctx, `sprig|${color}`, 10, 18, left.x, left.y, bundle(color, 9), HELD, 4);
+    });
   }
 }
 
@@ -544,50 +330,29 @@ function fire(p: Pen, x: number, y: number, size: number): void {
 }
 
 function stoneRing(p: Pen, x: number, y: number, r: number): void {
-  const { ctx } = p;
-  ctx.fillStyle = "rgba(30,20,12,0.55)";
-  ctx.beginPath();
-  ctx.ellipse(x, y, r, r * 0.85, 0, 0, Math.PI * 2);
-  ctx.fill();
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * Math.PI * 2;
-    const sx = x + Math.cos(a) * r;
-    const sy = y + Math.sin(a) * r * 0.85;
-    dropShadow(ctx, sx, sy, 7, 5.5, 0.25);
-    ctx.beginPath();
-    ctx.ellipse(sx, sy, 7.5, 6, a, 0, Math.PI * 2);
-    ctx.fillStyle = shade("#9a948c", ((i * 7) % 5) * 0.05 - 0.1);
-    ctx.fill();
-    ink(ctx, 1.6);
-    ctx.fillStyle = "rgba(255,255,255,0.3)";
-    ctx.beginPath();
-    ctx.ellipse(sx - 2, sy - 2, 3, 2, a, 0, Math.PI * 2);
-    ctx.fill();
-  }
+  dropShadow(p.ctx, x, y, r + 7, r * 0.85 + 7, 0.2);
+  prop(p.ctx, `potring${r}`, r * 2 + 24, r * 2 + 24, x, y, potRing(r));
 }
 
-/** A pot seen from above: thick rim, bubbling surface in the brew's colour. Bubbles swell and pop. */
-function pot(p: Pen, x: number, y: number, r: number, color: string): void {
+/** An iron pot from above, whatever's in it simmering. Bubbles swell and pop. */
+function kettle(p: Pen, x: number, y: number, r: number, color: string): void {
   const { ctx, time } = p;
-  dropShadow(ctx, x, y, r, r, 0.35);
-  ctx.beginPath();
-  ctx.arc(x, y, r, 0, Math.PI * 2);
-  ctx.fillStyle = "#3a3430";
-  ctx.fill();
-  ink(ctx, 2.4);
-  ctx.beginPath();
-  ctx.arc(x, y, r - 2.5, -Math.PI * 0.95, -Math.PI * 0.35);
-  ctx.strokeStyle = "rgba(255,255,255,0.28)";
-  ctx.lineWidth = 2;
-  ctx.stroke();
+  dropShadow(ctx, x + 1, y + 2, r, r, 0.4);
+  prop(ctx, `pot${r}`, r * 2 + 16, r * 2 + 16, x, y, pot(r));
   const g = ctx.createRadialGradient(x - r * 0.3, y - r * 0.3, 1, x, y, r * 0.8);
-  g.addColorStop(0, shade(color, 0.35));
-  g.addColorStop(1, shade(color, -0.3));
+  g.addColorStop(0, shade(color, -0.08));
+  g.addColorStop(0.7, shade(color, -0.32));
+  g.addColorStop(1, shade(color, -0.62));
   ctx.fillStyle = g;
   ctx.beginPath();
-  ctx.arc(x, y, r * 0.78, 0, Math.PI * 2);
+  ctx.arc(x, y, r * 0.77, 0, Math.PI * 2);
   ctx.fill();
-  ink(ctx, 1.2);
+  // the sky on the surface, sliding as it's stirred
+  ctx.strokeStyle = "rgba(255,255,255,0.16)";
+  ctx.lineWidth = r * 0.09;
+  ctx.beginPath();
+  ctx.arc(x, y, r * 0.55, -2.7 + Math.sin(time * 0.9) * 0.2, -1.7 + Math.sin(time * 1.2) * 0.25);
+  ctx.stroke();
   for (let i = 0; i < 5; i++) {
     const per = 1.1 + (i % 3) * 0.3;
     const u = ((time + i * 0.41) / per) % 1;
@@ -601,19 +366,19 @@ function pot(p: Pen, x: number, y: number, r: number, color: string): void {
       const br = 1 + (u / 0.8) * r * 0.16;
       ctx.beginPath();
       ctx.arc(bx, by, br, 0, Math.PI * 2);
-      ctx.fillStyle = shade(color, 0.25);
+      ctx.fillStyle = shade(color, -0.12);
       ctx.fill();
-      ctx.strokeStyle = "rgba(20,12,4,0.5)";
-      ctx.lineWidth = 0.8;
+      ctx.strokeStyle = "rgba(255,255,255,0.2)";
+      ctx.lineWidth = 0.5;
       ctx.stroke();
-      ctx.fillStyle = "rgba(255,255,255,0.7)";
+      ctx.fillStyle = "rgba(255,255,255,0.5)";
       ctx.beginPath();
-      ctx.arc(bx - br * 0.35, by - br * 0.35, br * 0.3, 0, Math.PI * 2);
+      ctx.arc(bx - br * 0.35, by - br * 0.35, br * 0.22, 0, Math.PI * 2);
       ctx.fill();
     } else {
       // pop: a ring that spreads and fades
       const k = (u - 0.8) / 0.2;
-      ctx.strokeStyle = `rgba(255,255,255,${0.6 * (1 - k)})`;
+      ctx.strokeStyle = `rgba(255,255,255,${0.25 * (1 - k)})`;
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.arc(bx, by, r * 0.16 + k * 4, 0, Math.PI * 2);
@@ -626,10 +391,7 @@ function steam(p: Pen, x: number, y: number, rgb: string, n: number, height: num
   const { ctx, time } = p;
   for (let i = 0; i < n; i++) {
     const u = (time * 0.32 + i / n) % 1;
-    ctx.fillStyle = `rgba(${rgb},${0.28 * Math.sin(u * Math.PI)})`;
-    ctx.beginPath();
-    ctx.arc(x + Math.sin(time * 0.9 + i * 2) * 6 + u * 10, y - u * height, 6 + u * 12, 0, Math.PI * 2);
-    ctx.fill();
+    vapour(ctx, rgb, x + Math.sin(time * 0.9 + i * 2) * 5 + u * 10, y - u * height, 9 + u * 17, 0.5 * Math.sin(u * Math.PI), i * 1.7 + u * 0.8);
   }
 }
 
@@ -639,181 +401,162 @@ export function drawHearth(p: Pen, x: number, y: number, stew: string, spit: boo
   const fx = x - 30;
   stoneRing(p, fx, y, 32);
   fire(p, fx, y, 1);
-  pot(p, fx, y, 17, stew);
+  kettle(p, fx, y, 17, stew);
   if (spit) {
-    // a spit over the coals with something turning on it
-    for (const dx of [-38, 38]) {
-      ctx.beginPath();
-      ctx.arc(fx + dx, y + 22, 3, 0, Math.PI * 2);
-      ctx.fillStyle = "#4a3320";
-      ctx.fill();
-      ink(ctx, 1.2);
-    }
-    ctx.beginPath();
-    ctx.moveTo(fx - 38, y + 22);
-    ctx.lineTo(fx + 38, y + 22);
-    ctx.lineWidth = 4;
-    ctx.strokeStyle = INK;
-    ctx.stroke();
-    ctx.lineWidth = 2.2;
-    ctx.strokeStyle = "#6b4a2b";
-    ctx.stroke();
+    // a spit over the coals with a roast turning on it
+    dropShadow(ctx, fx, y + 26, 40, 4, 0.22);
+    prop(ctx, "crossbar76", 90, 14, fx, y + 22, crossbar(76));
     const turn = Math.sin(time * 1.5);
-    ctx.beginPath();
-    ctx.ellipse(fx + 14, y + 22, 9, 5 + turn * 1.2, 0, 0, Math.PI * 2);
-    ctx.fillStyle = shade("#b8652e", turn * 0.12);
-    ctx.fill();
-    ink(ctx, 1.4);
+    ctx.save();
+    ctx.translate(fx + 14, y + 22);
+    ctx.scale(1, 1 + turn * 0.1);
+    prop(ctx, "roast", 26, 18, 0, 0, (t) => {
+      const meat = morselSkin("#8a4a26");
+      t.ball(12, 9, 9.5, 5.6, 9, 0, meat);
+      t.ball(19, 9, 4, 3.4, 6, 0, meat);
+    }, HELD, 4);
+    ctx.restore();
   }
   steam(p, fx, y - 6, "245,240,235", 4, 44);
-  // prep table
   const tx = x + 52;
-  ctx.fillStyle = "rgba(20,12,4,0.3)";
-  ctx.beginPath();
-  ctx.roundRect(tx - 22, y - 30, 50, 66, 5);
-  ctx.fill();
-  ctx.beginPath();
-  ctx.roundRect(tx - 25, y - 34, 50, 66, 5);
-  ctx.fillStyle = "#9a6a3e";
-  ctx.fill();
-  ink(ctx, 2.2);
-  ctx.strokeStyle = "rgba(60,36,16,0.45)";
-  ctx.lineWidth = 1;
-  for (const dy of [-12, 10]) {
-    ctx.beginPath();
-    ctx.moveTo(tx - 23, y + dy);
-    ctx.lineTo(tx + 23, y + dy);
-    ctx.stroke();
-  }
-  ctx.fillStyle = "rgba(255,230,190,0.25)";
-  ctx.fillRect(tx - 22, y - 32, 44, 3);
-  // chopping board with today's ingredients
-  ctx.beginPath();
-  ctx.roundRect(tx - 14, y - 12, 28, 20, 4);
-  ctx.fillStyle = "#d8b47e";
-  ctx.fill();
-  ink(ctx, 1.4);
-  veg.slice(0, 3).forEach((c, i) => {
-    ctx.beginPath();
-    ctx.arc(tx - 7 + i * 7, y + 18 + (i % 2) * 4, 3.6, 0, Math.PI * 2);
-    ctx.fillStyle = c;
-    ctx.fill();
-    ink(ctx, 1);
-  });
-  // diced bits on the board
-  ctx.fillStyle = veg[0] ?? "#e08a3a";
-  for (let i = 0; i < 5; i++) ctx.fillRect(tx - 9 + (i % 3) * 5, y - 7 + Math.floor(i / 3) * 6, 3, 3);
+  dropShadow(ctx, tx, y, 28, 36, 0.24);
+  prop(ctx, "preptable", 62, 78, tx, y - 1, prepTable);
+  // today's ingredients, some already diced
+  veg.slice(0, 3).forEach((c, i) => prop(ctx, `morsel|${c}`, 10, 10, tx - 9 + i * 8, y + 17 + (i % 2) * 5, morsel(c), undefined, 4));
+  const diced = morsel(veg[0] ?? "#e08a3a");
+  for (let i = 0; i < 6; i++) prop(ctx, `morsel|${veg[0] ?? "#e08a3a"}`, 4, 4, tx - 7 + (i % 3) * 4, y - 5 + Math.floor(i / 3) * 5 + (i % 2), diced, undefined, 10);
 }
 
-/**
- * Someone fetching from one spot and tossing it in at another: carries the item out, flicks it
- * into the pot in a little arc, walks back empty-handed.
- */
-function fetcher(p: Pen, sprite: string, i: number, from: { x: number; y: number }, to: { x: number; y: number }, pot: { x: number; y: number }, item: string): void {
-  const { ctx, atlas } = p;
-  const w = rounds(p.time, i, 1.4, 2.6, (k) => (k % 2 ? to : from));
-  const loaded = w.k % 2 === 0;
-  const at = w.k % 2 === 1;
-  const face = w.walking ? w.dir : at ? Math.atan2(pot.y - w.y, pot.x - w.x) : Math.atan2(from.y - to.y, from.x - to.x);
-  atlas.draw(ctx, "softshadow", w.x + 3, w.y + 5, 0.36);
-  atlas.draw(ctx, sprite, w.x, w.y, bob(w.walking, w.step), face + (w.walking ? Math.sin(w.step) * 0.08 : 0));
-  const blob = (bx: number, by: number) => {
-    ctx.beginPath();
-    ctx.arc(bx, by, 3.4, 0, Math.PI * 2);
-    ctx.fillStyle = item;
-    ctx.fill();
-    ink(ctx, 1);
+/** Browned, with darker patches. */
+const morselSkin = (color: string): Skin => {
+  const base = plain(color, 0.45, 0.6);
+  return (u, v, h, o) => {
+    base(u, v, h, o);
+    const k = 0.7 + fbm(u * 0.4, v * 0.4) * 0.6;
+    o.r *= k;
+    o.g *= k;
+    o.b *= k;
   };
-  if (loaded) blob(w.x + Math.cos(face) * 9, w.y + Math.sin(face) * 9);
-  else if (at && w.work < 0.6) {
-    // the toss
-    const k = w.work / 0.6;
-    const sx = w.x + Math.cos(face) * 9;
-    const sy = w.y + Math.sin(face) * 9;
-    blob(lerp(sx, pot.x, k), lerp(sy, pot.y, k) - Math.sin(k * Math.PI) * 14);
+};
+
+/**
+ * Someone fetching from one spot and tossing it in at another: picks the item up in both hands,
+ * carries it over, flicks it into the pot, walks back empty-handed.
+ */
+function fetcher(p: Pen, who: string, i: number, from: Pt, to: Pt, into: Pt, item: string): void {
+  const { ctx, atlas } = p;
+  const round = tour(`${who}|fetch|${i}|${from.x},${from.y}`, () => ({
+    stops: [
+      { ...from, face: Math.atan2(from.y - to.y, from.x - to.x), work: 2.2 },
+      { ...to, face: Math.atan2(into.y - to.y, into.x - to.x), work: 1.8 },
+    ],
+  }));
+  const w = onTour(round, p.time + i * 2.7);
+  const blob = (at: Pt) => prop(ctx, `morsel|${item}`, 10, 10, at.x, at.y, morsel(item), HELD, 4);
+  if (w.walking) {
+    const loaded = w.k === 0;
+    const s = walking(w.x, w.y, w.face, w.phase, w.ease, loaded ? "both" : undefined);
+    drawBody(ctx, atlas, who, s.x, s.y, s, loaded ? () => blob(beside(s.x, s.y, w.face, 10, 0)) : undefined);
+    return;
   }
+  if (w.k === 0) {
+    // bend down, take hold, straighten up
+    const bend = Math.sin(Math.min(1, w.work / 2) * Math.PI);
+    const hands = beside(w.x, w.y, w.face, 8 + bend * 5, 0);
+    drawBody(ctx, atlas, who, w.x, w.y, { face: w.face, crouch: bend, left: beside(hands.x, hands.y, w.face, 0, -3), right: beside(hands.x, hands.y, w.face, 0, 3) }, w.work > 1 ? () => blob(hands) : undefined);
+    return;
+  }
+  // swing back, then throw: it leaves the hands at 0.7s
+  const u = w.work;
+  const cast = u < 0.45 ? -Math.sin((u / 0.45) * 1.57) : u < 0.7 ? lerp(-1, 1, (u - 0.45) / 0.25) : Math.max(0, 1 - (u - 0.7) / 0.6);
+  const hands = beside(w.x, w.y, w.face, 9 + cast * 3.4, 0);
+  drawBody(ctx, atlas, who, w.x, w.y, { face: w.face, lean: cast * 1.8, left: beside(hands.x, hands.y, w.face, 0, -3.2), right: beside(hands.x, hands.y, w.face, 0, 3.2) }, u < 0.7 ? () => blob(hands) : undefined);
+  if (u >= 0.7 && u < 1.25) {
+    const k = (u - 0.7) / 0.55;
+    const at = beside(w.x, w.y, w.face, 12.4, 0);
+    blob({ x: lerp(at.x, into.x, k), y: lerp(at.y, into.y, k) - Math.sin(k * Math.PI) * 13 });
+  }
+}
+
+/** Someone working a long pole round a pot with both hands, the whole body following it. */
+function stirrer(p: Pen, who: string, around: Pt, a: number, out: number, r: number, speed: number, blade: number, color: string): void {
+  const { ctx, atlas } = p;
+  // not a machine: the pace drifts
+  const st = p.time * speed + Math.sin(p.time * 0.7) * 0.35;
+  const end = { x: around.x + Math.cos(st) * r, y: around.y + Math.sin(st) * r * 0.94 };
+  const x = around.x + Math.cos(a) * out;
+  const y = around.y + Math.sin(a) * out * 0.92;
+  const face = Math.atan2(around.y - y, around.x - x);
+  // how far the pole has been pushed away, and to which side
+  const push = Math.cos(st - a - Math.PI);
+  const side = -Math.sin(st - a - Math.PI);
+  const top = beside(x, y, face, 7 + push * 2.6, 2 - side * 3);
+  const aim = Math.atan2(end.y - top.y, end.x - top.x);
+  const len = Math.hypot(end.x - top.x, end.y - top.y);
+  const natural = 44;
+  drawBody(ctx, atlas, who, x, y, {
+    face, lean: push * 2.2, twist: -side * 0.22, look: side * -0.12, feet: { left: { x: 3.4, y: -5 }, right: { x: -3.4, y: 5 } },
+    right: top, left: { x: top.x + Math.cos(aim) * 7, y: top.y + Math.sin(aim) * 7 },
+  }, () => {
+    ctx.save();
+    ctx.translate(top.x, top.y);
+    ctx.rotate(aim);
+    ctx.scale((len + 5) / (natural + 4), 1);
+    prop(ctx, `paddle|${blade}|${color}`, 50, 14, 21, 0, paddle(blade, color), HELD, 4);
+    ctx.restore();
+  });
 }
 
 /** Cooks: one stirs the pot, one chops at the board, one turns the spit, the rest bring food over. */
-export function drawCooks(p: Pen, x: number, y: number, count: number, knife: string, veg: string[], spit: boolean): void {
+export function drawCooks(p: Pen, x: number, y: number, count: number, blade: string, veg: string[], spit: boolean): void {
   const { ctx, atlas, time } = p;
   const fx = x - 30;
   const tx = x + 52;
   for (let i = 0; i < count; i++) {
-    if (i === 1) {
-      // chopping: quick taps of the knife on the board, then a pause to scrape it aside
+    if (i === 0) {
+      stirrer(p, "cook", { x: fx, y }, 3.6, 46, 8, 1.9, 4, "#8a6238");
+    } else if (i === 1) {
+      // chopping: a run of quick cuts working along the board, then scraping it aside
       const wx = tx;
       const wy = y - 48;
       const face = Math.PI / 2;
-      const u = (time / 0.32) % 4;
-      const down = u < 3 ? Math.abs(Math.sin((u % 1) * Math.PI)) : 0;
-      atlas.draw(ctx, "softshadow", wx + 3, wy + 5, 0.36);
-      ctx.save();
-      ctx.translate(wx + 3, wy + 8);
-      ctx.rotate(face);
-      ctx.scale(0.65 + (1 - down) * 0.35, 1);
-      ctx.beginPath();
-      ctx.roundRect(8, -1, 13, 4, 1.5);
-      ctx.fillStyle = knife;
-      ctx.fill();
-      ink(ctx, 1);
-      ctx.fillStyle = "#5a3b22";
-      ctx.fillRect(3, -0.5, 6, 3);
-      ctx.restore();
-      atlas.draw(ctx, "cook", wx, wy + down * 1.2, 1, face);
-      continue;
-    }
-    if (i === 2 && spit) {
+      const cycle = (time / 2.9) % 1;
+      const cutting = cycle < 0.72;
+      const run = cycle / 0.72;
+      const chop = cutting ? Math.abs(Math.sin(run * Math.PI * 7)) : 0;
+      const scrape = cutting ? 0 : Math.sin(((cycle - 0.72) / 0.28) * Math.PI);
+      const drift = cutting ? 4 - run * 8 : -4 + ((cycle - 0.72) / 0.28) * 8;
+      const right = beside(wx, wy, face, 9.5, 2 - drift * 0.5 + scrape * 3);
+      const left = beside(wx, wy, face, 12, -3.5 - drift * 0.5 + scrape * 2);
+      drawBody(ctx, atlas, "cook", wx, wy, { face, lean: 1.4 + chop * 0.3, twist: -0.12 + scrape * 0.16, look: 0.05 - drift * 0.02, right, left }, () => {
+        ctx.save();
+        ctx.translate(right.x, right.y);
+        ctx.rotate(face - 0.25 - scrape * 0.5);
+        // the tip stays down and the heel lifts
+        ctx.scale(1 - chop * 0.22, 1);
+        prop(ctx, `knife|${blade}`, 18, 6, 6, 0, knife(blade), HELD, 5);
+        ctx.restore();
+      });
+    } else if (i === 2 && spit) {
       // turning the spit by its crank
-      const wx = fx - 52;
-      const wy = y + 22;
+      const wx = fx - 53;
+      const wy = y + 18;
       const a = time * 1.5;
-      const hx = fx - 42 + Math.cos(a) * 3;
-      const hy = y + 22 + Math.sin(a) * 3;
-      atlas.draw(ctx, "softshadow", wx + 3, wy + 5, 0.36);
+      const hand = { x: fx - 43 + Math.cos(a) * 3, y: y + 22 + Math.sin(a) * 3 };
       ctx.beginPath();
       ctx.moveTo(fx - 38, y + 22);
-      ctx.lineTo(hx, hy);
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = "#4a3320";
+      ctx.lineTo(hand.x, hand.y);
+      ctx.lineWidth = 1.8;
+      ctx.strokeStyle = "#3d3a38";
       ctx.stroke();
-      atlas.draw(ctx, "cook", wx + Math.cos(a) * 0.8, wy, 1, 0);
-      continue;
-    }
-    if (i >= 2) {
-      fetcher(p, "cook", i, { x: tx - 6, y: y + 52 }, { x: fx + 24, y: y + 40 }, { x: fx, y }, veg[i % Math.max(1, veg.length)] ?? "#e08a3a");
-      continue;
-    }
-    // stirring: the ladle goes round the pot and the cook sways with it
-    const a = 3.6;
-    const st = time * 2.2;
-    const lean = Math.cos(st - a) * 2.5;
-    const wx = fx + Math.cos(a) * (52 - lean);
-    const wy = y + Math.sin(a) * (46 - lean);
-    const face = a + Math.PI;
-    const lx = fx + Math.cos(st) * 8;
-    const ly = y + Math.sin(st) * 8;
-    atlas.draw(ctx, "softshadow", wx + 3, wy + 5, 0.36);
-    ctx.beginPath();
-    ctx.moveTo(wx + Math.cos(face) * 8, wy + Math.sin(face) * 8);
-    ctx.lineTo(lx, ly);
-    ctx.lineWidth = 3.6;
-    ctx.strokeStyle = INK;
-    ctx.stroke();
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = "#a8743f";
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(lx, ly, 3.2, 0, Math.PI * 2);
-    ctx.fillStyle = "#6e6862";
-    ctx.fill();
-    ink(ctx, 1);
-    atlas.draw(ctx, "cook", wx, wy, 1, face + Math.sin(st - a) * 0.12);
+      const face = 0.1 + Math.sin(time * 0.4) * 0.05;
+      drawBody(ctx, atlas, "cook", wx, wy, { face, lean: Math.cos(a) * 0.9, twist: -0.1 - Math.cos(a) * 0.07, right: hand, look: Math.sin(time * 0.37) * 0.25 });
+    } else fetcher(p, "cook", i, { x: tx - 6 + (i - 3) * 14, y: y + 52 }, { x: fx + 28 - (i - 3) * 16, y: y + 42 }, { x: fx, y }, veg[i % Math.max(1, veg.length)] ?? "#e08a3a");
   }
 }
 
 /** Brewery: a big cauldron over a fire, coloured steam, and a shelf of bottles that fills as it grows. */
-export function drawCauldron(p: Pen, x: number, y: number, brew: string, bottles: number): void {
+export function drawCauldron(p: Pen, x: number, y: number, brew: string, bottles: number, herb: string): void {
   const { ctx, time } = p;
   stoneRing(p, x, y, 42);
   fire(p, x, y, 1.3);
@@ -825,108 +568,58 @@ export function drawCauldron(p: Pen, x: number, y: number, brew: string, bottles
   ctx.fillStyle = glow;
   ctx.fillRect(x - 60, y - 60, 120, 120);
   ctx.globalCompositeOperation = "source-over";
-  pot(p, x, y, 32, brew);
+  kettle(p, x, y, 32, brew);
   steam(p, x, y - 8, hexRgb(brew), 5, 58);
   // a sack of herbs waiting to go in
-  const kx = x - 86;
-  const ky = y + 34;
-  dropShadow(ctx, kx, ky, 13, 11, 0.3);
-  ctx.beginPath();
-  ctx.ellipse(kx, ky, 13, 11, 0, 0, Math.PI * 2);
-  ctx.fillStyle = "#b89464";
-  ctx.fill();
-  ink(ctx, 2);
-  ctx.beginPath();
-  ctx.ellipse(kx, ky, 7.5, 6, 0, 0, Math.PI * 2);
-  ctx.fillStyle = "#4f9a3c";
-  ctx.fill();
-  ink(ctx, 1.2);
-  ctx.fillStyle = "#6dbb4a";
-  for (const [dx, dy] of [[-3, -2], [3, 1], [0, 3]]) {
-    ctx.beginPath();
-    ctx.arc(kx + dx, ky + dy, 2, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  // bottle shelf
-  const sx = x + 80;
-  const sy = y - 30;
-  ctx.fillStyle = "rgba(20,12,4,0.3)";
-  ctx.beginPath();
-  ctx.roundRect(sx - 8 + 3, sy - 34 + 4, 16, 70, 4);
-  ctx.fill();
-  ctx.beginPath();
-  ctx.roundRect(sx - 8, sy - 34, 16, 70, 4);
-  ctx.fillStyle = "#7a5230";
-  ctx.fill();
-  ink(ctx, 2);
+  dropShadow(ctx, x - 86, y + 34, 13, 11, 0.24);
+  prop(ctx, `sack|${herb}`, 34, 30, x - 86, y + 34, sack(herb));
   const n = Math.max(2, Math.min(10, bottles));
-  for (let i = 0; i < n; i++) {
-    const by = sy - 27 + i * 6.6;
-    ctx.beginPath();
-    ctx.arc(sx, by, 3.4, 0, Math.PI * 2);
-    ctx.fillStyle = i % 2 ? shade(brew, 0.2) : shade(brew, -0.15);
-    ctx.fill();
-    ink(ctx, 1);
-    ctx.fillStyle = "#c9a26e";
-    ctx.fillRect(sx - 1, by - 1, 2, 2);
-  }
+  dropShadow(ctx, x + 80, y - 30, 11, 37, 0.24);
+  prop(ctx, `bottles|${n}|${brew}`, 26, 80, x + 80, y - 30, bottleRack(n, brew));
 }
 
 /**
  * Brewers: one works a long paddle round the cauldron, leaning into it; one carries finished
  * bottles over to the shelf; the rest fetch herbs from the sack and toss them in.
  */
-export function drawBrewers(p: Pen, x: number, y: number, count: number, paddle: string, brew: string, herb: string): void {
+export function drawBrewers(p: Pen, x: number, y: number, count: number, pole: string, brew: string, herb: string): void {
   const { ctx, atlas, time } = p;
   for (let i = 0; i < count; i++) {
-    if (i === 1) {
-      const from = { x: x + 34, y: y + 50 };
-      const to = { x: x + 62, y: y - 2 };
-      const w = rounds(time, 0, 2.2, 2.4, (k) => (k % 2 ? to : from));
-      // loaded on the way out to the shelf, empty-handed coming back
-      const carrying = w.k % 2 === 0;
-      const face = w.walking ? w.dir : w.k % 2 ? Math.atan2(y - 30 - w.y, x + 80 - w.x) : Math.atan2(y - w.y, x - w.x);
-      atlas.draw(ctx, "softshadow", w.x + 3, w.y + 5, 0.36);
-      atlas.draw(ctx, "brewer", w.x, w.y, bob(w.walking, w.step), face + (w.walking ? Math.sin(w.step) * 0.08 : 0));
-      if (carrying) {
-        ctx.beginPath();
-        ctx.arc(w.x + Math.cos(face) * 9, w.y + Math.sin(face) * 9, 3.4, 0, Math.PI * 2);
-        ctx.fillStyle = shade(brew, 0.1);
-        ctx.fill();
-        ink(ctx, 1);
+    if (i === 0) stirrer(p, "brewer", { x, y }, 3.9, 60, 16, 1.25, 6, pole);
+    else if (i === 1) {
+      const round = tour(`brew|shelf|${x},${y}`, () => ({
+        stops: [
+          { x: x + 34, y: y + 52, face: Math.atan2(-52, -34), work: 2.6 },
+          { x: x + 62, y: y - 14, face: -0.3, work: 1.7 },
+        ],
+        via: () => [{ x: x + 60, y: y + 30 }],
+      }));
+      const w = onTour(round, time);
+      const vial = (at: Pt, rot: number) => {
+        ctx.save();
+        ctx.translate(at.x, at.y);
+        ctx.rotate(rot);
+        prop(ctx, `bottle|${brew}`, 14, 8, 0, 0, bottle(brew), HELD, 4);
+        ctx.restore();
+      };
+      if (w.walking) {
+        const loaded = w.k === 0;
+        const s = walking(w.x, w.y, w.face, w.phase, w.ease, loaded ? "both" : undefined);
+        drawBody(ctx, atlas, "brewer", s.x, s.y, s, loaded ? () => vial(beside(s.x, s.y, w.face, 9.5, 0), w.face + 1.3) : undefined);
+        continue;
       }
-      continue;
+      // filling one from the cauldron, or setting it on the shelf
+      const reach = Math.sin(Math.min(1, w.work / (w.k ? 1.6 : 2.4)) * Math.PI);
+      const left = beside(w.x, w.y, w.face, 7.5 + reach * 5, -2.5);
+      const right = beside(w.x, w.y, w.face, 7.5 + reach * 5, 3);
+      const holding = w.k === 0 ? w.work > 0.3 : w.work < 0.85;
+      drawBody(ctx, atlas, "brewer", w.x, w.y, { face: w.face, lean: reach * 2.4, left, right }, holding ? () => vial(between(left, right, 0.5), w.face + 1.3 * (1 - reach)) : undefined);
+    } else {
+      // round the near side, clear of whoever's stirring at the top left
+      const a = 2.52 + (i % 2) * 0.42;
+      const out = 60 + Math.floor((i - 2) / 2) * 19;
+      fetcher(p, "brewer", i, { x: x - 66 - (i % 2) * 38, y: y + 40 - (i % 2) * 20 + Math.floor((i - 2) / 2) * 16 }, { x: x + Math.cos(a) * out, y: y + Math.sin(a) * out }, { x, y }, herb);
     }
-    if (i >= 2) {
-      const side = i % 2 ? -1 : 1;
-      fetcher(p, "brewer", i, { x: x - 64, y: y + 44 + side * 6 }, { x: x - 44, y: y + side * 30 }, { x, y }, herb);
-      continue;
-    }
-    const a = 3.9;
-    const st = time * 1.4;
-    const lean = Math.cos(st - a) * 3;
-    const wx = x + Math.cos(a) * (62 - lean);
-    const wy = y + Math.sin(a) * (54 - lean);
-    const face = a + Math.PI;
-    const lx = x + Math.cos(st) * 16;
-    const ly = y + Math.sin(st) * 16;
-    atlas.draw(ctx, "softshadow", wx + 3, wy + 5, 0.36);
-    ctx.beginPath();
-    ctx.moveTo(wx + Math.cos(face) * 8, wy + Math.sin(face) * 8);
-    ctx.lineTo(lx, ly);
-    ctx.lineWidth = 5;
-    ctx.strokeStyle = INK;
-    ctx.stroke();
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = paddle;
-    ctx.stroke();
-    // the paddle blade working the surface
-    ctx.beginPath();
-    ctx.ellipse(lx, ly, 5, 2.8, st, 0, Math.PI * 2);
-    ctx.fillStyle = shade(paddle, -0.1);
-    ctx.fill();
-    ink(ctx, 1);
-    atlas.draw(ctx, "brewer", wx, wy, 1, face + Math.sin(st - a) * 0.14);
   }
 }
 

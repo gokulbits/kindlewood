@@ -6,3 +6,11 @@
 export function bakeCtx(c: HTMLCanvasElement): CanvasRenderingContext2D {
   return c.getContext("2d", { willReadFrequently: true })!;
 }
+
+/** A blank canvas to work on and throw away, on the page or on a background thread. */
+export function scratch(w: number, h: number): CanvasRenderingContext2D {
+  const c = typeof document === "undefined" ? new OffscreenCanvas(w, h) : document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  return c.getContext("2d", { willReadFrequently: true }) as CanvasRenderingContext2D;
+}
