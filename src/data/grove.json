@@ -1,9 +1,10 @@
 {
   "revealEmbers": 10000,
   "seedBaseEmbers": 10000,
-  "seedExponent": 0.5,
+  "seedExponent": 0.3,
   "perSeed": { "globalMult": 0.25, "emberPower": 0.1, "emberGain": 0.1 },
-  "autoRekindleSteps": [0.25, 0.5, 1, 2],
+  "emberSoftSeeds": 8,
+  "autoRekindleSteps": [0.25, 0.5, 1, 2, 4],
   "perks": [
     {
       "id": "golden_hour", "name": "Golden Hour",
@@ -19,7 +20,7 @@
     },
     {
       "id": "tireless", "name": "Tireless Keeper",
-      "desc": "Someone watches the fire. Rekindles on its own once the embers waiting reach the share you pick.",
+      "desc": "Someone watches the fire. Rekindles on its own once the embers waiting reach the share you pick, and gets the new camp going with its skill buildings up and a helper at each.",
       "maxLevel": 1, "cost": 2, "costGrowth": 1,
       "effects": [{ "type": "autoRekindle", "add": 1 }]
     },
@@ -39,19 +40,19 @@
       "id": "bright_coals", "name": "Bright Coals",
       "desc": "Each ember counts for more.",
       "maxLevel": 10, "cost": 2, "costGrowth": 1.8,
-      "effects": [{ "type": "emberPower", "add": 0.1 }]
+      "effects": [{ "type": "emberPower", "add": 0.2 }]
     },
     {
       "id": "thrift", "name": "Thrift",
       "desc": "Research costs fewer embers.",
       "maxLevel": 8, "cost": 2, "costGrowth": 1.9,
-      "effects": [{ "type": "researchDiscount", "add": 0.05 }]
+      "effects": [{ "type": "researchDiscount", "add": 0.1 }]
     },
     {
       "id": "old_paths", "name": "Old Paths",
       "desc": "You remember the way. More XP in every skill.",
       "maxLevel": 10, "cost": 1, "costGrowth": 1.6,
-      "effects": [{ "type": "xpMult", "add": 0.1 }]
+      "effects": [{ "type": "xpMult", "add": 0.2 }]
     },
     {
       "id": "long_night", "name": "Long Night",
