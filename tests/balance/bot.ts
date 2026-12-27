@@ -56,6 +56,7 @@ export function playActive(s: GameState, seconds: number, onSecond?: (t: number)
     for (let i = 0; i < clicks; i++) clickGather(s, gather[(t + i) % gather.length].id);
     if (t % 2 === 0) for (const k of skills) if (k.kind === "production" && skillUnlocked(s, k.id)) clickCraft(s, k.id);
     advance(s, 1);
+    s.lastTickAt += 1000;
     if (t % 10 === 0) manage(s);
     onSecond?.(t);
   }
@@ -74,6 +75,8 @@ export function playIdle(s: GameState, seconds: number, every: number, onStep?: 
         onStep(dt);
       }
     } else advanceBulk(s, stretch);
+    // the date moves on, so the day's boon and the week's season change as they do in the game
+    s.lastTickAt += stretch * 1000;
     manage(s);
   }
 }
