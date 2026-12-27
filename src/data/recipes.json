@@ -1030,7 +1030,7 @@
     "skill": "cooking",
     "level": 24,
     "inputs": {
-      "pumpkin": 2,
+      "pumpkin": 3,
       "wheat": 4
     },
     "output": {
@@ -1059,7 +1059,7 @@
     "level": 44,
     "inputs": {
       "mud_eel": 2,
-      "emberpepper": 1
+      "emberpepper": 2
     },
     "output": {
       "item": "eel_curry",
