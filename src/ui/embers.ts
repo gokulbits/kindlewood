@@ -179,6 +179,10 @@ export class EmbersPanel extends KeyedPanel {
         "div",
         {},
         h("p", {}, `You'll gain ${embersText(gain, n)}, raising your bonus to +${pct(after)} on everything.`),
+        // rekindling for a sliver over and over is the slowest way to play: each new camp has to catch up first
+        s.prestige.embersEarned.gt(0) && gain.lt(s.prestige.embersEarned.mul(0.25))
+          ? h("p", { class: "small" }, "That's less than a quarter of what you've already earned. A new camp takes a while to catch up, so it usually pays to wait for more.")
+          : null,
         h("p", { class: "small" }, "Resets: gold, skill levels, upgrades, buildings, stock and combat progress."),
         h("p", { class: "small" }, "Keeps: embers, research, relics, trial trophies, achievements, the grove, settings and lifetime stats."),
       ),
