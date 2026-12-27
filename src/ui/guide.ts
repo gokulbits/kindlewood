@@ -53,7 +53,8 @@ const SECTIONS: Section[] = [
     id: "relics",
     title: "Relics",
     later: (s) => !relicsRevealed(s),
-    points: ["Relics drop from fights. Equip them in Relics; they stay when you rekindle."],
+    points: ["Relics drop from fights, more often in deeper zones. Equip them in Relics; they stay when you rekindle.",
+      "When the bag is full, a rarer find takes the place of your weakest loose relic. Mark the ones you want with Keep."],
   },
   {
     id: "grove",
