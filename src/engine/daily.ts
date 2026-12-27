@@ -1,8 +1,9 @@
 // Daily tasks: three small goals each day, picked from what the camp can do. Claiming all three
 // opens the day's chest, and coming back on consecutive days grows the streak and the chest.
 import { skillById, skills } from "./content";
-import type { Decimal } from "./num";
+import { Decimal, fmt } from "./num";
 import { addRelic, rollRelic } from "./relics";
+import { campCrafts, campIncome, helperXp } from "./income";
 import { hashInt } from "./rng";
 import type { GameState } from "./state";
 import { addGold, skillUnlocked } from "./sim";
@@ -45,27 +46,48 @@ function prevDay(key: string): string {
 
 const counter = (s: GameState, k: TaskKind) => (k === "kills" ? s.stats.kills : k === "crafts" ? s.stats.crafts : k === "taps" ? s.stats.clicks : 0);
 
+/** Minutes of helpers' work an XP or crafting task comes to; tapping along gets there much sooner. */
+const TASK_MINUTES = 20;
+
+const noon = (key: string) => {
+  const [y, m, d] = key.split("-").map(Number);
+  return new Date(y, m - 1, d, 12).getTime();
+};
+
 /** Starts a new day's tasks when the date changes. */
 export function tickDaily(s: GameState, now: number): boolean {
   const today = dayKey(now);
   if (s.daily.day === today) return false;
+  // the date went back: a flight west, or a clock that was ahead. The day's tasks were already
+  // handed out, so wait for the date to catch up, unless the clock was off by more than a week
+  if (today < s.daily.day) {
+    if (!(noon(s.daily.day) - now < 8 * 86_400_000)) {
+      s.daily.day = today;
+      if (s.daily.lastChest) s.daily.lastChest = s.daily.chest ? today : prevDay(today);
+    }
+    return false;
+  }
   // missing a whole day breaks the streak
   if (s.daily.lastChest && s.daily.lastChest !== prevDay(today) && s.daily.lastChest !== today) s.daily.streak = 0;
   const seed = hashInt(Number(today.replace(/-/g, "")) * 2654435761 + s.createdAt);
   const open = skills.filter((k) => k.kind !== "combat" && skillUnlocked(s, k.id));
   const pick = (i: number, list: typeof open) => list[hashInt(seed + i * 97) % list.length];
   const tasks: DailyTask[] = [];
-  // two XP goals in different skills, about half a level's worth each
+  // two XP goals in different skills: half a level's worth, or less where that would take all day.
+  // At 99 there's no next level, and the XP goes to mastery
   const a = pick(1, open);
   const b = pick(2, open.length > 1 ? open.filter((k) => k.id !== a.id) : open);
   for (const k of [a, b]) {
     const lvl = s.skills[k.id]?.level ?? 1;
-    const need = xpForLevel(Math.min(99, lvl + 1)) - xpForLevel(lvl);
-    tasks.push({ kind: "xp", skill: k.id, target: roundNice(Math.max(50, need * 0.5)), base: 0, claimed: false });
+    const half = lvl < 99 ? (xpForLevel(lvl + 1) - xpForLevel(lvl)) * 0.5 : Infinity;
+    const steady = helperXp(s, k.id) * 60 * TASK_MINUTES;
+    const need = Math.min(half, steady > 0 ? steady : Infinity);
+    tasks.push({ kind: "xp", skill: k.id, target: roundNice(Math.max(50, Number.isFinite(need) ? need : 0)), base: 0, claimed: false });
   }
   const third: TaskKind[] = skillUnlocked(s, "combat") ? ["kills", "crafts", "taps"] : ["crafts", "taps"];
   const kind = third[hashInt(seed + 7) % third.length];
-  const target = kind === "kills" ? 40 : kind === "crafts" ? 150 : 250;
+  // crafting speeds up without limit, so a fixed count would be over before the panel's open
+  const target = kind === "kills" ? 100 : kind === "crafts" ? roundNice(Math.min(1e15, Math.max(150, campCrafts(s) * 60 * TASK_MINUTES))) : 250;
   tasks.push({ kind, target, base: counter(s, kind), claimed: false });
   s.daily = { ...s.daily, day: today, tasks, xp: {}, chest: false };
   return true;
@@ -82,15 +104,18 @@ export function taskProgress(s: GameState, t: DailyTask): number {
 }
 
 export function taskText(t: DailyTask): string {
-  const n = t.target.toLocaleString("en-US");
+  const n = t.target < 1e6 ? t.target.toLocaleString("en-US") : fmt(t.target);
   if (t.kind === "xp") return `Earn ${n} ${skillById.get(t.skill!)?.name ?? t.skill} XP`;
   if (t.kind === "kills") return `Win ${n} fights`;
   if (t.kind === "crafts") return `Craft ${n} things`;
   return `Tap ${n} times`;
 }
 
-/** Gold for one task: grows with how much the camp has earned this glade. */
-export const taskGold = (s: GameState) => s.prestige.cycleGold.mul(0.004).add(250).floor();
+/** A task pays this many minutes of what the helpers earn. */
+const TASK_PAY = 5;
+
+/** Gold for one task: a few minutes' earnings, or a little of what this glade has made so far if the camp was only just rekindled. */
+export const taskGold = (s: GameState) => Decimal.max(campIncome(s) * 60 * TASK_PAY, s.prestige.cycleGold.mul(0.0004)).add(250).floor();
 
 export function claimTask(s: GameState, i: number): Decimal | null {
   const t = s.daily.tasks[i];
