@@ -12,6 +12,11 @@ export interface Plot {
   crop: string | null;
   /** 0 to 1 = ripe */
   grown: number;
+  /**
+   * How much of that came from tending. Those taps have had their XP, so the harvest leaves it out.
+   * Not saved: a reload forgets it, which is worth one harvest at most.
+   */
+  tended?: number;
 }
 
 export interface FarmState {
@@ -20,7 +25,8 @@ export interface FarmState {
 
 export const FARM = {
   basePlots: 4,
-  maxPlots: 12,
+  /** 8 from the Fields and 2 from the Glasshouse */
+  maxPlots: 14,
   /** a tap on a field with nothing ripe tends it: every plot grows this much per click power */
   tend: 0.04,
   /** each farmhand also makes the crops grow this much faster */
@@ -56,7 +62,8 @@ function reap(_s: GameState, m: Mods, plot: Plot, out: Harvest | null, xpFactor:
   const def = cropDef(plot.crop);
   if (!def) return out;
   const qty = D((def.yield ?? 6) * yieldMult(m, "farming"));
-  const xp = def.xp * (def.yield ?? 6) * xpMult(m, "farming") * xpFactor;
+  const xp = def.xp * (def.yield ?? 6) * Math.max(0, 1 - (plot.tended ?? 0)) * xpMult(m, "farming") * xpFactor;
+  plot.tended = 0;
   add(def.item, qty);
   addXp(xp);
   if (!out || out.item !== def.item) out = { item: def.item, qty: D(0), xp: 0, plots: 0 };
@@ -116,6 +123,13 @@ export function tapFarm(
   addXp: (xp: number) => void,
 ): (Harvest & { tended: boolean }) | null {
   fitPlots(s, m);
+  // a tap is worth one crop's XP, like a swing of the axe. Paying a whole field's worth for each
+  // harvest a few taps had forced took Farming from 51 to 58 in five minutes
+  const tapXp = (def: NodeDef | undefined) => {
+    const xp = (def?.xp ?? 0) * xpMult(m, "farming");
+    addXp(xp);
+    return xp;
+  };
   let out: Harvest | null = null;
   for (const p of s.farm.plots) {
     if (p.crop && p.grown >= 1) {
@@ -124,7 +138,7 @@ export function tapFarm(
       p.grown = 0;
     }
   }
-  if (out) return { ...out, tended: false };
+  if (out) return { ...out, xp: out.xp + tapXp(cropDef(out.item)), tended: false };
   // nothing ripe: plant bare plots and give everything a nudge
   let planted = false;
   for (const p of s.farm.plots) {
@@ -133,11 +147,14 @@ export function tapFarm(
       p.grown = 0;
       planted = true;
     }
-    if (p.crop) p.grown = Math.min(1, p.grown + FARM.tend * clickPower(m, "farming"));
+    if (!p.crop) continue;
+    const nudge = Math.min(1 - p.grown, FARM.tend * clickPower(m, "farming"));
+    p.grown += nudge;
+    p.tended = (p.tended ?? 0) + nudge;
   }
   if (!crop && !planted && !s.farm.plots.some((p) => p.crop)) return null;
-  const item = crop?.item ?? cropDef(s.farm.plots.find((p) => p.crop)?.crop ?? null)?.item ?? "wheat";
-  return { item, qty: D(0), xp: 0, plots: 0, tended: true };
+  const def = crop ?? cropDef(s.farm.plots.find((p) => p.crop)?.crop ?? null);
+  return { item: def?.item ?? "wheat", qty: D(0), xp: tapXp(def), plots: 0, tended: true };
 }
 
 export const ripePlots = (s: GameState) => s.farm.plots.filter((p) => p.crop && p.grown >= 1).length;
