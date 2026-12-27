@@ -186,6 +186,7 @@
   {
     "id": "sharp_hoe",
     "name": "Sharp Hoe",
+    "desc": "Each tap on the field brings the crops on faster.",
     "baseCost": 300,
     "costGrowth": 1.55,
     "requires": {
@@ -203,6 +204,7 @@
   {
     "id": "farmhand",
     "name": "Hire a Farmhand",
+    "desc": "Harvests and replants the plots, even while you're away, and helps them grow faster. Farming levels open more slots.",
     "baseCost": 900,
     "costGrowth": 3.2,
     "slotSkill": "farming",
@@ -221,6 +223,7 @@
   {
     "id": "iron_skillet",
     "name": "Iron Skillet",
+    "desc": "+1 dish per click, while ingredients last.",
     "baseCost": 1500,
     "costGrowth": 1.55,
     "requires": {
@@ -238,6 +241,7 @@
   {
     "id": "kitchen_hand",
     "name": "Hire a Cook",
+    "desc": "+0.2 dishes per second on the selected recipe, while ingredients last. Cooking levels open more slots.",
     "baseCost": 3000,
     "costGrowth": 3.2,
     "slotSkill": "cooking",
@@ -256,6 +260,7 @@
   {
     "id": "gathering_basket",
     "name": "Gathering Basket",
+    "desc": "+1 bunch of herbs per click.",
     "baseCost": 1200,
     "costGrowth": 1.55,
     "requires": {
@@ -273,6 +278,7 @@
   {
     "id": "herbalist",
     "name": "Hire a Herbalist",
+    "desc": "+0.2 picks per second in the herb garden. Herbalism levels open more slots.",
     "baseCost": 3000,
     "costGrowth": 3.2,
     "slotSkill": "herbalism",
@@ -291,6 +297,7 @@
   {
     "id": "long_ladle",
     "name": "Long Ladle",
+    "desc": "+1 brew per click, while ingredients last.",
     "baseCost": 6000,
     "costGrowth": 1.55,
     "requires": {
@@ -308,6 +315,7 @@
   {
     "id": "brewer",
     "name": "Hire a Brewer",
+    "desc": "+0.2 brews per second on the selected recipe, while ingredients last. Brewing levels open more slots.",
     "baseCost": 12000,
     "costGrowth": 3.2,
     "slotSkill": "brewing",
