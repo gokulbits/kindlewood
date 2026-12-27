@@ -7,10 +7,10 @@ import { fmt, fmtInt, fmtTime } from "../engine/num";
 import { handmadeZoneCount, itemById, items, skillById, zoneAt } from "../engine/content";
 import { setProgress } from "../engine/collections";
 import { describeEffects, useItem } from "../engine/buffs";
-import { computeMods, globalMult, xpMult } from "../engine/modifiers";
+import { computeMods, xpMult } from "../engine/modifiers";
 import { COMBAT } from "../engine/combat";
-import { HUNTS, countered, eliteFoe, huntOdds, huntsOpen, startHunt, stopHunt, traitById } from "../engine/hunts";
-import { WORKS, canRaise, contribute, raiseStage, workDone, workStage } from "../engine/works";
+import { HUNTS, countered, eliteFoe, eliteGold, huntOdds, huntsOpen, startHunt, stopHunt, traitById } from "../engine/hunts";
+import { WORKS, canRaise, contribute, raiseStage, workDone, workGold, workLoad, workStage } from "../engine/works";
 import {
   COMMISSIONS,
   SEAL_SHOP,
@@ -175,7 +175,7 @@ export class HuntSection extends Section {
     const foe = eliteFoe(e);
     setText(
       r.odds!,
-      `About ${fmtTime(o.killTime)} to bring down. ${o.bleed > 0 ? (o.ready ? `Your food should see you through (${fmt(o.food, n)} HP of healing).` : `You'd last about ${fmtTime(o.lasts)}: bring more food or a boost.`) : "It can't hurt you faster than you heal."} Reward: a trophy, a relic, ${fmt(foe.gold * globalMult(m), n)} gold and ${fmt(foe.xp * xpMult(m, COMBAT), n)} Combat XP.`,
+      `About ${fmtTime(o.killTime)} to bring down. ${o.bleed > 0 ? (o.ready ? `Your food should see you through (${fmt(o.food, n)} HP of healing).` : `You'd last about ${fmtTime(o.lasts)}: ${o.eats * o.killTime > o.food ? "bring more food" : "there's only time to snatch bites, so bring a boost or better gear"}. Its wounds stay if you're beaten back.`) : "It can't hurt you faster than you heal."} Reward: a trophy, a relic, ${fmt(eliteGold(s, e, m), n)} gold and ${fmt(foe.xp * xpMult(m, COMBAT), n)} Combat XP.`,
     );
     toggleClass(r.odds!, "warn", !o.ready);
     r.bar!.style.width = `${((1 - e.done) * 100).toFixed(1)}%`;
@@ -238,7 +238,7 @@ export class WorksSection extends Section {
     if (!open.length && !near) return;
     this.el.append(
       h("div", { class: "late-head" }, h("h3", { class: "inked" }, "Great works"), this.trophies),
-      h("p", { class: "small muted" }, "Landmarks raised a stage at a time. Hand over goods whenever you have them; finished stages stay through rekindling and replanting. Each stage also needs elite trophies from the hunt."),
+      h("p", { class: "small muted" }, "Landmarks raised a stage at a time. Hand over goods by the cartload whenever you have them. The stronger your embers and heartseeds make the camp, the more a stage asks for, but the share you've handed over always counts. Finished stages stay through rekindling and replanting. Each stage also needs elite trophies from the hunt."),
     );
     for (const w of WORKS) {
       const p = s.works[w.id];
@@ -276,18 +276,18 @@ export class WorksSection extends Section {
   protected refresh(): void {
     const s = this.game.state;
     const n = s.settings.notation;
+    const m = computeMods(s);
     setText(this.trophies, `${s.hunts.trophies} troph${s.hunts.trophies === 1 ? "y" : "ies"} on hand`);
     for (const r of this.rows) {
       const w = WORKS.find((x) => x.id === r.id)!;
       const p = s.works[w.id];
       const st = workStage(w, p);
       if (!p || !st) continue;
-      const parts = Object.entries(st.items).map(([id, need]) => {
-        const got = p.given[id] ?? 0;
-        const have = Math.floor(s.inventory[id]?.toNumber() ?? 0);
-        return { id, need, got, have };
+      const parts = Object.entries(st.items).map(([id, loads]) => {
+        const load = workLoad(m, id);
+        return { id, load, need: loads * load, got: (p.given[id] ?? 0) * load, have: Math.floor(s.inventory[id]?.toNumber() ?? 0) };
       });
-      const key = parts.map((x) => `${x.got}/${Math.min(x.have, x.need - x.got)}`).join(";") + n;
+      const key = parts.map((x) => `${x.got}/${x.need}/${Math.min(x.have, x.need - x.got)}`).join(";") + n;
       if (r.lines.dataset.key !== key) {
         r.lines.dataset.key = key;
         r.lines.replaceChildren(
@@ -301,10 +301,11 @@ export class WorksSection extends Section {
           ),
         );
       }
-      setText(r.cost, `Then ${fmt(st.gold, n)} gold and ${st.trophies} elite troph${st.trophies === 1 ? "y" : "ies"} to raise it.`);
-      toggleClass(r.cost, "warn", s.gold.lt(st.gold) || s.hunts.trophies < st.trophies);
-      const canGive = parts.some((x) => x.got < x.need && x.have > 0);
+      setText(r.cost, `Then ${fmt(workGold(m, st), n)} gold and ${st.trophies} elite troph${st.trophies === 1 ? "y" : "ies"} to raise it.`);
+      toggleClass(r.cost, "warn", s.gold.lt(workGold(m, st)) || s.hunts.trophies < st.trophies);
+      const canGive = parts.some((x) => x.got < x.need && x.have >= x.load);
       setDisabled(r.give, !canGive);
+      r.give.title = canGive ? "" : `Goods go by the cartload: ${parts.filter((x) => x.got < x.need).map((x) => `${fmtInt(x.load, n)} ${itemName(x.id)}`).join(", ")}.`;
       setDisabled(r.raise, !!canRaise(s, w.id));
       r.raise.title = canRaise(s, w.id) ?? "";
     }
