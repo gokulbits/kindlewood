@@ -7,9 +7,9 @@ import { MAX_LEVEL, xpForLevel } from "./xp";
 
 export const MASTERY = {
   /** the first rank costs this share of all the XP it took to reach 99 */
-  first: 0.1,
+  first: 0.05,
   /** each rank after costs this much more than the last */
-  growth: 1.15,
+  growth: 1.1,
   maxRank: 50,
 };
 
@@ -45,9 +45,9 @@ export const masteryRank = (s: GameState, skill: string) => masteryOf(s.mastery[
 /** What one rank gives, by the kind of skill. */
 export function perRank(skill: string): Effect[] {
   const kind = skillById.get(skill)?.kind;
-  if (kind === "gathering") return [{ type: "yieldMult", skill, add: 0.05 }];
-  if (kind === "production") return [{ type: "qualityMult", skill, add: 0.04 }, { type: "autoRateMult", skill, add: 0.02 }];
-  return [{ type: "attackMult", add: 0.03 }, { type: "regenMult", add: 0.03 }];
+  if (kind === "gathering") return [{ type: "yieldMult", skill, add: 0.08 }];
+  if (kind === "production") return [{ type: "qualityMult", skill, add: 0.06 }, { type: "autoRateMult", skill, add: 0.02 }];
+  return [{ type: "attackMult", add: 0.06 }, { type: "maxHpAdd", add: 40 }, { type: "regenMult", add: 0.03 }];
 }
 
 export function masteryEffects(s: GameState): { effect: Effect; times: number }[] {
