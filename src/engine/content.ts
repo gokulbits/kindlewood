@@ -320,7 +320,6 @@ export const fuels = items
   .sort((a, b) => Number(a.category === "logs") - Number(b.category === "logs") || a.value / a.fuel! - b.value / b.fuel!);
 /** Terrain counter gear. */
 export const wards = items.filter((i) => i.ward);
-export const foods = items.filter((i) => i.heal).sort((a, b) => a.heal! - b.heal!);
 
 /**
  * Zone ladder: hand-made zones first, then endless procedural "Deepwild N" zones
@@ -456,6 +455,15 @@ export function deepItem(skill: string, t: number): ItemDef | undefined {
     return undefined;
   });
 }
+
+/** Everything a fighter eats, weakest first. Deepwild eels count; no fighter gets past these tiers. */
+const EEL_TIERS = 40;
+export const foods = [
+  ...items,
+  ...Object.keys(deep.gather).flatMap((k) => (deep.gather[k].heal ? Array.from({ length: EEL_TIERS }, (_, i) => deepItem(k, i + 1)!) : [])),
+]
+  .filter((i) => i.heal)
+  .sort((a, b) => a.heal! - b.heal!);
 
 export function deepNode(skill: string, t: number): NodeDef | undefined {
   const g = deep.gather[skill];
