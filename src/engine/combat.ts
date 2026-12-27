@@ -84,17 +84,40 @@ export function fightOdds(st: CombatStats, zone: ZoneDef): FightOdds {
   return { killTime, damage, net: Math.max(0, damage - st.regen * cycle), cycle, canWin: damage < st.maxHp };
 }
 
-/** The last fight before a zone is cleared for the first time is against its boss. */
-export function bossUp(s: GameState, zone: ZoneDef): boolean {
+function bossOf(zone: ZoneDef): ZoneDef {
+  const b = combatConfig.boss;
+  return { ...zone, hp: zone.hp * b.hpMult, attack: zone.attack * b.attackMult, gold: zone.gold * b.goldMult, xp: zone.xp * b.xpMult, drops: [] };
+}
+
+/** Only the boss is left between the fighter and the next zone. */
+function bossNext(s: GameState, zone: ZoneDef): boolean {
   const k = s.combat.zoneKills[zone.id] ?? 0;
   return !!zone.boss && k >= combatConfig.unlockKills - 1 && k < combatConfig.unlockKills;
 }
 
+/**
+ * The boss is next, but too strong for now. The fighter keeps to the zone's usual enemies until
+ * they're up to it; standing about in front of it used to cost whole nights.
+ */
+export function bossTooStrong(s: GameState, zone: ZoneDef, m?: Mods): boolean {
+  return bossNext(s, zone) && !fightOdds(combatStats(s, m ?? computeMods(s), zone), bossOf(zone)).canWin;
+}
+
+/** The last fight before a zone is cleared for the first time is against its boss, once it can be won. */
+export function bossUp(s: GameState, zone: ZoneDef, m?: Mods): boolean {
+  return bossNext(s, zone) && !bossTooStrong(s, zone, m);
+}
+
 /** What the fighter is actually up against in a zone: its boss, when one's up, is a tougher zone. */
-export function foeOf(s: GameState, zone: ZoneDef): ZoneDef {
-  if (!bossUp(s, zone)) return zone;
-  const b = combatConfig.boss;
-  return { ...zone, hp: zone.hp * b.hpMult, attack: zone.attack * b.attackMult, gold: zone.gold * b.goldMult, xp: zone.xp * b.xpMult, drops: [] };
+export function foeOf(s: GameState, zone: ZoneDef, m?: Mods): ZoneDef {
+  return bossUp(s, zone, m) ? bossOf(zone) : zone;
+}
+
+/** Wins that can count before something changes: the boss falling, or the boss stepping up. */
+function winsLeft(s: GameState, zone: ZoneDef, boss: boolean): number {
+  const k = s.combat.zoneKills[zone.id] ?? 0;
+  if (boss) return combatConfig.unlockKills - k;
+  return zone.boss && k < combatConfig.unlockKills - 1 ? combatConfig.unlockKills - 1 - k : Infinity;
 }
 
 /** Name to show and which creature to draw for the current fight. */
@@ -155,24 +178,26 @@ export function combatStatus(s: GameState, m: Mods = computeMods(s)): CombatStat
   if (!zone) return "idle";
   if (s.combat.rest > 0) return "tired";
   const st = combatStats(s, m, zone);
-  const odds = fightOdds(st, foeOf(s, zone));
+  const odds = fightOdds(st, foeOf(s, zone, m));
   if (!odds.canWin) return "outmatched";
   if (odds.net > 0 && foodHealAvailable(s, m, st.food) <= 0) return "resting";
   return "fighting";
 }
 
 /** Rewards scale continuously with fight progress. Rares build up on a counter; epic and legendary finds are rolled. */
-function award(s: GameState, zone: ZoneDef, kills: number, m: Mods): void {
+function award(s: GameState, zone: ZoneDef, kills: number, m: Mods, boss: boolean): void {
   if (!(kills > 0)) return;
   const c = s.combat;
   c.progress += kills;
   const whole = Math.floor(c.progress);
   c.progress -= whole;
   const before = c.zoneKills[zone.id] ?? 0;
-  c.zoneKills[zone.id] = before + kills;
   const U = combatConfig.unlockKills;
+  // with the boss still in the way, wins pay as usual but don't open the next zone
+  c.zoneKills[zone.id] = !boss && bossNext(s, zone) ? before : before + kills;
   // fractions can land a hair short; a boss fight that's all but won is won
-  if (zone.boss && before >= U - 1 && before < U && c.zoneKills[zone.id] > U - 1e-6) {
+  if (zone.boss && Math.abs(c.zoneKills[zone.id] - (U - 1)) < 1e-6) c.zoneKills[zone.id] = U - 1;
+  if (boss && zone.boss && c.zoneKills[zone.id] > U - 1e-6) {
     c.zoneKills[zone.id] = U;
     c.progress = Math.round(c.progress);
     const rare = zoneById(zone.id)?.drops.find((d) => !d.tier)?.item;
@@ -274,9 +299,10 @@ export function advanceCombat(s: GameState, dt: number, m: Mods): void {
     }
     const f = Math.min(dt, c.stamina);
     // standing about outmatched doesn't tire anyone
-    if (!fightFor(s, f, m)) return;
-    c.stamina -= f;
-    dt -= f;
+    const used = fightFor(s, f, m);
+    if (!(used > 0)) return;
+    c.stamina -= used;
+    dt -= used;
     if (c.stamina <= 1e-9) {
       c.stamina = 0;
       c.rest = restSeconds;
@@ -286,36 +312,36 @@ export function advanceCombat(s: GameState, dt: number, m: Mods): void {
   }
 }
 
-function fightFor(s: GameState, dt: number, m: Mods): boolean {
-  if (!s.combat.zone || dt <= 0) return false;
+/** Fights for up to `dt` seconds and returns how many were used; stops early when the boss steps up. */
+function fightFor(s: GameState, dt: number, m: Mods): number {
+  if (!s.combat.zone || dt <= 0) return 0;
   const zone = zoneById(s.combat.zone);
   if (!zone || !zoneUnlocked(s, zone)) {
     s.combat.zone = null;
-    return false;
+    return 0;
   }
   const st = combatStats(s, m, zone);
-  const boss = bossUp(s, zone);
-  const foe = foeOf(s, zone);
+  const boss = bossUp(s, zone, m);
+  const foe = boss ? bossOf(zone) : zone;
   const odds = fightOdds(st, foe);
-  if (!odds.canWin) return false;
+  if (!odds.canWin) return 0;
   const perFight = odds.net;
-  const fightsNoRest = dt / odds.cycle;
-  const food = foodHealAvailable(s, m, st.food);
-  let kills: number;
-  if (perFight <= 0 || fightsNoRest * perFight <= food) {
-    if (perFight > 0) eat(s, fightsNoRest * perFight, m, st.food);
-    kills = fightsNoRest;
-  } else {
-    // food runs out partway; after that, rest between fights until regen covers the damage
-    eat(s, food, m, st.food);
-    const fedFights = food / perFight;
-    const left = dt - fedFights * odds.cycle;
-    kills = fedFights + Math.max(0, left) / (odds.cycle + perFight / st.regen);
+  // once the food runs out, the fighter rests between fights until regen covers the damage
+  const fed = perFight > 0 ? foodHealAvailable(s, m, st.food) / perFight : Infinity;
+  const hungry = odds.cycle + perFight / st.regen;
+  let kills = dt / odds.cycle;
+  if (kills > fed) kills = fed + (dt - fed * odds.cycle) / hungry;
+  let used = dt;
+  const cap = winsLeft(s, zone, boss);
+  if (kills > cap) {
+    kills = cap;
+    // a boss fight stops at the boss; the next stretch carries on against the zone's usual enemies.
+    // Before it, only the time it took to get there is spent, so a long night can't walk past it
+    if (!boss) used = Math.min(cap, fed) * odds.cycle + Math.max(0, cap - fed) * hungry;
   }
-  // a boss fight stops at the boss; the next stretch carries on against the zone's usual enemies
-  if (boss) kills = Math.min(kills, combatConfig.unlockKills - (s.combat.zoneKills[zone.id] ?? 0));
-  award(s, foe, kills, m);
-  return true;
+  if (perFight > 0) eat(s, Math.min(kills, fed) * perFight, m, st.food);
+  award(s, foe, kills, m, boss);
+  return Math.min(dt, used);
 }
 
 /** Clicking the arena lands an extra blow. */
@@ -326,14 +352,15 @@ export function clickAttack(s: GameState, counter = false): { damage: number; zo
   if (!zone) return null;
   const m = computeMods(s);
   const st = combatStats(s, m, zone);
-  const foe = foeOf(s, zone);
+  const boss = bossUp(s, zone, m);
+  const foe = boss ? bossOf(zone) : zone;
   if (!fightOdds(st, foe).canWin) return null;
   if (m.flags.has("noClicks")) return null;
   // dodging a boss's big swing leaves it open for a heavy counter
-  const damage = st.attack * clickPower(m, COMBAT) * (counter && foe !== zone ? combatConfig.boss.dodgeMult : 1);
-  let kills = damage / foe.hp;
-  if (foe !== zone) kills = Math.min(kills, combatConfig.unlockKills - (s.combat.zoneKills[zone.id] ?? 0));
-  award(s, foe, kills, m);
+  const damage = st.attack * clickPower(m, COMBAT) * (counter && boss ? combatConfig.boss.dodgeMult : 1);
+  // one blow fells one foe at most, or tapping a weak zone paid hundreds of wins a second
+  const kills = Math.min(1, damage / foe.hp, winsLeft(s, zone, boss));
+  award(s, foe, kills, m, boss);
   s.stats.clicks++;
   return { damage, zone };
 }
