@@ -43,8 +43,9 @@
     },
     "gloom": {
       "name": "Gloom",
-      "desc": "Food turns to ash in the mouth: −50% healing from fish.",
+      "desc": "Food turns to ash and blows come out of the dark: −50% healing from fish and +20% damage taken.",
       "food": -0.5,
+      "hurt": 0.2,
       "counter": "warding_talisman"
     },
     "tangle": {
@@ -101,7 +102,7 @@
       "color": "#6a8a7a",
       "hp": 84,
       "attack": 11.2,
-      "xp": 28,
+      "xp": 25,
       "gold": 10,
       "enemies": [
         "Barrow Rat",
@@ -143,7 +144,7 @@
       "color": "#c8582a",
       "hp": 178,
       "attack": 22.9,
-      "xp": 36,
+      "xp": 39,
       "gold": 40,
       "enemies": [
         "Ash Lizard",
@@ -185,7 +186,7 @@
       "color": "#8ac8e8",
       "hp": 312,
       "attack": 38.0,
-      "xp": 45,
+      "xp": 55,
       "gold": 160,
       "enemies": [
         "Snow Lynx",
@@ -211,7 +212,8 @@
       "set": {
         "name": "Frost Stalker",
         "effects": [
-          { "type": "healMult", "add": 0.25 }
+          { "type": "healMult", "add": 0.25 },
+          { "type": "maxHpAdd", "add": 60 }
         ]
       },
       "hazard": "cold",
@@ -227,7 +229,7 @@
       "color": "#9a7aff",
       "hp": 522,
       "attack": 59.3,
-      "xp": 70,
+      "xp": 77,
       "gold": 600,
       "enemies": [
         "Crater Crawler",
@@ -269,8 +271,8 @@
       "color": "#7a3aa8",
       "hp": 878,
       "attack": 89.8,
-      "xp": 115,
-      "gold": 2200,
+      "xp": 108,
+      "gold": 4000,
       "enemies": [
         "Hollow Knight",
         "Spire Wraith",
@@ -313,12 +315,15 @@
     "color": "#2a8a6a",
     "hp": 1416,
     "attack": 126.0,
-    "xp": 180,
-    "gold": 8000,
+    "xp": 152,
+    "gold": 20000,
     "hpGrowth": 1.7,
     "attackGrowth": 1.35,
-    "xpGrowth": 1.3,
-    "goldGrowth": 1.8,
+    "easeAfter": 5,
+    "lateHpGrowth": 1.3,
+    "lateAttackGrowth": 1.1,
+    "xpGrowth": 1.4,
+    "goldGrowth": 2.0,
     "enemies": [
       "Wildborn Stalker",
       "Rootbound Titan",
