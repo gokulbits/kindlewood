@@ -9,7 +9,7 @@ import { D, fmt, fmtTime } from "../engine/num";
 import { achievementBonus, achievements, rarities, trialConfig, trials } from "../engine/content";
 import type { AchievementDef, TrialDef, TrialRule } from "../engine/content";
 import { achievementValue, boonFor, nextDayAt, nextWeekAt, seasonFor } from "../engine/achievements";
-import { rewardRarity, trialGoal, trialProgress, trialsUnlocked } from "../engine/trials";
+import { rewardRarity, trialGoal, trialMastered, trialProgress, trialsUnlocked } from "../engine/trials";
 
 const RULE_TEXT: Record<TrialRule, string> = {
   noHelpers: "Helpers don't work",
@@ -140,18 +140,22 @@ export class GoalsPanel extends KeyedPanel {
         const btn = h("button", { class: "btn btn-small btn-primary", onclick: () => { this.game.startTrial(def.id); this.update(); } }, "Start") as HTMLButtonElement;
         this.trialRefs.push({ def, btn });
         const rr = rarities[rewardRarity(done)];
+        const mastered = trialMastered(s, def);
+        const now = done ? ` (now ${describeEffect({ type: def.trophy.type, add: def.trophy.add }, done)})` : "";
         tc.append(
           h(
             "div",
             { class: `trial ${run?.id === def.id ? "on" : ""}` },
-            h("div", { class: "row-between" }, h("b", {}, def.name), h("span", { class: "muted small" }, done ? `cleared ×${done}` : "not cleared")),
+            h("div", { class: "row-between" }, h("b", {}, def.name), h("span", { class: "muted small" }, mastered ? `mastered ×${done}` : done ? `cleared ×${done}${def.tiers ? ` of ${def.tiers}` : ""}` : "not cleared")),
             h("p", { class: "small muted" }, def.desc),
-            h("p", { class: "small" }, `${RULE_TEXT[def.rule]} · ${fmt(trialGoal(def, done), n)} ${GOAL_TEXT[def.goal]} in ${fmtTime(def.minutes * 60)}`),
+            mastered ? "" : h("p", { class: "small" }, `${RULE_TEXT[def.rule]} · ${fmt(trialGoal(def, done), n)} ${GOAL_TEXT[def.goal]} in ${fmtTime(def.minutes * 60)}`),
             h(
               "div",
               { class: "row-between" },
-              h("span", { class: "small" }, "Reward: ", h("span", { style: `color:${rr.color}` }, `${rr.name} relic`), ` · ${def.trophy.label}`, done ? h("span", { class: "muted" }, ` (now ${describeEffect({ type: def.trophy.type, add: def.trophy.add }, done)})`) : ""),
-              btn,
+              mastered
+                ? h("span", { class: "small" }, `Every tier cleared · ${def.trophy.label} each`, h("span", { class: "muted" }, now))
+                : h("span", { class: "small" }, "Reward: ", h("span", { style: `color:${rr.color}` }, `${rr.name} relic`), ` · ${def.trophy.label}`, h("span", { class: "muted" }, now)),
+              mastered ? "" : btn,
             ),
           ),
         );
