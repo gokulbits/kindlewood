@@ -48,7 +48,8 @@ describe("sim", () => {
     expect("crafts" in r && r.crafts).toBe(1);
     expect(s.inventory.pine_log.toNumber()).toBe(8);
     sellAll(s);
-    expect(s.gold.toNumber()).toBeGreaterThan(10);
+    // the season of 1 January 1970 takes 10% off prices
+    expect(s.gold.toNumber()).toBeGreaterThan(9);
   });
 
   it("bulk advance matches many small ticks", () => {

@@ -31,7 +31,7 @@ export class OrdersPanel extends KeyedPanel {
       h(
         "p",
         { class: "small" },
-        `Visitors come by asking for things your camp makes. They pay ${ORDERS.priceMult}× the market price and give XP to whoever makes it. Auto-sell holds back what they need, and auto crafting works toward it.`,
+        `Visitors come by asking for things your camp makes. They pay ${ORDERS.priceMult}× the market price and give XP to whoever makes it. The more your helpers can make, the more they ask for. Auto-sell holds back what they need, and auto crafting works toward it.`,
       ),
     );
     for (const o of s.orders.open) {
@@ -47,7 +47,7 @@ export class OrdersPanel extends KeyedPanel {
           "section",
           { class: "card order" },
           h("div", { class: "card-head" }, h("h3", {}, o.who), left),
-          h("p", { class: "small" }, `Wants ${fmtInt(o.qty)} ${item?.name ?? o.item} ${o.why}.`),
+          h("p", { class: "small" }, `Wants ${fmtInt(o.qty, s.settings.notation)} ${item?.name ?? o.item} ${o.why}.`),
           h("div", { class: "xpbar" }, fill),
           pays,
           h("div", { class: "row-between" }, have, h("span", { class: "chips" }, no, btn)),

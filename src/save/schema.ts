@@ -439,7 +439,7 @@ export function sanitizeSave(raw: unknown, now: number, prev?: GameState): { sta
         who: f.field(`orders.open.${i}.who`, o.who, z.string().max(40), "A visitor"),
         why: f.field(`orders.open.${i}.why`, o.why, z.string().max(80), ""),
         item,
-        qty: f.num(`orders.open.${i}.qty`, o.qty, 1, 1, 1e6, true),
+        qty: f.num(`orders.open.${i}.qty`, o.qty, 1, 1, ORDERS.maxQty, true),
         left: f.num(`orders.open.${i}.left`, o.left, ORDERS.lasts, 0, ORDERS.lasts),
       });
     });
