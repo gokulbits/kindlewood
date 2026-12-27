@@ -5,6 +5,7 @@ import { advanceBulk, events } from "./sim";
 import { computeMods, offlineCapHours } from "./modifiers";
 import { trialById } from "./content";
 import { checkAchievements } from "./achievements";
+import { tickExpeditions } from "./expeditions";
 
 export interface OfflineSummary {
   awaySeconds: number;
@@ -31,14 +32,19 @@ export function applyOffline(s: GameState, now: number): OfflineSummary {
   // nobody was watching the sky while away
   s.clockHour = null;
   const capHours = offlineCapHours(computeMods(s));
-  // time already handed out while the clock was set ahead is paid back first
-  const owed = Math.min(s.stats.clockDebt, awaySeconds);
+  // time already handed out while the clock was set ahead is paid back first. It comes out of the
+  // capped time: off the top of a long absence it cost nothing, and moving the clock farmed days
+  const counted = Math.min(awaySeconds, capHours * 3600);
+  const owed = Math.min(s.stats.clockDebt, counted);
   s.stats.clockDebt -= owed;
-  const simulatedSeconds = Math.min(awaySeconds - owed, capHours * 3600);
+  const simulatedSeconds = counted - owed;
   const before = cloneState(s);
   const eventCount = events.length;
 
   advanceBulk(s, simulatedSeconds);
+  // crews on the road don't need the camp: they keep walking past the offline cap, or a 12-hour
+  // trip could never finish in one night
+  if (!owed) tickExpeditions(s, awaySeconds - counted);
   s.stats.offlineSeconds += simulatedSeconds;
   s.lastTickAt = now;
   // level-ups from bulk time are reported in the summary, not as individual popups
