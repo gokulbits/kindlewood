@@ -194,10 +194,9 @@ export function drawCrucibles(p: Pen, s: GameState, x: number, y: number, metal:
     ctx.fillStyle = g;
     ctx.fillRect(cx - 14, y - 14, 28, 28);
     ctx.globalCompositeOperation = "source-over";
-    // molten metal: hottest where it wells up in the middle, crusting at the rim
-    const wx = cx + Math.cos(time * 0.7 + i * 2) * 1.5;
-    const wy = y + Math.sin(time * 0.9 + i) * 1.2;
-    const pool = ctx.createRadialGradient(wx, wy, 0, cx, y, 5.4);
+    // molten metal: hottest in the middle, crusting at the rim. The centre stays put, since the
+    // GPU canvas bakes a texture for every new offset
+    const pool = ctx.createRadialGradient(cx, y, 0, cx, y, 5.4);
     pool.addColorStop(0, "#fff2cc");
     pool.addColorStop(0.35, "#ffc061");
     pool.addColorStop(0.75, "#d9691f");
