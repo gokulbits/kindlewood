@@ -13,6 +13,7 @@ import type { Place } from "../src/render/companion";
 
 /** The part of each station nobody could walk through, half its width and height. */
 const SOLID: Record<string, [number, number]> = { tree: [84, 84], rock: [74, 62], pond: [134, 94], bench: [76, 36], forge: [72, 46], arena: [114, 114], field: [116, 82], meadow: [84, 54], hearth: [60, 44], cauldron: [56, 50] };
+const WORK_SOLID: Record<string, [number, number]> = { lighthouse: [46, 34], greenhouse: [88, 50], watchtower: [40, 34], hall: [100, 52] };
 const visitor = (i: number) => ({ x: HUB.x + Math.cos(-2.5 + i * 0.5) * 72, y: HUB.y + Math.sin(-2.5 + i * 0.5) * 52 });
 
 function camp() {
@@ -31,6 +32,7 @@ function blocked(from: { x: number; y: number }, way: { x: number; y: number }[]
       const x = a.x + ((b.x - a.x) * i) / n;
       const y = a.y + ((b.y - a.y) * i) / n;
       if (Math.hypot(x - HUB.x, y - HUB.y) < 40) return `fire at ${x | 0},${y | 0}`;
+      for (const w of WORKS) if (Math.hypot((x - w.x) / WORK_SOLID[w.id][0], (y - w.y) / WORK_SOLID[w.id][1]) < 1) return `${w.id} at ${x | 0},${y | 0}`;
       for (const { id, station: t } of skills) {
         const [w, h] = SOLID[t.kind] ?? [60, 50];
         if (Math.hypot((x - t.x) / w, (y - t.y) / h) < 1) return `${id} at ${x | 0},${y | 0}`;

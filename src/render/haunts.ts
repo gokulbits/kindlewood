@@ -13,8 +13,8 @@ import { noise } from "./relief";
 /** A step back from each station and great work, clear of anyone working and of a tap meant for it. */
 const BESIDE: Record<string, [number, number]> = {
   forestry: [410, 324], joinery: [836, 330], mining: [404, 600], fishing: [626, 738], smithing: [820, 572],
-  farming: [150, 512], herbalism: [112, 88], cooking: [1096, 462], brewing: [1106, 98], combat: [614, 126],
-  lighthouse: [820, 936], greenhouse: [92, 934], watchtower: [838, -72], hall: [1122, 900],
+  farming: [150, 512], herbalism: [112, 88], cooking: [1096, 462], brewing: [1106, 98], combat: [672, 104],
+  lighthouse: [788, 924], greenhouse: [62, 822], watchtower: [782, -38], hall: [1052, 834],
 };
 
 const place = (key: string, x: number, y: number, to: Pt, pose: Pose): Place => ({ key, x, y, pose, face: Math.atan2(to.y - y, to.x - x) });
