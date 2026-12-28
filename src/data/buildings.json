@@ -31,6 +31,7 @@
   {
     "id": "farmstead",
     "name": "Farmstead",
+    "desc": "A few plots by the camp. Unlocks Farming.",
     "gold": 800,
     "items": {
       "birch_plank": 6,
@@ -60,6 +61,7 @@
   {
     "id": "kitchen",
     "name": "Camp Kitchen",
+    "desc": "A stove and a long table. Unlocks Cooking: meals that give the camp a boost.",
     "gold": 2000,
     "items": {
       "copper_bar": 6,
@@ -78,7 +80,7 @@
     "gold": 3500,
     "items": {
       "copper_sword": 1,
-      "oak_plank": 6
+      "birch_plank": 8
     },
     "unlocksSkill": "combat",
     "goldGrowth": 1,
@@ -89,10 +91,11 @@
   {
     "id": "herb_garden",
     "name": "Herb Garden",
-    "gold": 5000,
+    "desc": "Beds of wild herbs. Unlocks Herbalism, the first step to potions.",
+    "gold": 4500,
     "items": {
-      "oak_plank": 10,
-      "carrot": 30
+      "birch_plank": 10,
+      "wheat": 30
     },
     "unlocksSkill": "herbalism",
     "goldGrowth": 1,
@@ -103,9 +106,10 @@
   {
     "id": "brewhouse",
     "name": "Brewery",
-    "gold": 9000,
+    "desc": "Copper stills and shelves of bottles. Unlocks Brewing: potions that give the camp a boost.",
+    "gold": 6500,
     "items": {
-      "iron_bar": 8,
+      "copper_bar": 15,
       "mint": 30
     },
     "unlocksSkill": "brewing",
@@ -117,6 +121,7 @@
   {
     "id": "fields",
     "name": "More Fields",
+    "desc": "+1 farm plot per level.",
     "gold": 1500,
     "items": {
       "pine_plank": 15,
@@ -222,6 +227,7 @@
   {
     "id": "trail_lodge",
     "name": "Trail Lodge",
+    "desc": "+1 crew for trips per level.",
     "gold": 6000,
     "items": {
       "oak_plank": 20,

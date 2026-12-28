@@ -47,7 +47,10 @@ const SECTIONS: Section[] = [
     id: "embers",
     title: "Embers",
     later: (s) => !prestigeRevealed(s),
-    points: ["Rekindle to start the camp over for embers. Levels go back to 1, but each ember speeds the whole camp up for good."],
+    points: [
+      "Rekindle to start the camp over for embers. Levels go back to 1, but each ember speeds the whole camp up for good.",
+      "Rekindle when you have a few minutes to play, not on your way out. A new camp earns nothing while you're away until it has helpers.",
+    ],
   },
   {
     id: "relics",
