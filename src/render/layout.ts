@@ -190,6 +190,40 @@ export function inTheWay(x: number, y: number, room: number, stood: Stood[]): st
   return out;
 }
 
+/** Which tree stands here: stands of one kind, not a mixed bag. */
+function treeAt(x: number, y: number, q: number): string {
+  const stand = noise(x * 0.0052 + 40, y * 0.0052 + 11);
+  if (q < 0.018) return "canopy_maple";
+  if (stand < 0.42) return q < 0.72 ? "canopy_wild_fir" : q < 0.88 ? "canopy_pine" : "canopy_birch";
+  if (stand < 0.58) return q < 0.36 ? "canopy_wild_oak" : q < 0.6 ? "canopy_birch" : q < 0.82 ? "canopy_wild_fir" : "canopy_oak";
+  return q < 0.66 ? "canopy_wild_oak" : q < 0.86 ? "canopy_oak" : "canopy_birch";
+}
+
+/**
+ * Deep wood from just inside `inner`'s edge out to `outer`: big crowns only, one to a square of a
+ * loose grid, which is enough where nothing is ever cleared.
+ */
+export function plantSurround(inner: { x0: number; y0: number; x1: number; y1: number }, outer: { x0: number; y0: number; x1: number; y1: number }): Plant[] {
+  const r = rnd(19);
+  const out: Plant[] = [];
+  const cell = 72;
+  const lap = 50;
+  for (let gy = outer.y0; gy < outer.y1; gy += cell)
+    for (let gx = outer.x0; gx < outer.x1; gx += cell) {
+      const x = gx + r() * cell;
+      const y = gy + r() * cell;
+      const sc = 0.54 + r() * 0.3;
+      const rot = r() * 6.283;
+      const q = r();
+      const m = 0.84 + r() * 0.22;
+      if (x > inner.x0 + lap && x < inner.x1 - lap && y > inner.y0 + lap && y < inner.y1 - lap) continue;
+      const frame = treeAt(x, y, q);
+      const warm = (noise(x * 0.011 + 9, y * 0.011) - 0.5) * (frame.endsWith("fir") || frame.endsWith("pine") ? 0.2 : 0.4);
+      out.push({ x, y, frame, sc, rot, tall: 1, tone: [m * (1.02 + warm), m * 0.97, m * (1 - warm * 0.5)] });
+    }
+  return out;
+}
+
 /**
  * Every plant in the wood, tallest last. Big old crowns go in first, smaller trees fit round them,
  * and shrubs and ferns fill in along the edges, the way a real wood closes up.
@@ -237,15 +271,7 @@ export function plantForest(area: { x0: number; y0: number; x1: number; y1: numb
       else grid.set(k, [p]);
     }
   };
-  // stands of one kind, not a mixed bag
-  const tree = (x: number, y: number): string => {
-    const stand = noise(x * 0.0052 + 40, y * 0.0052 + 11);
-    const q = r();
-    if (q < 0.018) return "canopy_maple";
-    if (stand < 0.42) return q < 0.72 ? "canopy_wild_fir" : q < 0.88 ? "canopy_pine" : "canopy_birch";
-    if (stand < 0.58) return q < 0.36 ? "canopy_wild_oak" : q < 0.6 ? "canopy_birch" : q < 0.82 ? "canopy_wild_fir" : "canopy_oak";
-    return q < 0.66 ? "canopy_wild_oak" : q < 0.86 ? "canopy_oak" : "canopy_birch";
-  };
+  const tree = (x: number, y: number) => treeAt(x, y, r());
   const under = (x: number, y: number): string | null => {
     const q = r();
     const patchy = noise(x * 0.02 + 5, y * 0.02 + 70);

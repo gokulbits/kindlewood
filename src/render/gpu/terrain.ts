@@ -31,9 +31,20 @@ ${COMMON}
 void main() {
   vec2 p = vWorld;
   vec2 uv = (p - uMap.xy) * uMap.zw;
+  // past the painted picture it's forest floor, worked out here so it costs no memory
+  vec2 in_ = min(p - uMap.xy, uMap.xy + 1.0 / uMap.zw - p);
+  float inside = smoothstep(0.0, 110.0, min(in_.x, in_.y));
+  vec3 floor_ = vec3(0.0);
+  if (inside < 1.0) {
+    float mid = textureLod(uNoise, p / 104.0 + 0.7, 0.0).r;
+    float grit = textureLod(uNoise, p / 96.0, 0.0).b;
+    vec3 mould = mix(vec3(0.225, 0.165, 0.1), vec3(0.36, 0.27, 0.165), smoothstep(0.3, 0.7, mid * 0.6 + grit * 0.4));
+    mould = mix(mould, vec3(0.25, 0.3, 0.125), smoothstep(0.54, 0.66, textureLod(uNoise, p / 240.0 + 0.9, 0.0).r * 0.7 + grit * 0.3) * 0.75);
+    floor_ = mould * (0.75 + grit * 0.5) * vec3(0.55, 0.64, 0.66);
+  }
   vec4 here = texture(uGround, uv);
   if (uLevel < 0.5) {
-    fragColor = vec4(here.rgb, 1.0);
+    fragColor = vec4(mix(floor_, here.rgb, inside), 1.0);
     return;
   }
   float g = gust(p);
@@ -70,7 +81,7 @@ void main() {
     fleck = smoothstep(0.545, 0.64, fleck) * smoothstep(0.06, 0.3, shade) * (1.0 - smoothstep(0.62, 0.95, shade) * 0.6);
     col *= 1.0 + fleck * uGlow.rgb * vec3(1.1, 1.0, 0.8) * uSun.w * 0.55;
   }
-  fragColor = vec4(col, 1.0);
+  fragColor = vec4(mix(floor_, col, inside), 1.0);
 }`;
 
 /** A picture laid on the ground, in world units. */
@@ -94,12 +105,14 @@ export class Terrain {
   constructor(
     weather: Weather,
     private area: { x0: number; y0: number; x1: number; y1: number },
+    surround: { x0: number; y0: number; x1: number; y1: number },
     res: number,
   ) {
     const { x0, y0, x1, y1 } = area;
     this.rt = RenderTexture.create({ width: Math.round((x1 - x0) * res), height: Math.round((y1 - y0) * res), resolution: 1, autoGenerateMipmaps: true, scaleMode: "linear" });
     this.painter = new GroundPainter(weather, area, res, { w: Math.ceil((x1 - x0) * WEAR_RES), h: Math.ceil((y1 - y0) * WEAR_RES) });
-    const geometry = new Geometry({ attributes: { aPosition: new Float32Array([x0, y0, x1, y0, x1, y1, x0, y0, x1, y1, x0, y1]) } });
+    const s = surround;
+    const geometry = new Geometry({ attributes: { aPosition: new Float32Array([s.x0, s.y0, s.x1, s.y0, s.x1, s.y1, s.x0, s.y0, s.x1, s.y1, s.x0, s.y1]) } });
     const map = new UniformGroup({ uMap: { value: new Float32Array([x0, y0, 1 / (x1 - x0), 1 / (y1 - y0)]), type: "vec4<f32>" } });
     this.mesh = weatherMesh(weather, geometry, VERT, FRAG, { map, uGround: this.rt.source, uWearA: this.painter.a });
   }
