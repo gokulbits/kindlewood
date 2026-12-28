@@ -21,7 +21,7 @@ import {
   sellAll,
   sellItem,
 } from "./engine/sim";
-import { CAMP_EVENTS, acceptTrader, claimWindfall, possibleEvents, traderOffer, windfallNode } from "./engine/camp";
+import { CAMP_EVENTS, acceptTrader, claimWindfall, newEventClock, possibleEvents, tickEventClock, traderOffer, windfallNode } from "./engine/camp";
 import { clickAttack } from "./engine/combat";
 import { TAPPING, TapGate } from "./engine/tapping";
 import { autoRekindle, buyResearch, rekindle, replant } from "./engine/prestige";
@@ -300,8 +300,7 @@ export class Game {
 
   // ---------- camp events ----------
 
-  /** Seconds of watched play until the next camp event. */
-  private eventTimer = 90;
+  private eventClock = newEventClock();
 
   private tickCamp(dt: number): void {
     const sc = this.scene;
@@ -311,12 +310,8 @@ export class Game {
       return;
     }
     if (document.hidden) return;
-    this.eventTimer -= dt;
-    if (this.eventTimer > 0) return;
-    this.eventTimer = CAMP_EVENTS.minGap + Math.random() * (CAMP_EVENTS.maxGap - CAMP_EVENTS.minGap);
-    const kinds = possibleEvents(this.state, new Date().getHours());
-    if (!kinds.length) return;
-    const kind = kinds[Math.floor(Math.random() * kinds.length)];
+    const kind = tickEventClock(this.eventClock, dt, () => possibleEvents(this.state, new Date().getHours()), Math.random);
+    if (!kind) return;
     sc.campEvent = { kind, item: null, born: sc.time, until: sc.time + CAMP_EVENTS.lasts };
   }
 

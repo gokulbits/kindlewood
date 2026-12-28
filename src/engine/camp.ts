@@ -19,6 +19,12 @@ export const CAMP_EVENTS = {
   /** seconds of active play between events */
   minGap: 180,
   maxGap: 420,
+  /** watched play before the first event */
+  first: 90,
+  /** the cart comes this far apart at the closest */
+  traderGap: 900,
+  /** ...and no sooner than this after the page opens, so reloading doesn't bring it round */
+  traderFirst: 450,
   /** a windfall is worth this many taps on the station plus this many seconds of helpers */
   taps: 30,
   helperSeconds: 60,
@@ -40,6 +46,36 @@ export function possibleEvents(s: GameState, hour: number): CampEventKind[] {
   if (skillUnlocked(s, "mining") && isNight(hour)) out.push("oreGlint");
   if (traderOffer(s)) out.push("trader");
   return out;
+}
+
+/** Seconds of watched play until the next event, and until the trader may come again. Not saved. */
+export interface EventClock {
+  next: number;
+  trader: number;
+}
+
+export const newEventClock = (): EventClock => ({ next: CAMP_EVENTS.first, trader: CAMP_EVENTS.traderFirst });
+
+/**
+ * Move the clock on and say what turns up, if anything. A trader drawn too soon leaves the turn empty
+ * rather than handing it to a windfall. `random` is passed in, so the engine stays deterministic.
+ */
+export function tickEventClock(c: EventClock, dt: number, possible: () => CampEventKind[], random: () => number): CampEventKind | null {
+  c.next -= dt;
+  c.trader -= dt;
+  if (c.next > 0) return null;
+  c.next = CAMP_EVENTS.minGap + random() * (CAMP_EVENTS.maxGap - CAMP_EVENTS.minGap);
+  const kinds = possible();
+  if (!kinds.length) return null;
+  const kind = kinds[Math.floor(random() * kinds.length)];
+  if (kind !== "trader") return kind;
+  if (c.trader > 0) {
+    // wait out the cart's stay as well, or the windfalls would come round a little sooner
+    c.next += CAMP_EVENTS.lasts;
+    return null;
+  }
+  c.trader = CAMP_EVENTS.traderGap;
+  return kind;
 }
 
 /**

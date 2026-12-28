@@ -3,7 +3,7 @@ import { D } from "../src/engine/num";
 import { newGame } from "../src/engine/state";
 import { computeMods, yieldMult } from "../src/engine/modifiers";
 import { itemPrice } from "../src/engine/sim";
-import { CAMP_EVENTS, acceptTrader, claimWindfall, possibleEvents, traderOffer, windfall } from "../src/engine/camp";
+import { CAMP_EVENTS, acceptTrader, claimWindfall, newEventClock, possibleEvents, tickEventClock, traderOffer, windfall } from "../src/engine/camp";
 import { dayPart } from "../src/engine/daytime";
 import { applyOffline } from "../src/engine/offline";
 
@@ -38,6 +38,44 @@ describe("camp events", () => {
     const gold = s.gold;
     acceptTrader(s);
     expect(s.gold.sub(gold).toNumber()).toBeCloseTo(o.gold.toNumber());
+  });
+});
+
+describe("how often things turn up", () => {
+  /** Twenty hours of watching and tapping nothing: when each event arrived, in seconds. */
+  const watch = () => {
+    let seed = 1;
+    const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+    const clock = newEventClock();
+    const seen: Record<string, number[]> = { fallenTree: [], bigFish: [], trader: [] };
+    let busy = 0;
+    for (let t = 1; t <= 20 * 3600; t++) {
+      if (busy > 0) {
+        busy--;
+        continue;
+      }
+      const kind = tickEventClock(clock, 1, () => ["fallenTree", "bigFish", "trader"], random);
+      if (!kind) continue;
+      seen[kind].push(t);
+      busy = CAMP_EVENTS.lasts;
+    }
+    return seen;
+  };
+
+  it("the trader comes a quarter of an hour apart at the closest, and not right after the page opens", () => {
+    const { trader } = watch();
+    expect(trader[0]).toBeGreaterThanOrEqual(CAMP_EVENTS.traderFirst);
+    expect(Math.min(...trader.slice(1).map((t, i) => t - trader[i]))).toBeGreaterThanOrEqual(15 * 60);
+    expect(trader.length / 20).toBeLessThan(2.5);
+  });
+
+  it("and the windfalls don't fill the gap", () => {
+    const { fallenTree, bigFish } = watch();
+    // a third each of one turn every 340 seconds, stay included
+    for (const x of [fallenTree, bigFish]) {
+      expect(x.length / 20).toBeGreaterThan(3.1);
+      expect(x.length / 20).toBeLessThan(3.9);
+    }
   });
 });
 
