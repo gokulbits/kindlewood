@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { FUEL, buildings, itemById, recipes, skillById, skills, wards } from "../src/engine/content";
+import { FUEL, buildings, itemById, recipeFor, recipes, skillById, skills, wards } from "../src/engine/content";
 import { plotCount } from "../src/engine/farm";
-import { clickPower, computeMods } from "../src/engine/modifiers";
+import { clickPower, computeMods, yieldMult } from "../src/engine/modifiers";
 import { D } from "../src/engine/num";
 import { addItem, advance, buildPlan, clickGather, currentNode, currentRecipe } from "../src/engine/sim";
 import { newGame } from "../src/engine/state";
@@ -71,6 +71,18 @@ describe("recipes", () => {
   });
 });
 
+describe("counter gear", () => {
+  it("opens soon after its zone does, from goods the camp can already make", () => {
+    // the camp reaches about this crafting level by the time each of the late zones has been open a few hours
+    const by: Record<string, number> = { star_glass_charm: 40, warding_talisman: 45, wildwalker_boots: 58 };
+    for (const [id, level] of Object.entries(by)) expect(recipeFor.get(id)!.level, id).toBeLessThanOrEqual(level);
+    for (const w of wards) {
+      const r = recipeFor.get(w.id)!;
+      for (const k of Object.keys(r.inputs)) if (recipeFor.has(k)) expect(recipeFor.get(k)!.level, `${w.id} needs ${k}`).toBeLessThanOrEqual(r.level);
+    }
+  });
+});
+
 describe("tapping the field", () => {
   const tapped = (skill: string, node: string) => {
     const s = camp(50);
@@ -91,6 +103,31 @@ describe("tapping the field", () => {
     const herbs = tapped("herbalism", "frostcap");
     expect(farm).toBeGreaterThan(herbs * 0.5);
     expect(farm).toBeLessThan(herbs * 5);
+  });
+
+  it("brings in crops like picking herbs does, and more with every hoe", () => {
+    const crops = (hoes: number) => {
+      const run = (taps: boolean) => {
+        const s = camp(50);
+        s.upgrades.sharp_hoe = hoes;
+        s.upgrades.farmhand = 5;
+        s.selection.farming = "emberpepper";
+        for (let i = 0; i < 300; i++) {
+          if (taps && i % 4 === 0) clickGather(s, "farming");
+          advance(s, 0.1);
+        }
+        return s.inventory.emberpepper?.toNumber() ?? 0;
+      };
+      const s = camp(50);
+      s.upgrades.sharp_hoe = hoes;
+      const m = computeMods(s);
+      return (run(true) - run(false)) / 75 / (clickPower(m, "farming") * yieldMult(m, "farming"));
+    };
+    // about one crop per click power for each tap, with no point where a sharper hoe stops counting
+    for (const hoes of [5, 60, 150]) {
+      expect(crops(hoes), `${hoes} hoes`).toBeGreaterThan(0.7);
+      expect(crops(hoes), `${hoes} hoes`).toBeLessThan(1.3);
+    }
   });
 
   it("still pays in full for crops that ripened on their own", () => {
@@ -152,7 +189,7 @@ describe("auto smithing and rare drops", () => {
     const s = smith();
     // the talisman takes star dust, and so does starmetal mail
     s.inventory.warding_talisman = D(0);
-    s.skills.joinery = { level: 50, xp: xpForLevel(50) };
+    s.skills.joinery = { level: 40, xp: xpForLevel(40) };
     s.inventory.star_dust = D(2);
     expect(buildPlan(s).has("starmetal_mail")).toBe(false);
     s.inventory.star_dust = D(3);
@@ -162,7 +199,7 @@ describe("auto smithing and rare drops", () => {
   it("makes a missing counter before a better sword", () => {
     const s = smith();
     s.inventory.star_glass_charm = D(0);
-    s.inventory.glimmer_bar = D(10);
+    s.inventory.cobalt_bar = D(10);
     expect(currentRecipe(s, "smithing")?.id).toBe("star_glass_charm");
   });
 });
