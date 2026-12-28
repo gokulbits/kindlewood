@@ -5,7 +5,7 @@ import type { Spot } from "./layout";
 import type { Pt } from "./body";
 
 /** How close anyone walks to the flames. */
-const RING = 64;
+const RING = 56;
 const STEP = 14;
 
 /** Trails that carry on past a station, and the way round it from the last one. */

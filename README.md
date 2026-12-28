@@ -55,6 +55,8 @@ There's no account, no server and no ads. The game runs entirely in your browser
 - **Relics:** random-stat trinkets from fights. Equip, upgrade, fuse and salvage them.
 - **A farm and a kitchen:** crops grow on their own clock, meals make the fighter tougher and potions boost the camp.
 - **Something every session:** visitor orders at the campfire, crews sent on 1–12 hour trips, three daily tasks with a streak, surprise camp events, and bonuses that change with the time of day and the calendar.
+- **Company:** fourteen regulars with stories that open as you fill their orders, a shelf for the keepsakes they leave, and a stray dog that sits by whatever's waiting for you once you've given it a name.
+- **Pinned goals:** pin the next thing you want, see what's holding it up, and the helpers work toward it first.
 - **Past level 60 and 99:**
   - **Mastery:** XP past 99 keeps going into up to 50 mastery ranks per skill, each a small boost that stays through every reset.
   - **Great works:** a lighthouse, a glasshouse, a watchtower and a great hall, each raised in three stages from huge amounts of goods, gold and elite trophies.

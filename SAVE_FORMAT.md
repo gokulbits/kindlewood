@@ -23,7 +23,7 @@ Invalid values inside a genuine save still never crash the game. Each bad value 
 
 **Limits.** The key ships inside the game, so this stops casual and scripted edits, not someone willing to dig the key out of the code and re-seal a save, or to change the game's memory with a debugger. Only server-held saves could stop that.
 
-## Fields (saveVersion 6)
+## Fields (saveVersion 10)
 
 | Field | Type | Valid range / notes |
 | --- | --- | --- |
@@ -96,6 +96,14 @@ Invalid values inside a genuine save still never crash the game. Each bad value 
 | `daily.chest` | boolean | Today's chest has been opened. *(v6)* |
 | `daily.streak` | integer | ≥ 0. Days in a row the chest was opened. *(v6)* |
 | `daily.lastChest` | string or null | Last day the chest was opened. *(v6)* |
+| `mastery.<skillId>` | number | ≥ 0. XP earned past level 99, which sets the mastery rank. *(v7)* |
+| `works.<id>` | object | A great work under way or finished: `{ stage, given }`. `stage` is how many stages stand; `given` is what's been handed over for the next one, by item. *(v7)* |
+| `hunts` | object | `{ elite, next, hunting, hp, seen, slain, trophies }`. `elite` is `{ name, zone, look, trait, left, done }` or null, `next` is seconds until another turns up, and `hp` and `done` run 0 to 1. *(v7)* |
+| `commissions` | object | `{ open, nextId, refill, seals, bought, done }`. `open[]` holds `{ id, who, why, items, left, seals }`; `bought.<id>` is the grade owned from the seal shop. *(v7)* |
+| `found[]` | list | Item ids of the rare, epic and legendary drops ever found, for collections. *(v9)* |
+| `pins[]` | list | Up to 3 goals the helpers work toward first: `{ kind, id }`. `kind` is `item`, `building` or `work`. Anything unknown, already finished, not open yet or pinned twice is dropped. *(v10)* |
+| `regulars.<id>` | object | A visitor you've met: `{ served, heard }`. `served` is orders filled for them, all time; `heard` is how many parts of their story you've read, never more than those orders have opened. Ids are in `src/data/regulars.json`. Stays through every reset. *(v10)* |
+| `dog.name` | string | The camp dog's name, up to 14 characters. Empty until it's been taken in. Stays through every reset. *(v10)* |
 
 ### Level vs XP
 
@@ -129,6 +137,8 @@ Both are stored; they're reconciled on load.
 - **5 → 6:** adds an empty `farm`, `buffs`, `expeditions` and `daily`. The four homestead skills start locked until their building is up. Levels got about twice as slow in v6, so every skill's XP is moved onto the new curve: same level, same share of the way to the next one. A save without `combat.stamina` gets a fresh fighter.
 - **6 → 7:** adds empty `works`, `hunts` and `commissions`. XP past level 99 moves into `mastery` for that skill.
 - **7 → 8:** the top levels got slower (level 99 now takes about two months), so skill XP moves onto the new curve the same way as in 5 → 6, keeping every level. Mastery XP is scaled by how much dearer 99 got, so mastery ranks stay the same.
+- **8 → 9:** adds `found`, the rare, epic and legendary drops you've ever picked up. Anything already in the bag counts.
+- **9 → 10:** adds empty `pins`, `regulars` and `dog`. Orders filled before this don't count toward anyone's story, as nobody wrote down who they were for.
 
 ## Example
 

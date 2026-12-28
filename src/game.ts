@@ -356,11 +356,11 @@ export class Game {
       return true;
     }
     if (this.scene.dogHit(sx, sy)) {
-      this.greetDog();
+      this.afterTap(() => this.greetDog());
       return true;
     }
     if (this.scene.shelfHit(sx, sy, this.state)) {
-      showKeepsakes(this);
+      this.afterTap(() => showKeepsakes(this));
       return true;
     }
     if (this.scene.visitorHit(sx, sy, this.state)) {
@@ -422,6 +422,22 @@ export class Game {
   togglePin(p: Pin): void {
     const why = togglePin(this.state, p);
     if (why) toast(why, "warn", undefined, 4000);
+  }
+
+  /**
+   * Do something once this tap is over. Taps on the map count from the press, and a window opened
+   * then would lose the cursor to the rest of the click, or on a phone be closed by it.
+   */
+  private afterTap(run: () => void): void {
+    let done = false;
+    const go = () => {
+      if (done) return;
+      done = true;
+      window.removeEventListener("click", go, true);
+      run();
+    };
+    window.addEventListener("click", go, true);
+    window.addEventListener("pointerup", () => setTimeout(go, 400), { once: true });
   }
 
   // ---------- the dog ----------

@@ -41,6 +41,8 @@ const SECTIONS: Section[] = [
       "Orders pay three times the market price. Trips send a crew off for hours at a time.",
       "Tap anything that turns up on the map before its ring runs out.",
       "Goals has three tasks a day and a chest for finishing them.",
+      "Pin a tool, a building or a great work, and helpers on Best or Auto work toward it first.",
+      "If a stray turns up by the trees, give it a name. The dog sits by whatever's waiting for you.",
     ],
   },
   {

@@ -126,7 +126,8 @@ const VIEW_W = 640;
 const VIEW_H = 460;
 const CAMPFIRE = { x: 600, y: 440 };
 /** seal-shop banners stand in the gaps between the fire's paths (angles in radians) */
-const BANNERS = [62, 190, 240].map((d) => (d * Math.PI) / 180);
+/** Which way from the fire, and how far. The first stands behind the keepsake shelf. */
+const BANNERS = [[62, 126], [190, 150], [240, 150]].map(([d, r]) => ({ x: CAMPFIRE.x + Math.cos((d * Math.PI) / 180) * r, y: CAMPFIRE.y + Math.sin((d * Math.PI) / 180) * r * 0.9 }));
 const STATUE = { x: CAMPFIRE.x + Math.cos((118 * Math.PI) / 180) * 165, y: CAMPFIRE.y + Math.sin((118 * Math.PI) / 180) * 165 };
 const BOUNDS = { x0: -200, y0: -320, x1: 1400, y1: 1160 };
 const ZOOM_KEY = "kindlewood.zoom";
@@ -867,7 +868,7 @@ export class Scene {
     const R = 300;
     this.layer("seals", CAMPFIRE.x - R, CAMPFIRE.y - R, CAMPFIRE.x + R, CAMPFIRE.y + R, "sway", ({ ctx, time }) => {
       for (const p of lanterns) drawLantern(ctx, p.x, p.y, time);
-      if (banners) BANNERS.forEach((a, i) => drawBanner(ctx, CAMPFIRE.x + Math.cos(a) * 150, CAMPFIRE.y + Math.sin(a) * 150 * 0.9, time, i % 2 ? "#3d6aa8" : "#b8402e"));
+      if (banners) BANNERS.forEach((b, i) => drawBanner(ctx, b.x, b.y, time, i % 2 ? "#3d6aa8" : "#b8402e"));
       if (statue) drawStatue(ctx, STATUE.x, STATUE.y);
     });
   }
