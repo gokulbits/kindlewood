@@ -13,12 +13,11 @@ import {
   buyUpgrade,
   clickCraft,
   clickGather,
-  currentNode,
   events,
   sellAll,
   sellItem,
 } from "./engine/sim";
-import { CAMP_EVENTS, acceptTrader, claimWindfall, possibleEvents, traderOffer } from "./engine/camp";
+import { CAMP_EVENTS, acceptTrader, claimWindfall, possibleEvents, traderOffer, windfallNode } from "./engine/camp";
 import { clickAttack } from "./engine/combat";
 import { autoRekindle, buyResearch, rekindle, replant } from "./engine/prestige";
 import { buyPerk } from "./engine/grove";
@@ -332,7 +331,7 @@ export class Game {
       return;
     }
     const r = claimWindfall(s, ev.kind);
-    if (r) sc.eventClaimed(s, `+${fmt(r.qty, n)} ${itemById.get(r.item)?.name ?? r.item}`, ev.kind === "bigFish" ? `fish_${currentNode(s, "fishing")?.id}` : `chip_${r.item}`);
+    if (r) sc.eventClaimed(s, `+${fmt(r.qty, n)} ${itemById.get(r.item)?.name ?? r.item}`, ev.kind === "bigFish" ? `fish_${windfallNode(s, "bigFish")?.id}` : `chip_${r.item}`);
     sc.campEvent = null;
     this.drainEvents();
   }

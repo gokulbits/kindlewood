@@ -10,7 +10,7 @@ import type { Tree } from "./gpu/forest";
 import type { Patch } from "./gpu/terrain";
 import type { SunLight } from "./gpu/wind";
 import type { Quality } from "./quality";
-import { CAMP_EVENTS } from "../engine/camp";
+import { CAMP_EVENTS, windfallNode } from "../engine/camp";
 import type { CampEventKind } from "../engine/camp";
 import { WEAR_GLOW, WEAR_UNDER } from "./wear";
 import { grain, rnd, shade } from "./paint";
@@ -637,7 +637,7 @@ export class Scene {
     if (a <= 0) return;
     ctx.globalAlpha = a;
     if (ev.kind === "fallenTree") {
-      const node = currentNode(s, "forestry");
+      const node = windfallNode(s, "fallenTree");
       const bark = itemById.get(node?.item ?? "")?.color ?? "#8a5a33";
       ctx.save();
       ctx.translate(x, y);
@@ -683,7 +683,7 @@ export class Scene {
         this.rings.push({ x: fx, y: fy, life: 0, max: 1, color: "rgba(220,245,255,0.6)", radius: 26 });
       }
     } else if (ev.kind === "oreGlint") {
-      const ore = currentNode(s, "mining")?.item;
+      const ore = windfallNode(s, "oreGlint")?.item;
       if (ore) this.atlas.draw(ctx, `chip_${ore}`, x, y, 2.6, 0.4);
       // a four-point twinkle that keeps catching the light
       const tw = 0.6 + Math.abs(Math.sin(this.time * 4)) * 0.6;
