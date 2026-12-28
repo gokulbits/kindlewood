@@ -472,7 +472,9 @@ export function clickCraft(s: GameState, skillId: string): CraftResult | { error
   const can = maxCraftable(s, recipe).floor();
   const n = Math.min(Math.floor(clickPower(m, skillId) * globalMult(m)), can.toNumber());
   if (n < 1) return { error: `Need ${describeInputs(recipe)}` };
-  const xp = craft(s, recipe, n, xpMult(m, skillId) * craftXpBoost(m));
+  // one craft's XP a tap, like a swing of the axe: a better ladle makes more stew, not more practice.
+  // Paying for the whole batch gave cooks hundreds of times their helpers' XP
+  const xp = craft(s, recipe, n, xpMult(m, skillId) * craftXpBoost(m), Math.min(1, globalMult(m) / n));
   s.stats.clicks++;
   return { recipe, crafts: n, xp };
 }
