@@ -86,7 +86,7 @@ Invalid values inside a genuine save still never crash the game. Each bad value 
 | `orders.refill` | number | Seconds of play until the next visitor turns up. |
 | `orders.done` | integer | ≥ 0. Orders delivered, all time. |
 | `grove.autoRekindle` | number | 0–100. With the Tireless Keeper perk, the camp rekindles itself once the embers waiting reach this share of `prestige.embersEarned` (0.5 = half). 0 = off. *(v5)* |
-| `farm.plots[]` | list | Up to 12 plots: `{ crop, grown }`. `crop` is a Farming node id or `null` (bare earth); `grown` is 0–1, 1 = ripe. An unknown crop clears the plot. *(v6)* |
+| `farm.plots[]` | list | Up to 14 plots: `{ crop, grown }`. `crop` is a Farming node id or `null` (bare earth); `grown` is 0–1, 1 = ripe. An unknown crop clears the plot. *(v6)* |
 | `buffs[]` | list | Meals and potions working right now: `{ item, left }`. `item` must have a boost; `left` is seconds of play, 0 to 3× the item's boost length. *(v6)* |
 | `expeditions.trips[]` | list | Up to 5 crews out: `{ dest, hours, left, seed }`. `dest` is a place id, `hours` is 1, 4 or 12, `left` is seconds until they're back (0 = waiting to be collected), `seed` fixes the haul. Unknown places are dropped. *(v6)* |
 | `expeditions.sent` | integer | ≥ 0. Trips sent, all time. *(v6)* |

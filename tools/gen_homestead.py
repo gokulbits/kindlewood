@@ -23,18 +23,20 @@ def save(name, data):
 
 LEVELS = [1, 6, 12, 20, 30, 42, 55, 70, 85]
 NODE_XP = [5, 7, 10, 13, 17, 21, 26, 32, 40]
+# a crop's XP over its growing time must rise with each crop, or wheat is the best XP at every level
+CROP_XP = [5, 7, 11, 16, 22, 28, 37, 47, 60]
 
 CROPS = [
     # id, name, colour, value, seconds to grow
     ("wheat", "Wheat", "#e4c25a", 1.5, 40),
-    ("carrot", "Carrot", "#ee8a2e", 4, 60),
-    ("potato", "Potato", "#b98d55", 10, 90),
-    ("pumpkin", "Pumpkin", "#e9762b", 28, 130),
-    ("sunberry", "Sunberry", "#f4d03f", 85, 180),
-    ("emberpepper", "Emberpepper", "#d8342a", 250, 240),
-    ("frostmelon", "Frostmelon", "#9fd8e8", 750, 320),
-    ("starbean", "Starbean", "#a58cf0", 2300, 420),
-    ("heartroot", "Heartroot", "#c93a5a", 6900, 540),
+    ("carrot", "Carrot", "#ee8a2e", 4, 55),
+    ("potato", "Potato", "#b98d55", 10, 86),
+    ("pumpkin", "Pumpkin", "#e9762b", 28, 124),
+    ("sunberry", "Sunberry", "#f4d03f", 85, 168),
+    ("emberpepper", "Emberpepper", "#d8342a", 250, 212),
+    ("frostmelon", "Frostmelon", "#9fd8e8", 750, 279),
+    ("starbean", "Starbean", "#a58cf0", 2300, 353),
+    ("heartroot", "Heartroot", "#c93a5a", 6900, 450),
 ]
 
 HERBS = [
@@ -60,11 +62,11 @@ MEALS = [
      [{"type": "maxHpAdd", "add": 30}]),
     ("potato_bake", "Potato Bake", 16, {"potato": 3, "salmon": 1}, 60, 80, 26, "#d8b06a", 5 * MIN,
      [{"type": "defenseAdd", "add": 4}]),
-    ("pumpkin_pie", "Pumpkin Pie", 24, {"pumpkin": 2, "wheat": 4}, 140, 140, 40, "#e58a3a", 5 * MIN,
+    ("pumpkin_pie", "Pumpkin Pie", 24, {"pumpkin": 3, "wheat": 4}, 140, 140, 40, "#e58a3a", 5 * MIN,
      [{"type": "xpMult", "add": 0.1}]),
     ("pike_skewers", "Pike Skewers", 33, {"pike": 2, "sunberry": 2}, 360, 260, 60, "#c8644a", 5 * MIN,
      [{"type": "attackMult", "add": 0.15}]),
-    ("eel_curry", "Eel Curry", 44, {"mud_eel": 2, "emberpepper": 1}, 950, 480, 90, "#d2552c", 5 * MIN,
+    ("eel_curry", "Eel Curry", 44, {"mud_eel": 2, "emberpepper": 2}, 950, 480, 90, "#d2552c", 5 * MIN,
      [{"type": "attackMult", "add": 0.25}, {"type": "dropMult", "add": 0.1}]),
     ("frost_feast", "Frost Feast", 58, {"silverfin": 2, "frostmelon": 2}, 2800, 900, 130, "#9cd6e6", 5 * MIN,
      [{"type": "maxHpAdd", "add": 300}, {"type": "regenMult", "add": 0.5}]),
@@ -170,9 +172,8 @@ def main():
         "station": {"kind": "field", "x": -30, "y": 520},
         "nodes": [], "unlocks": gather_unlocks("farming", "farmhand", "farmhands", "Crops grow"), "synergy": [],
     }
-    for lvl, xp, (cid, name, col, val, grow) in zip(LEVELS, NODE_XP, CROPS):
-        # crops make up for their growing time with a bit more XP a harvest
-        farming["nodes"].append({"id": cid, "name": name, "level": lvl, "item": cid, "xp": round(xp * 1.3), "color": col, "grow": grow, "yield": 6})
+    for lvl, xp, (cid, name, col, val, grow) in zip(LEVELS, CROP_XP, CROPS):
+        farming["nodes"].append({"id": cid, "name": name, "level": lvl, "item": cid, "xp": xp, "color": col, "grow": grow, "yield": 6})
         items.append({"id": cid, "name": name, "kind": "resource", "category": "crops", "value": val, "color": col})
 
     herbalism = {

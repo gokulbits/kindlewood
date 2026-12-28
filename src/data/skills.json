@@ -334,7 +334,8 @@
         "level": 15,
         "item": "coal",
         "xp": 9,
-        "color": "#3a3a40"
+        "color": "#3a3a40",
+        "yield": 2
       },
       {
         "id": "silver",
@@ -935,7 +936,7 @@
         "name": "Wheat",
         "level": 1,
         "item": "wheat",
-        "xp": 6,
+        "xp": 5,
         "color": "#e4c25a",
         "grow": 40,
         "yield": 6
@@ -945,9 +946,9 @@
         "name": "Carrot",
         "level": 6,
         "item": "carrot",
-        "xp": 9,
+        "xp": 7,
         "color": "#ee8a2e",
-        "grow": 60,
+        "grow": 55,
         "yield": 6
       },
       {
@@ -955,9 +956,9 @@
         "name": "Potato",
         "level": 12,
         "item": "potato",
-        "xp": 13,
+        "xp": 11,
         "color": "#b98d55",
-        "grow": 90,
+        "grow": 86,
         "yield": 6
       },
       {
@@ -965,9 +966,9 @@
         "name": "Pumpkin",
         "level": 20,
         "item": "pumpkin",
-        "xp": 17,
+        "xp": 16,
         "color": "#e9762b",
-        "grow": 130,
+        "grow": 124,
         "yield": 6
       },
       {
@@ -977,7 +978,7 @@
         "item": "sunberry",
         "xp": 22,
         "color": "#f4d03f",
-        "grow": 180,
+        "grow": 168,
         "yield": 6
       },
       {
@@ -985,9 +986,9 @@
         "name": "Emberpepper",
         "level": 42,
         "item": "emberpepper",
-        "xp": 27,
+        "xp": 28,
         "color": "#d8342a",
-        "grow": 240,
+        "grow": 212,
         "yield": 6
       },
       {
@@ -995,9 +996,9 @@
         "name": "Frostmelon",
         "level": 55,
         "item": "frostmelon",
-        "xp": 34,
+        "xp": 37,
         "color": "#9fd8e8",
-        "grow": 320,
+        "grow": 279,
         "yield": 6
       },
       {
@@ -1005,9 +1006,9 @@
         "name": "Starbean",
         "level": 70,
         "item": "starbean",
-        "xp": 42,
+        "xp": 47,
         "color": "#a58cf0",
-        "grow": 420,
+        "grow": 353,
         "yield": 6
       },
       {
@@ -1015,9 +1016,9 @@
         "name": "Heartroot",
         "level": 85,
         "item": "heartroot",
-        "xp": 52,
+        "xp": 60,
         "color": "#c93a5a",
-        "grow": 540,
+        "grow": 450,
         "yield": 6
       }
     ],

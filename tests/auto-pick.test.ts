@@ -51,7 +51,7 @@ describe("auto gathering pick", () => {
     s.skills.mining.level = 94;
     s.skills.smithing.level = 92;
     s.stats.bestZone = 20;
-    for (const w of wards) s.inventory[w.id] = D(1);
+    for (const id of [...wards.map((w) => w.id), "aether_sword", "aether_mail"]) s.inventory[id] = D(1);
     // out of good ore and down to scraps, with plenty of the new ore nobody can smelt yet
     s.inventory.copper_ore = D(12);
     s.inventory.coal = D(500);

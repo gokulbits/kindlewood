@@ -7,7 +7,7 @@ import type { DailyState } from "./daily";
 import { newDaily } from "./daily";
 import { Decimal, D } from "./num";
 import type { Notation } from "./num";
-import { combatConfig, config, items, skills } from "./content";
+import { combatConfig, config, itemById, items, skills } from "./content";
 import { newOrders } from "./orders";
 import type { OrdersState } from "./orders";
 import type { HuntState } from "./hunts";
@@ -192,7 +192,7 @@ export function defaultSettings(): Settings {
 
 /** Cheap finished goods sell themselves by default; materials, tools, gear and rares are kept. */
 export function defaultAutoSell(itemId: string): boolean {
-  const c = items.find((i) => i.id === itemId)?.category;
+  const c = itemById.get(itemId)?.category;
   return c === "planks" || c === "goods";
 }
 

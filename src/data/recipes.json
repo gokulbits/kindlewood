@@ -176,9 +176,9 @@
   {
     "id": "warding_talisman",
     "skill": "joinery",
-    "level": 55,
+    "level": 43,
     "inputs": {
-      "frostpine_plank": 3,
+      "ironbark_plank": 3,
       "star_dust": 1
     },
     "output": {
@@ -203,9 +203,9 @@
   {
     "id": "wildwalker_boots",
     "skill": "joinery",
-    "level": 70,
+    "level": 56,
     "inputs": {
-      "starwood_plank": 3,
+      "frostpine_plank": 3,
       "hollow_heart": 1
     },
     "output": {
@@ -676,9 +676,9 @@
   {
     "id": "star_glass_charm",
     "skill": "smithing",
-    "level": 45,
+    "level": 38,
     "inputs": {
-      "glimmer_bar": 2,
+      "cobalt_bar": 2,
       "frost_shard": 1
     },
     "output": {
@@ -1030,7 +1030,7 @@
     "skill": "cooking",
     "level": 24,
     "inputs": {
-      "pumpkin": 2,
+      "pumpkin": 3,
       "wheat": 4
     },
     "output": {
@@ -1059,7 +1059,7 @@
     "level": 44,
     "inputs": {
       "mud_eel": 2,
-      "emberpepper": 1
+      "emberpepper": 2
     },
     "output": {
       "item": "eel_curry",
