@@ -89,7 +89,7 @@ export function vapour(ctx: Ctx, color: string, x: number, y: number, r: number,
 }
 
 /** A run of boards side by side along x, each its own tone, a little out of line. */
-function boards(t: Relief, x0: number, y0: number, x1: number, y1: number, n: number, z: number, color: string, seed: number, o: { along?: "x" | "y"; gap?: number; nails?: boolean; rough?: number } = {}): void {
+export function boards(t: Relief, x0: number, y0: number, x1: number, y1: number, n: number, z: number, color: string, seed: number, o: { along?: "x" | "y"; gap?: number; nails?: boolean; rough?: number } = {}): void {
   const { along = "x", gap = 0.35, nails = true, rough = 0.6 } = o;
   const r = rnd(seed * 71 + 3);
   const flat = along === "x";
@@ -147,7 +147,7 @@ function masonry(t: Relief, x0: number, y0: number, x1: number, y1: number, rows
 }
 
 /** A log lying along x: bark, and a sawn face at the right end. */
-function log(t: Relief, x: number, y: number, len: number, r: number, z: number, color: string, seed: number): void {
+export function log(t: Relief, x: number, y: number, len: number, r: number, z: number, color: string, seed: number): void {
   t.rod(x - len / 2, y, x + len / 2, y, r, z, bark(color, seed));
   t.ball(x - len / 2, y, r * 0.45, r * 0.95, r * 2, z, bark(color, seed + 1));
   const ex = x + len / 2;

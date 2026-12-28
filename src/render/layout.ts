@@ -78,9 +78,9 @@ export const TRAILS: Trail[] = [
   { for: ["work:watchtower"], w: 8, worn: 0.75, pts: [[724, -40], [772, -72], [820, -70], [874, -98]] },
   { for: ["work:hall"], w: 8, worn: 0.75, pts: [[964, 700], [1012, 764], [1070, 800], [1110, 868], [1164, 920]] },
   // where the porters cut across, the grass is only trodden down
-  { for: ["forestry+joinery"], w: 8, worn: 0.42, pts: [[400, 270], [500, 288], [600, 300], [700, 286], [806, 272]] },
-  { for: ["mining+smithing"], w: 8, worn: 0.42, pts: [[404, 626], [500, 612], [600, 600], [700, 612], [790, 624]] },
-  { for: ["fishing+combat"], w: 8, worn: 0.42, pts: [[664, 742], [720, 640], [728, 540], [722, 420], [720, 300], [672, 124]] },
+  { for: ["forestry+joinery"], w: 8, worn: 0.42, pts: [[400, 270], [470, 306], [560, 290], [640, 262], [720, 268], [806, 278]] },
+  { for: ["mining+smithing"], w: 8, worn: 0.42, pts: [[404, 636], [490, 600], [580, 622], [680, 596], [790, 634]] },
+  { for: ["fishing+combat"], w: 8, worn: 0.42, pts: [[664, 742], [716, 660], [708, 560], [744, 470], [738, 380], [768, 290], [720, 200], [672, 124]] },
 ];
 
 /** Things that need a bit of sky over them whatever's built: x, y, radius. */
@@ -151,16 +151,30 @@ export interface Plant {
   tall: number;
 }
 
-const TREE_R = 86;
+export const TREE_R = 86;
 
-/** How far a point is outside everything it could be in the way of, as [clearance, site] pairs. */
-function inTheWay(x: number, y: number, room: number): string[] | null {
+/** Something set down at a site that nothing should grow over. */
+export interface Stood {
+  x: number;
+  y: number;
+  r: number;
+  site: string;
+}
+
+/** The sites that would need a spot cleared, with `room` units round it; null if nothing may stand there at all. */
+export function inTheWay(x: number, y: number, room: number, stood: Stood[]): string[] | null {
   for (const [kx, ky, r] of KEEP) if (Math.hypot(x - kx, y - ky) < r + room * 0.7) return null;
   const out: string[] = [];
+  for (const o of stood)
+    if (Math.hypot(x - o.x, y - o.y) < o.r + room) {
+      if (o.site === "hub") return null;
+      if (!out.includes(o.site)) out.push(o.site);
+    }
   for (const s of SITES) {
     const [rx, ry] = s.cut;
     const e = Math.hypot((x - s.x) / rx, (y - s.y) / ry);
     const label = LABELS[s.id];
+    if (out.includes(s.id)) continue;
     if ((e - 1) * Math.min(rx, ry) < room || (label && Math.abs(x - s.x) < label[1] + room && Math.abs(y - s.y - label[0]) < 16 + room)) out.push(s.id);
     // the works stand tall, so they hide what's behind them
     else if (s.id.startsWith("work:") && Math.abs(x - s.x) < rx * 0.6 + room && y < s.y && y > s.y - 130 - room) out.push(s.id);
@@ -180,7 +194,7 @@ function inTheWay(x: number, y: number, room: number): string[] | null {
  * Every plant in the wood, tallest last. Big old crowns go in first, smaller trees fit round them,
  * and shrubs and ferns fill in along the edges, the way a real wood closes up.
  */
-export function plantForest(area: { x0: number; y0: number; x1: number; y1: number }): Plant[] {
+export function plantForest(area: { x0: number; y0: number; x1: number; y1: number }, stood: Stood[]): Plant[] {
   const r = rnd(7);
   const out: Plant[] = [];
   const cell = 80;
@@ -207,7 +221,7 @@ export function plantForest(area: { x0: number; y0: number; x1: number; y1: numb
       if (!frame || crowded(x, y, rad, gap)) continue;
       // low plants keep to the forest's skirts
       if (low && luck > 0.1 && !crowded(x, y, rad + 26, 1)) continue;
-      const site = inTheWay(x, y, rad * overhang);
+      const site = inTheWay(x, y, rad * overhang, stood);
       if (!site) continue;
       // the middle of the camp has been thinned for firewood
       const near = Math.hypot(x - HUB.x, (y - HUB.y) * 1.2);
@@ -236,7 +250,7 @@ export function plantForest(area: { x0: number; y0: number; x1: number; y1: numb
     const q = r();
     const patchy = noise(x * 0.02 + 5, y * 0.02 + 70);
     if (patchy < 0.36) return null;
-    return q < 0.4 ? "under_fern" : q < 0.7 ? "under_shrub" : q < 0.86 ? "under_bramble" : "under_bracken";
+    return q < 0.4 ? "under_fern" : q < 0.72 ? "under_shrub" : q < 0.92 ? "under_bramble" : "under_bracken";
   };
   put(2600, () => 0.54 + r() * 0.24, 0.7, 0.6, tree, 1);
   put(4200, () => 0.3 + r() * 0.18, 0.66, 0.66, tree, 0.75);
@@ -290,6 +304,11 @@ export function wearMaps(area: { x0: number; y0: number; x1: number; y1: number 
       // broader where people pass each other, and worn thin in places
       const n = noise(i * 0.31 + t.w * 3, t.pts[0][0] * 0.01 + 4);
       const reach = t.w * (1.5 + n * 0.9);
+      // a path that's only trodden down fades into the grass and gives out here and there
+      if (t.worn < 0.5) {
+        over(x, y, reach * 2.4, reach * 2.4, (j, e) => (bare[j] = Math.max(bare[j], t.worn * (0.35 + n * 0.9) * (1 - e * e) ** 2)));
+        return;
+      }
       over(x, y, reach * 1.4, reach * 1.4, (j, e) => (bare[j] = Math.max(bare[j], t.worn * Math.min(1, (1 - e) * 1.75))));
     });
   }

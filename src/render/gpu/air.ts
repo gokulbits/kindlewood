@@ -19,6 +19,19 @@ void main() {
   gl_Position = place(vWorld);
 }`;
 
+// the hour's own colour, multiplied over everything: warm where the sun comes in, cool away from it
+const TINT_FRAG = `${HEAD}
+in vec2 vWorld;
+in vec2 vScreen;
+out vec4 fragColor;
+${COMMON}
+void main() {
+  float side = 0.5 - dot(vScreen, uSun.xy) * 0.36;
+  // light lies in broad patches, not one smooth slope
+  side += (texture(uNoise, vWorld / 1300.0 + 0.3).r - 0.5) * 0.9;
+  fragColor = vec4(mix(uShade.rgb, uSunny.rgb, smoothstep(0.12, 0.78, side)), 1.0);
+}`;
+
 // blended as light + scene * (1 - shade), so one pass both darkens and brightens
 const SHEET_FRAG = `${HEAD}
 in vec2 vWorld;
@@ -30,7 +43,7 @@ void main() {
   float n = texture(uNoise, vWorld / 2300.0 - drift).r * 0.7 + texture(uNoise, vWorld / 900.0 - drift * 1.7).r * 0.3;
   float cloud = smoothstep(0.5, 0.66, n);
   float edge = smoothstep(0.55, 1.5, length(vScreen * vec2(0.95, 1.0)));
-  float shade = cloud * 0.2 * uSun.w + edge * 0.3;
+  float shade = cloud * 0.17 * uSun.w + edge * 0.24;
   // shafts of light run the way shadows fall and slowly come and go
   float across = dot(vWorld, vec2(-uSun.y, uSun.x)) / 1500.0;
   float shaft = texture(uNoise, vec2(across, uTime * 0.0022)).r * 0.55 + texture(uNoise, vec2(across * 3.1, 0.37 - uTime * 0.0035)).r * 0.45;
@@ -38,8 +51,15 @@ void main() {
   // strongest on the side the light comes in from
   float side = clamp(0.5 - dot(vScreen, uSun.xy) * 0.5, 0.0, 1.0);
   float warm = uGlow.a * uSun.w;
-  vec3 light = uGlow.rgb * (shaft * side * (1.0 - cloud * 0.8) * (0.07 + 0.36 * warm) * uSun.w + warm * 0.21 * (0.35 + side));
-  shade += warm * 0.16;
+  vec3 light = uGlow.rgb * (shaft * side * (1.0 - cloud * 0.8) * (0.07 + 0.52 * warm) * uSun.w + warm * 0.13 * (0.35 + side));
+  shade += warm * 0.12;
+  // mist lies in the hollows and thins as the day warms
+  if (uShade.a > 0.01) {
+    float bank = texture(uNoise, vWorld / 1500.0 - drift * 1.4 + 0.2).r * 0.6 + texture(uNoise, vWorld / 520.0 - drift * 3.2).r * 0.4;
+    float mist = smoothstep(0.4, 0.68, bank) * uShade.a * 0.5;
+    light += mix(vec3(0.56, 0.62, 0.7), uGlow.rgb * 0.85, 0.35 * uSun.w) * mist * (0.25 + 0.55 * uSun.w);
+    shade += mist * 0.62;
+  }
   fragColor = vec4(light * (1.0 - edge * 0.5), clamp(shade, 0.0, 1.0));
 }`;
 
@@ -142,10 +162,13 @@ const COUNTS = [70, 16, 9, 64];
 
 export class Air {
   readonly scene = new Container();
+  readonly tint;
   private specks;
 
   constructor(weather: Weather) {
     const sheet = weatherMesh(weather, new Geometry({ attributes: { aPosition: new Float32Array([-1, -1, 1, -1, 1, 1, -1, -1, 1, 1, -1, 1]) } }), SHEET_VERT, SHEET_FRAG);
+    this.tint = weatherMesh(weather, new Geometry({ attributes: { aPosition: new Float32Array([-1, -1, 1, -1, 1, 1, -1, -1, 1, 1, -1, 1]) } }), SHEET_VERT, TINT_FRAG);
+    this.tint.blendMode = "multiply";
     const n = COUNTS.reduce((a, b) => a + b, 0);
     const pos = new Float32Array(n * 12);
     const seed = new Float32Array(n * 24);

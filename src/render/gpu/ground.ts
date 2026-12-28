@@ -45,7 +45,7 @@ vec3 grassTint(vec2 p, float worn, float lush, float damp) {
   vec3 c = mix(vec3(0.27, 0.365, 0.195), vec3(0.37, 0.435, 0.215), smoothstep(-0.45, 0.0, t));
   c = mix(c, vec3(0.485, 0.5, 0.25), smoothstep(-0.02, 0.5, t));
   // tired and yellow where it's walked on, deep green by the water and in the meadow
-  c = mix(c, vec3(0.52, 0.475, 0.275), smoothstep(0.12, 0.46, worn) * 0.72);
+  c = mix(c, vec3(0.52, 0.475, 0.275), smoothstep(0.06, 0.52, worn + (slow(p / 130.0 + 0.24) - 0.5) * 0.3 * step(0.02, worn)) * 0.72);
   c = mix(c, vec3(0.3, 0.43, 0.2), lush * 0.6);
   return mix(c, vec3(0.23, 0.36, 0.18), damp * 0.5);
 }
@@ -136,7 +136,7 @@ void main() {
   // clumps: neighbours lean together and stand about as tall
   float clump = slow(p / 74.0 + 0.4);
   float swirl = slow(p / 210.0 + 0.8);
-  float worn = smoothstep(0.1, 0.42, a.r) * (1.0 - rim);
+  float worn = smoothstep(0.05, 0.5, a.r) * (1.0 - rim);
   float len = (4.2 + 6.2 * r3 * r3 + 9.0 * max(0.0, clump - 0.5)) * mix(1.0, 0.5, worn) * (1.0 + a.b * 0.5 + b.r * 0.3) * (1.0 + rim * 0.25);
   float wid = 0.62 + 0.45 * r1 + 0.045 * len;
   float lean = -1.5708 + (swirl - 0.5) * 3.4 + (r0 - 0.5) * 1.5;

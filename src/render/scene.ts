@@ -41,6 +41,8 @@ import type { Mods } from "../engine/modifiers";
 import { bakeCtx } from "./bake";
 import { lanternSpots, openings, plantForest } from "./layout";
 import type { Plant } from "./layout";
+import { drawClutter, STOOD } from "./furnish";
+import { gloom, skyAt } from "./sky";
 
 /** Particles live on the ground plane plus a height (z) so chips arc and bounce. */
 interface Particle {
@@ -192,7 +194,7 @@ const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
 /** How dark the camp is (0 day .. ~0.55 deep night), from local time. */
 /** Layers that stand up off the ground and so throw a shadow. */
-const CASTS = /^(work:|seals$)|:(pile|cart|rack|planks|crucibles|rim|crops|meadow|hearth|cauldron|rock|bench|forge)$/;
+const CASTS = /^(work:|seals$)|^clutter$|:(pile|cart|rack|planks|crucibles|rim|crops|meadow|hearth|cauldron|rock|bench|forge)$/;
 
 function darkness(hour: number): number {
   if (hour >= 7 && hour <= 18) return 0;
@@ -298,10 +300,10 @@ export class Scene {
     for (let i = 0; i < 4; i++)
       this.shadows.push({ x: BOUNDS.x0 + Math.random() * 1600, y: BOUNDS.y0 + i * 380, s: 1.2 + Math.random() * 0.8, v: 6 + Math.random() * 6 });
     this.watch(this.atlas.canvas);
-    gpu.grow(GROUND, GROUND_RES, this.atlas.leaves, this.atlas.form);
+    gpu.grow(GROUND, GROUND_RES, this.atlas.leaves, this.atlas.form, CAMPFIRE);
     // the GPU paints the ground where it can; this is the plain picture for everywhere else
     if (!gpu.nature) this.bakeGround();
-    this.decor = plantForest(GROUND);
+    this.decor = plantForest(GROUND, STOOD);
   }
 
   /** The browser says it wiped a canvas (it can, under memory pressure): put the art back. */
@@ -315,6 +317,7 @@ export class Scene {
    * the station art.
    */
   recover(): void {
+    this.occluded = "";
     const pine = this.atlas.frames.get("canopy_pine");
     const atlasGone = !pine || blank(this.atlas.canvas, pine.x + pine.w / 2, pine.y + pine.h / 2);
     const groundGone = !!this.ground && blank(this.ground, this.ground.width / 2, this.ground.height / 2);
@@ -1535,6 +1538,7 @@ export class Scene {
     // shadows lie on the ground, under everything that throws them
     this.gpu.shadows = !this.lowFx;
     this.gpu.placeShadows(sun.dx, sun.dy, sun.a);
+    this.layer("clutter", GROUND.x0, GROUND.y0, GROUND.x1, GROUND.y1, "still", (p) => drawClutter(p.ctx, GROUND, this.openings(s)), woods);
 
     for (const sk of skills) {
       const st = sk.station;
@@ -1573,6 +1577,7 @@ export class Scene {
       ctx.globalAlpha = 1;
       this.nightGlows(ctx, s);
     }
+    if (nature) this.gpu.place(nature.air.tint);
     if (nature && !this.lowFx) {
       nature.air.life = s.settings.particles;
       this.gpu.place(nature.air.scene);
@@ -1664,7 +1669,9 @@ export class Scene {
     const d = new Date();
     const f = clamp((d.getHours() + d.getMinutes() / 60 - 6) / 14, 0, 1);
     const long = Math.abs(f - 0.5) * 2;
-    return { dx: -10 + 36 * f, dy: 12 + 9 * long, a: 0.36 * (1 - (this.dark / 0.55) * 0.6) };
+    // shadows draw out as the sun gets low
+    const out = 1 + skyAt(d.getHours() + d.getMinutes() / 60).low * 0.45;
+    return { dx: (-10 + 36 * f) * out, dy: (12 + 9 * long) * out, a: 0.36 * (1 - (this.dark / 0.55) * 0.6) };
   }
 
   /** The same sun for the shaders: which way it shines, how low it is and its colour. */
@@ -1672,17 +1679,17 @@ export class Scene {
     const d = new Date();
     const h = d.getHours() + d.getMinutes() / 60;
     const len = Math.hypot(sun.dx, sun.dy);
-    const dawn = clamp((9.5 - h) / 3, 0, 1);
-    const dusk = clamp((h - 15.5) / 3, 0, 1);
-    const tint = dawn > 0 ? [1, 0.78, 0.6] : [1, 0.66, 0.36];
-    const low = Math.max(dawn, dusk);
+    const sky = skyAt(h);
     return {
       x: sun.dx / len,
       y: sun.dy / len,
-      long: len / 42,
+      long: len / 42 + sky.low * 0.5,
       day: 1 - this.dark / 0.55,
-      low,
-      color: [1, lerp(0.95, tint[1], low), lerp(0.82, tint[2], low)],
+      low: sky.low,
+      color: sky.sun,
+      shade: sky.shade,
+      sunny: sky.sunny,
+      mist: sky.mist,
     };
   }
 
@@ -1692,8 +1699,7 @@ export class Scene {
    */
   private nightLights(s: GameState): void {
     const d = this.dark / 0.55;
-    const mix = (day: number, night: number) => Math.round(day + (night - day) * d);
-    this.gpu.placeLightMap((mix(255, 92) << 16) | (mix(255, 104) << 8) | mix(255, 158));
+    this.gpu.placeLightMap(gloom(d));
     const flick = 1 + Math.sin(this.time * 11) * 0.05 + Math.sin(this.time * 17.3) * 0.04;
     // lights sit at a spot on the ground and a height above it; the height sets how long the shadows run
     const L = (x: number, y: number, r: number, color: number, a: number, o: LightOpts = {}) => this.gpu.light(x, y, r, color, a * d, o);
@@ -1701,7 +1707,7 @@ export class Scene {
     this.placeOccluders(s);
     if (this.fireLit > 0) {
       L(CAMPFIRE.x, CAMPFIRE.y, 330 * this.fireBoost * flick, 0xff9f58, this.fireLit * 0.9, { h: 26, skip: 16 });
-      L(CAMPFIRE.x, CAMPFIRE.y, 110 * flick, 0xffc890, this.fireLit * 0.45, { h: 26, skip: 16 });
+      L(CAMPFIRE.x, CAMPFIRE.y, 110 * flick, 0xffb870, this.fireLit * 0.28, { h: 26, skip: 16 });
     }
     for (const sk of skills) {
       if (!skillUnlocked(s, sk.id)) continue;
@@ -1789,10 +1795,15 @@ export class Scene {
       }
       return;
     }
-    // the fire's lit from dusk to dawn and fades in and out over a few seconds
+    // it never goes out: low by day, built up from dusk to dawn
+    const hearth = this.gpu.nature?.fire;
     this.fireLit = clamp(this.fireLit + (this.dark > 0 ? 1 : -1) * Math.min(0.05, this.fireDt) * 0.4, 0, 1);
     const lit = this.fireLit;
-    if (lit < 1) {
+    if (hearth) {
+      hearth.burn(0.62 + 0.38 * lit, Math.sqrt(this.fireBoost) * (0.8 + 0.2 * lit));
+      this.gpu.place(hearth.mesh);
+    }
+    if (lit < 1 && !hearth) {
       // by day it's banked: grey ash over the coals and a thin curl of smoke
       const ash = ctx.createRadialGradient(x, y, 0, x, y, 13);
       ash.addColorStop(0, `rgba(120,114,106,${0.85 * (1 - lit)})`);
@@ -1804,9 +1815,9 @@ export class Scene {
       ctx.fill();
     }
     if (lit <= 0) {
-      if (t - this.smokeAt >= 1.4) {
+      if (t - this.smokeAt >= 0.6) {
         this.smokeAt = t;
-        this.smoke.push({ x: x + (Math.random() - 0.5) * 4, y: y - 4, life: 0, thin: true });
+        this.smoke.push({ x: x + 5 + (Math.random() - 0.5) * 6, y: y - 18, life: 0, thin: true });
         if (this.smoke.length > 14) this.smoke.shift();
       }
       return;
@@ -1817,7 +1828,7 @@ export class Scene {
     ctx.globalAlpha = 1;
     // tongues of flame: outer ones first, so the hot middle sits on top
     const lean = Math.sin(t * 0.7) * 0.15 - 0.2;
-    for (let i = 6; i >= 0; i--) {
+    for (let i = hearth ? -1 : 6; i >= 0; i--) {
       const ph = i * 1.7;
       const flick = 0.6 + 0.4 * Math.abs(Math.sin(t * (6 + i * 0.9) + ph)) * (0.85 + 0.15 * Math.sin(t * 13.1 + ph));
       const ox = i ? Math.cos(ph * 2.3) * 7 : 0;
