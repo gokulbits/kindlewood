@@ -365,6 +365,8 @@ function setSheet(open: boolean): void {
   sheetOpen = open;
   localStorage.setItem(SHEET_KEY, open ? "up" : "down");
   applySheet();
+  // with motion turned down there's no slide, so no transitionend to re-fit on
+  if (!panelEl.getAnimations().length) fitScene();
   if (open && changed) panels[active].panel.update();
 }
 

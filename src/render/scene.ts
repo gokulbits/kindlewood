@@ -47,7 +47,8 @@ import { combatStats, combatStatus, currentFoe, fightOdds, foeOf } from "../engi
 import { bestOwned, computeMods } from "../engine/modifiers";
 import type { Mods } from "../engine/modifiers";
 import { bakeCtx } from "./bake";
-import { lanternSpots, openings, plantForest } from "./layout";
+import { lanternSpots, openings, plantForest, plantSurround } from "./layout";
+import { BOUNDS, GROUND, MAX_ZOOM, MIN_ZOOM, SURROUND, clampCamera, zoomFor } from "./camera";
 import type { Plant } from "./layout";
 import { drawClutter, STOOD } from "./furnish";
 import { gloom, skyAt } from "./sky";
@@ -121,20 +122,12 @@ const PICK_HEAD = { x: PICK_TIP_X * 24 * PICK_SCALE, y: -PICK_TIP_Y * 14 * PICK_
 const AXE_HEAD = { x: 23, y: -6 };
 
 const RING_SPOTS = [0, -0.7, 0.7, -1.4, 1.4, Math.PI];
-// world units that should fit on screen
-const VIEW_W = 640;
-const VIEW_H = 460;
 const CAMPFIRE = { x: 600, y: 440 };
 /** seal-shop banners stand in the gaps between the fire's paths (angles in radians) */
 /** Which way from the fire, and how far. The first stands behind the keepsake shelf. */
 const BANNERS = [[62, 126], [190, 150], [240, 150]].map(([d, r]) => ({ x: CAMPFIRE.x + Math.cos((d * Math.PI) / 180) * r, y: CAMPFIRE.y + Math.sin((d * Math.PI) / 180) * r * 0.9 }));
 const STATUE = { x: CAMPFIRE.x + Math.cos((118 * Math.PI) / 180) * 165, y: CAMPFIRE.y + Math.sin((118 * Math.PI) / 180) * 165 };
-const BOUNDS = { x0: -200, y0: -320, x1: 1400, y1: 1160 };
 const ZOOM_KEY = "kindlewood.zoom";
-const MIN_ZOOM = 0.55;
-const MAX_ZOOM = 2.2;
-/** Area the baked ground covers: the map plus enough margin for the camera's edge views. */
-const GROUND = { x0: BOUNDS.x0 - 320, y0: BOUNDS.y0 - 280, x1: BOUNDS.x1 + 320, y1: BOUNDS.y1 + 280 };
 /** Ground pixels per world unit; more is sharper up close but costs memory, so phones get less. */
 const GROUND_RES = typeof innerWidth === "number" && innerWidth > 820 ? 1.5 : 1.1;
 
@@ -313,10 +306,11 @@ export class Scene {
     for (let i = 0; i < 4; i++)
       this.shadows.push({ x: BOUNDS.x0 + Math.random() * 1600, y: BOUNDS.y0 + i * 380, s: 1.2 + Math.random() * 0.8, v: 6 + Math.random() * 6 });
     this.watch(this.atlas.canvas);
-    gpu.grow(GROUND, GROUND_RES, this.atlas.leaves, this.atlas.form, CAMPFIRE);
+    gpu.grow(GROUND, SURROUND, GROUND_RES, this.atlas.leaves, this.atlas.form, CAMPFIRE);
     // the GPU paints the ground where it can; this is the plain picture for everywhere else
     if (!gpu.nature) this.bakeGround();
-    this.decor = plantForest(GROUND, STOOD);
+    // the outer trees first, so the camp's own are drawn over them where they meet
+    this.decor = [...plantSurround(GROUND, SURROUND), ...plantForest(GROUND, STOOD)];
   }
 
   /** The browser says it wiped a canvas (it can, under memory pressure): put the art back. */
@@ -393,8 +387,7 @@ export class Scene {
     this.W = Math.max(1, r.width);
     this.H = Math.max(1, r.height);
     this.gpu.resize(this.W, this.H, this.dpr);
-    this.baseZoom = clamp(Math.min((this.W - this.inset.right) / VIEW_W, (this.H - this.inset.bottom) / VIEW_H), 0.4, 2.2);
-    this.zoom = this.baseZoom * this.userZoom;
+    this.zoom = zoomFor(this.W, this.H, this.inset, this.userZoom);
     this.clampCam(this.cam);
     this.clampCam(this.camTarget);
   }
@@ -456,8 +449,6 @@ export class Scene {
     return l;
   }
 
-  /** Zoom that fits the camp; the player's zoom multiplies this. */
-  private baseZoom = 1;
   /** Player zoom, kept between visits (it's a view preference, not part of the save). */
   userZoom = clamp(Number(localStorage.getItem(ZOOM_KEY)) || 1, MIN_ZOOM, MAX_ZOOM);
 
@@ -467,7 +458,7 @@ export class Scene {
     if (next === this.userZoom) return;
     const before = this.toWorld(sx, sy);
     this.userZoom = next;
-    this.zoom = this.baseZoom * next;
+    this.zoom = zoomFor(this.W, this.H, this.inset, next);
     const after = this.toWorld(sx, sy);
     this.cam.x += before.x - after.x;
     this.cam.y += before.y - after.y;
@@ -488,14 +479,7 @@ export class Scene {
   }
 
   private clampCam(c: { x: number; y: number }): void {
-    const hw = this.W / 2 / this.zoom;
-    const hh = this.H / 2 / this.zoom;
-    // the panel covers the right or bottom edge, so let the map slide that much further to bring those stations into view
-    const ex = this.inset.right / this.zoom;
-    const ey = this.inset.bottom / this.zoom;
-    // zoomed out past the map's size: keep it centred rather than pinned to a corner
-    c.x = hw * 2 >= BOUNDS.x1 - BOUNDS.x0 + ex ? (BOUNDS.x0 + BOUNDS.x1 + ex) / 2 : clamp(c.x, BOUNDS.x0 + hw, BOUNDS.x1 - hw + ex);
-    c.y = hh * 2 >= BOUNDS.y1 - BOUNDS.y0 + ey ? (BOUNDS.y0 + BOUNDS.y1 + ey) / 2 : clamp(c.y, BOUNDS.y0 + hh, BOUNDS.y1 - hh + ey);
+    clampCamera(c, { W: this.W, H: this.H, zoom: this.zoom, inset: this.inset });
   }
 
   /** Drag the map by a screen-space delta. */
