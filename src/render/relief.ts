@@ -357,11 +357,35 @@ export class Relief {
     }
   }
 
+  /** Turn it to face the other way, before it's lit. */
+  mirror(): void {
+    const { w, h, z, c, gloss } = this;
+    for (let y = 0; y < h; y++) {
+      const row = y * w;
+      z.subarray(row, row + w).reverse();
+      gloss.subarray(row, row + w).reverse();
+      const line = c.subarray(row * 3, (row + w) * 3).reverse();
+      // reversing the row reversed each colour too
+      for (let i = 0; i < line.length; i += 3) [line[i], line[i + 2]] = [line[i + 2], line[i]];
+    }
+  }
+
   /** How high it stands at a point. */
   at(x: number, y: number): number {
     const px = Math.floor(x * this.k);
     const py = Math.floor(y * this.k);
     return px < 0 || py < 0 || px >= this.w || py >= this.h ? 0 : this.z[py * this.w + px];
+  }
+
+  /** Its heights as they are now, which stay put while more is added. */
+  cast(): (x: number, y: number) => number {
+    const { w, h, k } = this;
+    const z = this.z.slice();
+    return (x, y) => {
+      const px = Math.floor(x * k);
+      const py = Math.floor(y * k);
+      return px < 0 || py < 0 || px >= w || py >= h ? 0 : z[py * w + px];
+    };
   }
 
   get peak(): number {
@@ -542,39 +566,11 @@ export class Relief {
   }
 }
 
-/** What a creature's covered in: `bump` is its raised pattern, about -0.5 to 0.5, across a sprite. */
-export interface Hide {
-  bump: (x: number, y: number) => number;
-  gloss?: number;
-}
-
-export const HIDES: Record<"scales" | "rock" | "shell" | "cloth", Hide> = {
-  scales: {
-    bump: (x, y) => {
-      // overlapping rows, each scale rounded at the back
-      const row = Math.floor(x / 1.7);
-      const u = x / 1.7 - row;
-      const v = y / 1.7 + (row % 2) * 0.5;
-      const d = Math.hypot(u, (v - Math.floor(v) - 0.5) * 1.1);
-      return d < 0.72 ? 0.25 - d * 0.35 : -0.3;
-    },
-    gloss: 0.35,
-  },
-  rock: {
-    bump: (x, y) => {
-      const c = Math.abs(noise(x * 0.16 + 5, y * 0.16) - 0.5);
-      return (fbm(x * 0.22, y * 0.22) - 0.5) * 1.3 + (noise(x * 1.5, y * 1.5) - 0.5) * 0.4 - (c < 0.02 ? 0.45 : 0);
-    },
-  },
-  shell: { bump: (x, y) => (noise(x * 0.6, y * 0.6) - 0.5) * 0.3 + (noise(x * 2.2, y * 2.2) - 0.5) * 0.22, gloss: 0.7 },
-  cloth: { bump: (x, y) => (noise(x * 0.28, y * 0.16) - 0.5) * 0.7 + (Math.sin(x * 5) + Math.sin(y * 5)) * 0.05 },
-};
-
 /**
  * Give a flat painting some body: it swells up from its outline, bright paint stands a little
- * proud, and it's lit like everything else. For creatures and gear that are still painted.
+ * proud, and it's lit like everything else. For gear that is still painted.
  */
-export function inflate(g: CanvasRenderingContext2D, w: number, h: number, k: number, fat = 5, hide?: Hide): void {
+export function inflate(g: CanvasRenderingContext2D, w: number, h: number, k: number, fat = 5): void {
   const img = g.getImageData(0, 0, w, h);
   const d = img.data;
   const far = 1e6;
@@ -588,7 +584,6 @@ export function inflate(g: CanvasRenderingContext2D, w: number, h: number, k: nu
       dist[i] = Math.min(dist[i], x ? dist[i - 1] + 1 : 1, y ? dist[i - w] + 1 : 1, x && y ? dist[i - w - 1] + 1.41 : 1, x < w - 1 && y ? dist[i - w + 1] + 1.41 : 1);
     }
   const z = new Float32Array(w * h);
-  const tone = hide ? new Float32Array(w * h) : null;
   const max = fat * k;
   for (let y = h - 1; y >= 0; y--)
     for (let x = w - 1; x >= 0; x--) {
@@ -598,11 +593,6 @@ export function inflate(g: CanvasRenderingContext2D, w: number, h: number, k: nu
       const t = Math.min(1, dist[i] / max);
       const lum = (d[i * 4] * 0.3 + d[i * 4 + 1] * 0.6 + d[i * 4 + 2] * 0.1) / 255;
       z[i] = Math.sqrt(1 - (1 - t) * (1 - t)) * max * 0.8 + lum * 0.7 * k + (noise(x / k * 1.4, y / k * 1.4) - 0.5) * 0.35 * k;
-      if (hide && tone) {
-        const b = hide.bump(x / k, y / k);
-        z[i] += b * k;
-        tone[i] = b;
-      }
     }
   const [lx, ly, lz] = SUN;
   for (let y = 0; y < h; y++)
@@ -616,12 +606,10 @@ export function inflate(g: CanvasRenderingContext2D, w: number, h: number, k: nu
       const nx = clamp((l - r) / 2, -1.6, 1.6);
       const ny = clamp((u - b) / 2, -1.6, 1.6);
       const m = 1 / Math.sqrt(nx * nx + ny * ny + 1);
-      const t = 0.52 + Math.max(0, nx * m * lx + ny * m * ly + m * lz) * 0.72 + (noise(x / k * 2.1 + 9, y / k * 2.1) - 0.5) * 0.12 + (tone ? tone[i] * 0.45 : 0);
-      // wet or horny hides catch the sun
-      const shine = hide?.gloss ? Math.max(0, nx * m * lx + ny * m * ly + m * lz) ** 14 * hide.gloss * 150 : 0;
-      d[i * 4] = d[i * 4] * t + shine;
-      d[i * 4 + 1] = d[i * 4 + 1] * t + shine;
-      d[i * 4 + 2] = d[i * 4 + 2] * t + shine * 0.94;
+      const t = 0.52 + Math.max(0, nx * m * lx + ny * m * ly + m * lz) * 0.72 + (noise(x / k * 2.1 + 9, y / k * 2.1) - 0.5) * 0.12;
+      d[i * 4] = d[i * 4] * t;
+      d[i * 4 + 1] = d[i * 4 + 1] * t;
+      d[i * 4 + 2] = d[i * 4 + 2] * t;
     }
   g.putImageData(img, 0, 0);
 }

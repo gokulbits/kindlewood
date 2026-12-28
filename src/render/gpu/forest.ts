@@ -41,7 +41,8 @@ void main() {
   vView = (aPosition - uCam.xy) / max(uCam.z, uCam.w) * 0.05;
   vRect = aRect;
   vInfo = aInfo;
-  vGust = g;
+  // a knock sets every leaf going, as a gust would
+  vGust = g + uKick.z * 26.0;
   gl_Position = place(w);
 }`;
 

@@ -1,4 +1,4 @@
-import { Atlas, METALS, PICK_TIP_X, PICK_TIP_Y } from "./atlas";
+import { Atlas, METALS, SWORDS, PICK_TIP_X, PICK_TIP_Y } from "./atlas";
 import { CAULDRON, FIELD, HEARTH, MEADOW, drawBrewers, drawCauldron, drawCooks, drawCrops, drawFarmhands, drawFieldBase, drawHearth, drawHerbalists, drawMeadow } from "./homestead";
 import { dockExtension, drawBanners, drawBoat, drawChimney, drawCrucibles, drawDockExtension, drawDummies, drawFishRack, drawMineCart, drawPlankStack, drawToolRack, drawWoodpile, upgradeStage } from "./growth";
 import type { Pen } from "./homestead";
@@ -14,13 +14,16 @@ import { CAMP_EVENTS } from "../engine/camp";
 import type { CampEventKind } from "../engine/camp";
 import { WEAR_GLOW, WEAR_UNDER } from "./wear";
 import { grain, rnd, shade } from "./paint";
-import { fbm, noise } from "./relief";
+import { fbm, noise, rgb } from "./relief";
 import { fishBody, lily, mendProps, prop, propImage, reeds, shoreStone, wagon } from "./props";
 import { STRIKE_AT, beside, between, braced, drawBody, labour, onTour, overheadBlow, sideSwing, standing, tour, walking } from "./body";
-import type { Pt, Stance } from "./body";
+import type { Pt } from "./body";
 import { enemyFrame, enemyLook } from "./beasts";
 import { FLOOR_PAD, bakeArenaFloor, drawFloorGlow, drawWeather, themeFor } from "./arenaFloor";
 import type { ArenaFloor, ArenaTheme } from "./arenaFloor";
+import { FIGHTER_MOVES, Fighter } from "./fighter";
+import type { FighterMove } from "./fighter";
+import { Puppet, attackAct } from "./puppet";
 import type { EnemyLook } from "./beasts";
 import { fmt, fmtTime } from "../engine/num";
 import type { Decimal } from "../engine/num";
@@ -53,6 +56,8 @@ interface Particle {
   rot: number;
   vr: number;
   scale: number;
+  /** how much bigger it gets over its life, for dust and smoke that spread */
+  grow: number;
 }
 
 /** A pond fish, in world units relative to the pond's centre. */
@@ -68,114 +73,6 @@ interface Fish {
   depth: number; // 0 near the surface, 1 near the bottom
   depthGoal: number;
   size: number;
-}
-
-type FighterMove = "slash" | "thrust" | "overhead" | "spin";
-const FIGHTER_MOVES: FighterMove[] = ["slash", "thrust", "overhead", "slash", "spin", "thrust"];
-type Trail = { kind: "arc"; from: number; to: number; alpha: number } | { kind: "line"; to: number; alpha: number };
-interface Pose {
-  dx: number;
-  dz: number;
-  rot: number;
-  sword: number;
-  trail: Trail | null;
-  move?: FighterMove;
-}
-interface EnemyPose {
-  dx: number;
-  dz: number;
-  sx: number;
-  sy: number;
-  rot: number;
-}
-
-const seg = (u: number, a: number, b: number) => clamp((u - a) / (b - a), 0, 1);
-
-/** Where the fighter is through one attack; u runs 0..1 and the blow lands at 0.5. */
-function fighterPose(move: FighterMove, u: number): Pose {
-  const p: Pose = { dx: 0, dz: 0, rot: 0, sword: 0.2, trail: null, move };
-  if (move === "slash") {
-    p.dx = u < 0.3 ? -4 * easeOut(u / 0.3) : u < 0.5 ? lerp(-4, 14, seg(u, 0.3, 0.5)) : lerp(14, 0, seg(u, 0.5, 1));
-    p.sword = u < 0.3 ? lerp(0.2, -1.9, easeOut(u / 0.3)) : u < 0.55 ? lerp(-1.9, 1.7, seg(u, 0.3, 0.55)) : lerp(1.7, 0.2, seg(u, 0.55, 1));
-    if (u > 0.3 && u < 0.7) p.trail = { kind: "arc", from: -1.9, to: Math.min(1.7, p.sword), alpha: 1 - seg(u, 0.55, 0.7) };
-  } else if (move === "thrust") {
-    p.dx = u < 0.35 ? -8 * easeOut(u / 0.35) : u < 0.5 ? lerp(-8, 28, seg(u, 0.35, 0.5)) : lerp(28, 0, easeOut(seg(u, 0.5, 1)));
-    p.sword = u < 0.35 ? lerp(0.2, 0.05, u / 0.35) : 0.05;
-    if (u > 0.38 && u < 0.62) p.trail = { kind: "line", to: -26, alpha: 1 - seg(u, 0.5, 0.62) };
-  } else if (move === "overhead") {
-    const air = seg(u, 0.12, 0.52);
-    p.dz = Math.sin(air * Math.PI) * 18;
-    p.dx = lerp(0, 20, easeOut(air)) * (u < 0.52 ? 1 : 1 - seg(u, 0.6, 1));
-    p.sword = u < 0.35 ? lerp(0.2, -2.7, easeOut(u / 0.35)) : u < 0.52 ? lerp(-2.7, 0.4, seg(u, 0.35, 0.52)) : lerp(0.4, 0.2, seg(u, 0.52, 1));
-    if (u > 0.35 && u < 0.62) p.trail = { kind: "arc", from: -2.7, to: Math.min(0.4, p.sword), alpha: 1 - seg(u, 0.52, 0.62) };
-  } else {
-    const spin = easeOut(seg(u, 0.2, 0.62));
-    p.rot = spin * Math.PI * 2;
-    p.dx = Math.sin(seg(u, 0.2, 0.8) * Math.PI) * 12;
-    p.sword = u > 0.15 && u < 0.7 ? 1.3 : 0.2;
-    if (u > 0.25 && u < 0.7) p.trail = { kind: "arc", from: -Math.PI, to: Math.PI, alpha: 0.6 * (1 - seg(u, 0.55, 0.7)) };
-  }
-  return p;
-}
-
-/** Where the enemy is through its attack; v runs 0..1. It faces -x, so toward the fighter is -dx. */
-function enemyPose(attack: string, v: number, gap: number): EnemyPose {
-  const e: EnemyPose = { dx: 0, dz: 0, sx: 1, sy: 1, rot: 0 };
-  const reach = gap - 34;
-  if (attack === "pounce") {
-    if (v < 0.35) {
-      e.dx = 7 * easeOut(v / 0.35);
-      e.sx = 1 - 0.12 * (v / 0.35);
-      e.sy = 1 + 0.06 * (v / 0.35);
-    } else if (v < 0.55) {
-      const k = seg(v, 0.35, 0.55);
-      e.dx = lerp(7, -reach, k);
-      e.dz = Math.sin(k * Math.PI) * 22;
-      e.sx = 1.12;
-    } else {
-      const k = seg(v, 0.55, 1);
-      e.dx = lerp(-reach, 0, easeOut(k));
-      e.dz = Math.sin(k * Math.PI) * 8;
-    }
-  } else if (attack === "charge") {
-    if (v < 0.38) {
-      e.dx = 14 * easeOut(v / 0.38);
-      e.rot = Math.sin(v * 60) * 0.05; // pawing the ground
-    } else if (v < 0.55) {
-      e.dx = lerp(14, -reach + 4, seg(v, 0.38, 0.55) ** 2);
-      e.sx = 1.08;
-    } else {
-      e.dx = lerp(-reach + 4, 0, easeOut(seg(v, 0.55, 1)));
-      e.rot = Math.sin(seg(v, 0.55, 0.7) * Math.PI) * 0.15;
-    }
-  } else if (attack === "bite") {
-    const snap = (at: number) => Math.max(0, 1 - Math.abs(v - at) / 0.1);
-    e.dx = -reach * 0.75 * Math.max(snap(0.3), snap(0.55));
-    e.rot = Math.sin(v * 40) * 0.08 * (v < 0.7 ? 1 : 0);
-  } else if (attack === "slam") {
-    if (v < 0.45) {
-      const k = easeOut(v / 0.45);
-      e.dx = -6 * k;
-      e.sx = e.sy = 1 + 0.16 * k;
-      e.dz = 6 * k;
-    } else if (v < 0.55) {
-      const k = seg(v, 0.45, 0.55);
-      e.dx = lerp(-6, -16, k);
-      e.sx = e.sy = lerp(1.16, 0.92, k);
-      e.dz = lerp(6, 0, k);
-    } else {
-      const k = easeOut(seg(v, 0.55, 1));
-      e.dx = lerp(-16, 0, k);
-      e.sx = e.sy = lerp(0.92, 1, k);
-    }
-  } else if (attack === "cast") {
-    e.dx = v < 0.4 ? 5 * easeOut(v / 0.4) : lerp(5, 0, seg(v, 0.4, 1));
-    e.sx = e.sy = v < 0.4 ? 1 + 0.06 * (v / 0.4) : 1;
-  } else if (attack === "breath") {
-    e.dx = v < 0.3 ? 8 * easeOut(v / 0.3) : v < 0.78 ? lerp(8, -6, seg(v, 0.3, 0.45)) : lerp(-6, 0, seg(v, 0.78, 1));
-    e.sx = e.sy = v < 0.3 ? 1 + 0.08 * (v / 0.3) : 1;
-  }
-  return e;
 }
 
 interface Floater {
@@ -196,6 +93,8 @@ interface Ring {
   max: number;
   color: string;
   radius: number;
+  /** a ripple is a fine line on water; the rest are washes of light over the ground */
+  ripple?: boolean;
 }
 
 export interface Hit {
@@ -270,6 +169,20 @@ function helperCount(s: GameState, skill: string): number {
   let n = 0;
   for (const u of upgrades) if (u.effects.some((e) => e.type === "autoRate" && e.skill === skill)) n += s.upgrades[u.id] ?? 0;
   return n;
+}
+
+/** People who've asked for less motion get light that fades where it is. */
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+
+const ringTints = new Map<string, number[]>();
+/** A ring's colour as numbers, so it can fade. */
+function rgbOf(c: string): number[] {
+  let v = ringTints.get(c);
+  if (!v) {
+    v = rgb(c).map((n) => Math.round(n * 255));
+    ringTints.set(c, v);
+  }
+  return v;
 }
 
 const easeOut = (t: number) => 1 - (1 - t) * (1 - t);
@@ -351,8 +264,15 @@ export class Scene {
   private fpsTime = 0;
   private dark = 0;
   private darkCheckedAt = -1;
-  private lunge = { player: 0, enemy: 0 };
+  private lunge = { player: 0 };
   private enemyPop = 1;
+  private fighter = new Fighter();
+  private foe: Puppet | null = null;
+  private foeSize = 1;
+  /** how far it comes for its blow */
+  private foeReach = 20;
+  private fallen: Puppet | null = null;
+  private fallenSize = 1;
   /** campfire grows a little with every doubling of embers earned */
   private fireBoost = 1;
   fps = 0;
@@ -369,7 +289,7 @@ export class Scene {
     const live = gpu.live.ctx as unknown as CanvasRenderingContext2D;
     const bloom = gpu.glow.ctx as unknown as CanvasRenderingContext2D;
     this.atlas.echo = (ctx, name, x, y, sc, rot, a) => {
-      if (ctx !== live || (name !== "flame" && name !== "spark") || this.lowFx) return;
+      if (ctx !== live || (name !== "flame" && name !== "spark" && name !== "streak") || this.lowFx) return;
       bloom.setTransform(ctx.getTransform());
       bloom.globalAlpha = ctx.globalAlpha;
       this.atlas.paint(bloom, name, x, y, sc * 1.15, rot, a);
@@ -621,7 +541,7 @@ export class Scene {
     const at = Scene.eventSpot(this.campEvent.kind);
     this.rings.push({ x: at.x, y: at.y, life: 0, max: 0.8, color: "#ffe08a", radius: 70 });
     if (s.settings.particles) {
-      this.burst(at.x, at.y, "spark", 16, 150, 180, 0.8, 1);
+      this.motes(at.x, at.y, 16, 44);
       if (frame) this.burst(at.x, at.y, frame, 12, 170, 240, 1.1, 1.3);
     }
     this.float(text, at.x, at.y - 40, "#ffe08a", 18, 1.8);
@@ -680,7 +600,7 @@ export class Scene {
       this.fishRipple += dt;
       if (this.fishRipple > 0.7) {
         this.fishRipple = 0;
-        this.rings.push({ x: fx, y: fy, life: 0, max: 1, color: "rgba(220,245,255,0.6)", radius: 26 });
+        this.rings.push({ x: fx, y: fy, life: 0, max: 1, color: "rgba(220,245,255,0.6)", radius: 26, ripple: true });
       }
     } else if (ev.kind === "oreGlint") {
       const ore = currentNode(s, "mining")?.item;
@@ -836,7 +756,7 @@ export class Scene {
     if (!w) return;
     this.camTarget = this.aim(w.x, w.y - 40);
     this.rings.push({ x: w.x, y: w.y, life: 0, max: 1.2, color: "#ffe2b0", radius: 240 });
-    if (s.settings.particles) this.burst(w.x, w.y - 20, "poof", 24, 160, 100, 1.2, 1.6, 0);
+    if (s.settings.particles) this.dustRing(w.x, w.y, 70, 90, 32, 1.4);
     this.floaters.push({ text: label, x: w.x, y: w.y - 80, vy: -26, life: 0, max: 2.8, color: "#ffe2b0", size: 24 });
   }
 
@@ -1356,7 +1276,26 @@ export class Scene {
 
   private spawn(p: Partial<Particle> & { x: number; y: number; frame: string }): void {
     if (this.particles.length >= MAX_PARTICLES) this.particles.shift();
-    this.particles.push({ z: 0, vx: 0, vy: 0, vz: 0, g: 600, life: 0, max: 1, rot: 0, vr: 0, scale: 1, ...p });
+    this.particles.push({ z: 0, vx: 0, vy: 0, vz: 0, g: 600, life: 0, max: 1, rot: 0, vr: 0, scale: 1, grow: 0, ...p });
+  }
+
+  /** Hot sparks thrown off a blow, mostly the way `dir` points, or all round. */
+  private sparks(x: number, y: number, n: number, speed: number, dir?: number, scale = 1, z = 6): void {
+    for (let i = 0; i < n; i++) {
+      const a = dir === undefined ? Math.random() * Math.PI * 2 : dir + (Math.random() + Math.random() - 1) * 1.1;
+      const v = speed * (0.35 + Math.random() * 0.75);
+      this.spawn({ x, y, z, vx: Math.cos(a) * v, vy: Math.sin(a) * v, vz: 40 + Math.random() * 130, g: 520, max: 0.22 + Math.random() * 0.32, frame: "streak", scale: scale * (0.55 + Math.random() * 0.6) });
+    }
+  }
+
+  /** Dust driven out along the ground from `r` away, thinning as it goes. */
+  private dustRing(x: number, y: number, r: number, speed: number, n: number, scale = 1): void {
+    const turn = Math.random() * 6;
+    for (let i = 0; i < n; i++) {
+      const a = turn + ((i + Math.random() * 0.7) / n) * Math.PI * 2;
+      const v = speed * (0.7 + Math.random() * 0.5);
+      this.spawn({ x: x + Math.cos(a) * r, y: y + Math.sin(a) * r * 0.85, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.85, vz: 5, g: 0, max: 0.75 + Math.random() * 0.5, frame: "poof", rot: Math.random() * 6, vr: (Math.random() - 0.5) * 1.6, scale: scale * (0.5 + Math.random() * 0.4), grow: 1.5 });
+    }
   }
 
   private burst(x: number, y: number, frame: string, n: number, speed: number, up: number, max: number, scale = 1, g = 600): void {
@@ -1384,18 +1323,27 @@ export class Scene {
     const kind = skillById.get(skill)?.station.kind;
     if (s.settings.particles) {
       if (kind === "pond") {
-        this.rings.push({ x: p.x, y: p.y, life: 0, max: 0.7, color: "rgba(220,245,255,0.9)", radius: 30 });
-        this.burst(p.x, p.y, "drop", 10, 90, 220, 0.8, 1.2);
+        for (let i = 0; i < 3; i++) this.rings.push({ x: p.x, y: p.y, life: -i * 0.13, max: 1 + i * 0.1, color: "rgba(222,240,246,0.75)", radius: 38 - i * 7, ripple: true });
+        for (let i = 0; i < 18; i++) {
+          // a crown of drops, the small ones thrown furthest
+          const a = Math.random() * Math.PI * 2;
+          const small = Math.random();
+          const v = 26 + small * 74;
+          this.spawn({ x: p.x + Math.cos(a) * 4, y: p.y + Math.sin(a) * 3, z: 1, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.8, vz: 90 + Math.random() * 150, max: 0.45 + Math.random() * 0.3, frame: "drop", scale: 1.15 - small * 0.75 });
+        }
         this.spawn({ x: p.x, y: p.y, z: 2, vx: (st.x - p.x) * 0.6, vy: -20, vz: 260, g: 520, max: 1, frame: `fish_${currentNode(s, skill)?.id}`, vr: 6, scale: 1.4 });
       } else {
         this.burst(p.x, p.y, `chip_${item}`, 8, 160, 220, 1.1, 1.3);
         if (kind === "tree") {
           const node = currentNode(s, skill);
-          for (let i = 0; i < 4; i++) {
+          for (let i = 0; i < 9; i++) {
             const a = Math.random() * Math.PI * 2;
-            const d = Math.random() * TREE_R * 0.8;
-            this.spawn({ x: st.x + Math.cos(a) * d, y: st.y + Math.sin(a) * d, z: 30, vx: (Math.random() - 0.5) * 40, vy: 10 + Math.random() * 20, g: 25, max: 2.4, frame: `leaf_${node?.id ?? "pine"}`, vr: (Math.random() - 0.5) * 4, scale: 1.4 });
+            const d = (0.35 + Math.random() * 0.65) * TREE_R;
+            this.spawn({ x: st.x + Math.cos(a) * d, y: st.y + Math.sin(a) * d, z: 30, vx: (Math.random() - 0.5) * 40, vy: 10 + Math.random() * 20, g: 25, max: 2.4, frame: `leaf_${node?.id ?? "pine"}`, vr: (Math.random() - 0.5) * 4, scale: 0.8 + Math.random() * 0.6 });
           }
+        } else if (kind === "rock") {
+          this.sparks(p.x, p.y, 5, 150);
+          this.spawn({ x: p.x, y: p.y, z: 3, vz: 6, g: 0, max: 0.8, frame: "poof", rot: Math.random() * 6, scale: 0.4, grow: 1.3 });
         }
       }
     }
@@ -1410,11 +1358,33 @@ export class Scene {
   craft(s: GameState, skill: string, text: string, xp: number): void {
     this.shake[skill] = 1;
     const p = this.station(skill);
-    if (s.settings.particles) this.burst(p.x, p.y, "spark", 14, 180, 160, 0.6, 1);
+    if (s.settings.particles) this.workPuff(s, skill);
     if (s.settings.floatingText) {
       this.float(text, p.x, p.y - 22, "#ffe2b0", 17);
       this.float(`+${fmt(xp, s.settings.notation)} XP`, p.x, p.y, "#9be58a", 14);
     }
+  }
+
+  /** What flies off the work itself: sparks at the anvil, shavings at the bench, steam from a pot. */
+  private workPuff(s: GameState, skill: string): void {
+    const { x, y } = this.station(skill);
+    const kind = skillById.get(skill)?.station.kind;
+    if (kind === "forge") {
+      this.sparks(x + 40, y - 2, 20, 170, undefined, 1.1, 10);
+      return;
+    }
+    if (kind === "bench") {
+      const chip = `chip_${Object.keys(currentRecipe(s, skill)?.inputs ?? {})[0]}`;
+      for (let i = 0; i < 12; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const v = 40 + Math.random() * 90;
+        this.spawn({ x: x + (Math.random() - 0.5) * 60, y: y + (Math.random() - 0.5) * 20, z: 12, vx: Math.cos(a) * v, vy: Math.sin(a) * v, vz: 60 + Math.random() * 120, max: 0.7 + Math.random() * 0.4, frame: chip, rot: a, vr: (Math.random() - 0.5) * 22, scale: 0.5 + Math.random() * 0.6 });
+      }
+      for (let i = 0; i < 4; i++) this.spawn({ x: x + (Math.random() - 0.5) * 60, y: y + (Math.random() - 0.5) * 16, z: 10, vx: (Math.random() - 0.5) * 30, vy: 8, g: 0, max: 0.8, frame: "poof", rot: i, scale: 0.35, grow: 1.4 });
+      return;
+    }
+    for (let i = 0; i < 6; i++) this.spawn({ x: x + (Math.random() - 0.5) * 24, y: y + (Math.random() - 0.5) * 14, z: 14, vx: 6 + (Math.random() - 0.5) * 16, vz: 34 + Math.random() * 26, g: -8, max: 1 + Math.random() * 0.6, frame: "smoke", rot: i, vr: 0.4, scale: 0.4 + Math.random() * 0.3, grow: 1.6 });
+    this.sparks(x, y, 5, 70);
   }
 
   craftFail(skill: string, text: string): void {
@@ -1429,6 +1399,7 @@ export class Scene {
 
   strike(s: GameState, damage: number, counter = false): void {
     this.lunge.player = 1;
+    this.foe?.hit(counter ? 1.6 : 0.6);
     if (counter) {
       const { ex: cx, ey: cy } = this.arenaSpots();
       this.rings.push({ x: cx, y: cy, life: 0, max: 0.6, color: "#9be3ff", radius: 70 });
@@ -1437,7 +1408,7 @@ export class Scene {
     // a tap is its own blow, so the bar can catch up straight away
     this.hp.sync = true;
     const { ex, ey } = this.arenaSpots();
-    if (s.settings.particles) this.burst(ex, ey, "spark", 10, 180, 130, 0.35, 0.26);
+    if (s.settings.particles) this.landPlayerHit(s, null, ex - 14, ey, false);
     if (s.settings.floatingText) this.float(`-${fmt(damage, s.settings.notation)}`, ex, ey - 26, "#ffffff", 18, 0.9);
   }
 
@@ -1451,8 +1422,8 @@ export class Scene {
     // the better the find, the bigger the fuss
     const big = tier === "legendary" ? 2.2 : tier === "epic" ? 1.5 : 1;
     this.rings.push({ x: ex, y: ey, life: 0, max: 0.8 * big, color, radius: 70 * big });
-    if (tier) this.rings.push({ x: ex, y: ey, life: -0.2, max: 0.8 * big, color: "#fff", radius: 50 * big });
-    if (s.settings.particles) this.burst(ex, ey, "spark", Math.round(20 * big * big), 160 * big, 200, 0.9, 1.2);
+    if (tier) this.rings.push({ x: ex, y: ey, life: -0.2, max: 0.8 * big, color: "#ffe9c4", radius: 50 * big });
+    if (s.settings.particles) this.motes(ex, ey, Math.round(12 * big * big), 34 * big);
     this.float(text, ex, ey - 40, color, Math.round(20 * Math.sqrt(big)), 2 * big);
   }
 
@@ -1462,23 +1433,31 @@ export class Scene {
     if (s.settings.floatingText) this.float(`+${fmt(gold, s.settings.notation)} gold`, x, y, "#ffd24a", 20);
   }
 
+  /** Embers lifting off the ground all round, swaying as they climb. */
+  private motes(x: number, y: number, n: number, r: number): void {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const d = Math.sqrt(Math.random()) * r;
+      this.spawn({ x: x + Math.cos(a) * d, y: y + Math.sin(a) * d * 0.8, z: Math.random() * 6, vx: Math.cos(a) * 14, vy: Math.sin(a) * 10, vz: 30 + Math.random() * 90, g: -30, max: 0.9 + Math.random() * 0.9, frame: "spark", scale: 0.16 + Math.random() * 0.26 });
+    }
+  }
+
   levelUp(s: GameState, skill: string, label: string, color: string): void {
     const { x, y } = this.station(skill);
     this.rings.push({ x, y, life: 0, max: 0.9, color, radius: 220 });
-    this.rings.push({ x, y, life: -0.15, max: 0.9, color: "#fff", radius: 150 });
-    if (s.settings.particles)
-      for (let i = 0; i < 40; i++) {
-        const a = (i / 40) * Math.PI * 2;
-        const v = 200 + Math.random() * 160;
-        this.spawn({ x, y, z: 10, vx: Math.cos(a) * v, vy: Math.sin(a) * v, vz: 120, g: 200, max: 1.1, frame: "spark", scale: 1 + Math.random() });
-      }
+    this.rings.push({ x, y, life: -0.15, max: 0.9, color: "#ffe9c4", radius: 150 });
+    if (s.settings.particles) this.motes(x, y, 44, 110);
     this.floaters.push({ text: label, x, y: y - 30, vy: -30, life: 0, max: 2.2, color, size: 26 });
   }
 
   built(s: GameState, skill: string | undefined, label: string): void {
     const p = skill ? this.station(skill) : CAMPFIRE;
     this.rings.push({ x: p.x, y: p.y, life: 0, max: 1, color: "#ffe2b0", radius: 200 });
-    if (s.settings.particles) this.burst(p.x, p.y, "poof", 16, 120, 80, 1, 1.4, 0);
+    if (s.settings.particles) {
+      // the ground jumps as it goes up: dust rolls out from under the walls
+      this.dustRing(p.x, p.y, 62, 74, 26, 1.1);
+      this.burst(p.x, p.y, "chip_pine_logs", 14, 170, 230, 1, 0.9);
+    }
     this.floaters.push({ text: label, x: p.x, y: p.y - 30, vy: -30, life: 0, max: 2.4, color: "#ffe2b0", size: 22 });
   }
 
@@ -1490,7 +1469,7 @@ export class Scene {
       for (let i = 0; i < 90; i++) {
         const a = Math.random() * Math.PI * 2;
         const v = 80 + Math.random() * 320;
-        this.spawn({ x, y, z: 10, vx: Math.cos(a) * v, vy: Math.sin(a) * v, vz: 200 + Math.random() * 200, g: 140, max: 1.6 + Math.random(), frame: "spark", scale: 1 + Math.random() * 1.5 });
+        this.spawn({ x, y, z: 10, vx: Math.cos(a) * v, vy: Math.sin(a) * v, vz: 200 + Math.random() * 200, g: 140, max: 1.6 + Math.random(), frame: "spark", scale: 0.25 + Math.random() * 0.45 });
       }
     this.floaters.push({ text: "Rekindled!", x, y: y - 40, vy: -25, life: 0, max: 2.8, color: "#ffd27a", size: 30 });
   }
@@ -1529,10 +1508,9 @@ export class Scene {
       // no fade on first load: start the fire already in the right state
       if (this.fireLit < 0) this.fireLit = this.dark > 0 ? 1 : 0;
     }
-    for (const k of Object.keys(this.shake)) this.shake[k] = Math.max(0, this.shake[k] - dt * 4);
+    for (const k of Object.keys(this.shake)) this.shake[k] = Math.max(0, this.shake[k] - dt * (skillById.get(k)?.station.kind === "tree" ? 1.7 : 4)); // a tree takes longer to settle
     this.lunge.player = Math.max(0, this.lunge.player - dt * 4);
-    this.lunge.enemy = Math.max(0, this.lunge.enemy - dt * 4);
-    this.enemyPop = Math.min(1, this.enemyPop + dt * 2.5);
+    this.enemyPop = Math.min(1, this.enemyPop + dt * 3.2);
     this.follow(s, dt);
     this.fireBoost = 1 + Math.min(0.8, Math.log2(1 + s.prestige.embersEarned.toNumber()) * 0.06);
 
@@ -1996,7 +1974,8 @@ export class Scene {
     const node = currentNode(s, sk.id);
     const sh = this.shake[sk.id] ?? 0;
     const sc = (TREE_R * 2) / (200 * 0.92);
-    const jitter = Math.sin(sh * 40) * sh * 3;
+    // the blow knocks the crown over, and it swings back and settles
+    const jitter = Math.sin((1 - sh) * 15) * sh * sh * 7;
     const canopy = `canopy_${node?.id ?? "pine"}`;
     // under the crown, so the boughs hang over them
     const R = TREE_R + 80;
@@ -2004,7 +1983,7 @@ export class Scene {
     const crown = this.gpu.nature?.crown;
     if (crown) {
       crown.plant(textureOf(this.atlas.leaves).source, textureOf(this.atlas.form).source, canopy, () => this.asTree(canopy, x, y, sc, 0));
-      crown.nudge(jitter, 0, sh * 0.05);
+      crown.nudge(jitter, jitter * -0.3, sh * sh * 0.03);
       this.gpu.place(crown.mesh);
     } else {
       this.atlas.draw(ctx, "softshadow", x + TREE_R * 0.16, y + TREE_R * 0.2, (TREE_R * 2.3) / 100);
@@ -2573,7 +2552,7 @@ export class Scene {
     const last = (this.lastSwing[`angler${i}`] ??= [u]);
     const prev = last[0];
     const crossed = (at: number) => prev < at && u >= at;
-    if (crossed(0.1) || crossed(0.72)) this.rings.push({ x: fX, y: fY, life: 0, max: 0.8, color: "rgba(220,245,255,0.8)", radius: crossed(0.72) ? 10 : 14 });
+    if (crossed(0.1) || crossed(0.72)) this.rings.push({ x: fX, y: fY, life: 0, max: 0.8, color: "rgba(220,245,255,0.8)", radius: crossed(0.72) ? 10 : 14, ripple: true });
     if (crossed(0.95) && fishId && s.settings.particles && Math.random() < 0.6)
       this.spawn({ x: ax + fx * 14, y: ay + fy * 14, z: 4, vx: -fx * 30, vy: -fy * 30, vz: 140, g: 380, max: 0.75, frame: `fish_${fishId}`, vr: 9, scale: 1 });
     last[0] = u;
@@ -2634,15 +2613,15 @@ export class Scene {
     const { px, py, ex, ey } = this.arenaSpots();
     // an elite fight ignores the zone's terrain
     const st = combatStats(s, mods, elite ? undefined : zone);
-    this.impact.player = Math.max(0, this.impact.player - dt * 3);
-    this.impact.enemy = Math.max(0, this.impact.enemy - dt * 3);
     let playerFrac = 1;
     // one exchange of blows: the fighter attacks in the first part, the enemy in the second
     const T = 2;
     const phase = (this.time % T) / T;
     const round = Math.floor(this.time / T);
     let fighting = false;
-    let pose: Pose = { dx: 0, dz: 0, rot: 0, sword: 0.2, trail: null };
+    let move: FighterMove | null = null;
+    let u = 0;
+    let lunge = 24;
     const foe = elite ? { name: elite.name, look: elite.look, boss: true } : zone ? currentFoe(s, zone) : null;
     if (zone && foe) {
       const odds = fightOdds(st, foeOf(s, zone));
@@ -2655,7 +2634,7 @@ export class Scene {
       const hp = this.hp;
       if (hp.zone !== fightId || !fighting) {
         // left the zone or stopped: no time for a death, just reset
-        if (hp.pendingKill || hp.dying > 0) this.finishKill(s, false);
+        if (hp.pendingKill || hp.dying > 0) this.finishKill(false);
         hp.zone = fightId;
         hp.enemy = hp.shown = 1 - p;
         hp.player = playerFrac;
@@ -2669,14 +2648,21 @@ export class Scene {
       }
       // a foe only goes once its bar is empty and it has fallen
       if (hp.dying > 0) {
+        // dust goes up as it hits the ground
+        const down = Scene.DEATH_T - 0.26;
+        if (hp.dying > down && hp.dying - dt <= down && s.settings.particles && this.dusty()) this.dustRing(ex, ey + 4, 18, 46, 12, 0.9);
         hp.dying -= dt;
         if (hp.dying <= 0) {
-          this.finishKill(s, true);
+          this.finishKill(true);
           hp.enemy = hp.shown = 1 - prog();
         }
       }
       hp.shown += (hp.enemy - hp.shown) * Math.min(1, dt * 12);
       if (Math.abs(hp.enemy - hp.shown) < 0.002) hp.shown = hp.enemy;
+      // what a blow just took stays pale for a moment, then drains
+      hp.trail = Math.max(hp.shown, hp.trail - dt * 0.9);
+      hp.hurt = Math.max(hp.player, hp.hurt - dt * 0.5);
+      if (hp.shown > hp.trail - 0.001 || this.enemyPop < 1) hp.trail = hp.shown;
       if (!hp.pendingKill && hp.dying <= 0) {
         hp.name = foe.name;
         hp.look = foe.look;
@@ -2689,71 +2675,59 @@ export class Scene {
       const size = look.size * 1.1 * (elite ? 1.75 : boss ? 1.5 : 1);
       const gap = ex - px;
       // fighter's swing
-      if (fighting && phase < 0.42 && this.hp.dying <= 0) pose = fighterPose(FIGHTER_MOVES[(round * 7 + 3) % FIGHTER_MOVES.length], phase / 0.42);
-      // enemy's attack
-      let e: EnemyPose = { dx: 0, dz: 0, sx: 1, sy: 1, rot: 0 };
+      if (fighting && phase < 0.42 && hp.dying <= 0) {
+        move = FIGHTER_MOVES[round % FIGHTER_MOVES.length];
+        u = phase / 0.42;
+      }
+      // the enemy's attack
       const v = phase >= 0.5 && phase < 0.92 ? (phase - 0.5) / 0.42 : -1;
       const dying = hp.dying > 0;
-      if (fighting && v >= 0 && !dying) e = enemyPose(look.attack, v, gap);
-      // idle life: breathing, and spirits hover
-      const breathe = 1 + Math.sin(this.time * 2.2) * 0.025;
-      if (look.plan === "spirit") e.dz += 6 + Math.sin(this.time * 1.8) * 4;
-      if (look.plan === "wyrm") e.dz += 3 + Math.sin(this.time * 3) * 2;
       // impacts, fired once as the phase passes them
       const was = this.arenaPhase;
       this.arenaPhase = phase;
       const passed = (at: number) => fighting && was < at && phase >= at;
       if (passed(0.42 * 0.5) && !dying) {
-        this.landPlayerHit(s, pose.move, ex - 10 * size, ey);
+        this.landPlayerHit(s, move, ex - 16 * size, ey);
         // the engine already counted the kill: this is the blow that finishes it
         if (hp.pendingKill) this.startDeath();
         else hp.enemy = 1 - prog();
       }
       const impactAt = 0.5 + 0.42 * (look.attack === "cast" ? 0.62 : 0.55);
       if (!dying && (passed(impactAt) || (look.attack === "bite" && passed(0.5 + 0.42 * 0.3)))) {
-        this.landEnemyHit(s, look, px, py, ex - 26 * size, ey);
+        this.landEnemyHit(s, look, px, py, ex - this.foeReach, ey);
         hp.player = playerFrac;
       }
+      // the last one lies where it fell for a moment, then fades
+      if (this.fallen) {
+        this.fallen.update(dt, ex, ey, this.fallenSize, attackAct("bite", -1, 0));
+        if (this.fallen.gone) this.fallen = null;
+        else this.fallen.draw(ctx, this.atlas, this.fallen.fade);
+      }
+      const frame = enemyFrame(lookName);
+      if (this.foe?.frame !== frame || this.foeSize !== size) this.foe = new Puppet(look, frame, Math.random() * 6);
+      this.foeSize = size;
+      const beast = this.foe;
+      // it comes in from the edge of the ring
       const pop = easeOut(this.enemyPop);
-      const elx = ex + e.dx + this.impact.enemy * 7 - this.lunge.enemy * 14;
-      const ely = ey;
-      // shadow stays on the ground while it leaps or hovers
-      this.atlas.draw(ctx, "softshadow", elx + 6, ely + 8, size * 0.62 * pop * (1 - Math.min(0.4, e.dz * 0.012)));
-      const d = dying ? 1 - hp.dying / Scene.DEATH_T : 0;
-      ctx.globalAlpha = (look.plan === "spirit" ? 0.92 : 1) * (dying ? Math.min(1, (1 - d) * 2.2) : 1);
-      if (boss && !dying) this.bossAura(ctx, elx, ely, size);
-      if (dying) {
-        // topples away from the fighter and shrinks a little as it goes
-        e.rot = -easeOut(Math.min(1, d * 1.6)) * 1.2;
-        e.dz = 0;
-      }
-      this.drawEnemySprite(ctx, enemyFrame(lookName), elx + d * 10, ely, size * pop * (dying ? 1 - d * 0.25 : breathe * (1 + e.dz * 0.006)), e);
-      if (dying && d < 0.25) {
-        // white flash on the killing blow
-        ctx.globalCompositeOperation = "lighter";
-        ctx.globalAlpha = (0.25 - d) * 3;
-        this.atlas.draw(ctx, "glow", elx, ely, 0.45 * size);
-        ctx.globalCompositeOperation = "source-over";
-      }
-      ctx.globalAlpha = 1;
-      if (this.impact.enemy > 0.6) {
-        // a pale flash where the blow landed
-        ctx.globalCompositeOperation = "lighter";
-        ctx.globalAlpha = (this.impact.enemy - 0.6) * 2;
-        this.atlas.draw(ctx, "glow", elx - 8, ely - e.dz, 0.3 * size);
-        ctx.globalAlpha = 1;
-        ctx.globalCompositeOperation = "source-over";
-      }
+      const front = beast.front(size);
+      const reach = this.foeReach = Math.max(6, gap - 14 - front);
+      // near enough for the last third of the blade to bite
+      lunge = clamp(gap - front - 32, 8, 46);
+      beast.update(dt, ex + (1 - pop) * 46, ey, size, attackAct(look.attack, fighting && !dying ? v : -1, reach), boss && !elite && fighting && !dying ? this.bossRear() : 0);
+      const { x: elx, y: ely } = beast.mouth();
+      if (boss && !dying) this.bossAura(ctx, ex, ey, size);
+      beast.draw(ctx, this.atlas, Math.min(1, this.enemyPop * 3) * (look.plan === "spirit" ? 0.92 : 1) * beast.fade);
       // spells and breath travel between them
-      if (fighting && v >= 0 && !dying) this.drawEnemyEffect(ctx, look, v, elx - 22 * size, ely - e.dz, px + 4, py);
+      if (fighting && v >= 0 && !dying) this.drawEnemyEffect(ctx, look, v, elx, ely, px + 4, py);
       const top = ey - 30 * size - 6;
+      const d = dying ? 1 - hp.dying / Scene.DEATH_T : 0;
       if (!dying || d < 0.7) {
         ctx.globalAlpha = dying ? 1 - d / 0.7 : 1;
-        this.bar(ex, top, boss ? 84 : 56, hp.shown, boss ? "#d8402a" : "#e0505a");
+        this.bar(ex, top, boss ? 84 : 56, hp.shown, boss ? "#c23a26" : "#c8464c", hp.trail);
         this.outlined(elite ? `Elite: ${name}` : boss ? `Boss: ${name}` : name, ex, top - 12, elite ? "#ff9a6a" : boss ? "#ffd24a" : "#ffffff", boss ? 13 : 11);
         ctx.globalAlpha = 1;
       }
-      if (boss && !elite && fighting && !dying) this.bossSwing(s, px, py, elx, ely, size);
+      if (boss && !elite && fighting && !dying) this.bossSwing(s, px, py, ex, ey, size);
       else this.bossWarn = false;
       const msg = status === "outmatched" ? "Too strong! Level up or forge better gear" : status === "resting" ? "Out of food: resting between fights" : "";
       if (status === "tired") {
@@ -2765,40 +2739,25 @@ export class Scene {
     } else {
       this.outlined("Resting: press Start fighting in the Combat panel", x, y - 30, "#ffe2b0", 13);
     }
-    // the fighter
-    const fx = px + pose.dx + this.lunge.player * 16 - this.impact.player * 8;
-    // a dodge is a quick hop out of the way and back
-    const fy = py - Math.sin(Math.min(1, this.dodgeT) * Math.PI) * 22;
+    // the fighter; a dodge is a quick hop out of the way and back
+    const hop = Math.sin(Math.min(1, this.dodgeT) * Math.PI) * 24;
     this.dodgeT = Math.min(2, this.dodgeT + dt * 2.5);
-    if (pose.trail) this.drawTrail(ctx, fx, fy - pose.dz, pose.rot, pose.trail);
-    const k = 1 + pose.dz * 0.008;
-    const sword = pose.sword - this.lunge.player * 0.6;
-    // the sword arm carries the blade round, the shoulders go with it
-    const swing = pose.rot + clamp(sword, -2.2, 1.7) * 0.42 + 0.55;
-    const hand = { x: fx + Math.cos(swing) * 13 * k, y: fy - pose.dz + Math.sin(swing) * 13 * k };
-    const blade = pose.rot + sword;
-    const both = pose.move === "overhead";
-    const ready = Math.sin(this.time * 2.1);
-    const moving = Math.min(1, Math.abs(pose.dx) / 14);
-    const bs = 1.25 * k;
-    const stance: Stance = {
-      face: pose.rot, twist: clamp(sword * 0.3, -0.75, 0.5) + ready * 0.02, look: 0, lean: moving * 1.6 + ready * 0.25, scale: bs, up: pose.dz, crouch: fighting ? 0.25 + ready * 0.08 : 0,
-      right: hand, left: both ? beside(hand.x, hand.y, blade, 3.5, 0) : beside(fx, fy - pose.dz, pose.rot, 9 * k, -8 * k),
-      feet: { left: { x: 4 + moving * 4, y: -5 }, right: { x: -3.6 - moving * 4, y: 5.4 } },
-    };
+    const hero = this.fighter;
+    hero.update(dt, px, py - hop, move, u, lunge, this.lunge.player);
+    const { x: fx, y: fy } = hero.at;
     // the counter for this ground, if they have it, is what they've put on
     const worn = st.warded && st.hazard ? st.hazard.counter : null;
-    if (worn && WEAR_UNDER.has(worn)) this.atlas.draw(ctx, `wear_${worn}`, fx, fy - pose.dz, 1.25 * k, pose.rot);
-    drawBody(ctx, this.atlas, "fighter", fx, fy, stance, () => this.atlas.draw(ctx, "sword", hand.x, hand.y, 1.1 * k, blade));
-    if (worn && !WEAR_UNDER.has(worn)) this.atlas.draw(ctx, `wear_${worn}`, fx, fy - pose.dz, 1.25 * k, pose.rot);
-    if (worn) this.wearGlow(ctx, worn, fx, fy - pose.dz, 1.25 * k, pose.rot);
-    if (this.impact.player > 0.6) {
-      ctx.fillStyle = `rgba(255,70,50,${(this.impact.player - 0.6) * 1.2})`;
-      ctx.beginPath();
-      ctx.arc(fx, fy, 15, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    this.bar(px, py - 30, 50, zone ? this.hp.player : playerFrac, "#6ad06a");
+    const boots = worn?.endsWith("_boots");
+    const gear = { ...(boots ? { boot: `boot@${worn}` } : {}), ...(worn === "fur_gloves" ? { hand: "hand@fur_gloves" } : {}) };
+    const steel = st.weapon && SWORDS.includes(st.weapon.color) ? `sword@${st.weapon.color}` : "sword";
+    hero.draw(ctx, this.atlas, steel, gear, worn && !boots && worn !== "fur_gloves" ? {
+      under: WEAR_UNDER.has(worn),
+      draw: (wx, wy, k, rot) => {
+        this.atlas.draw(ctx, `wear_${worn}`, wx, wy, k, rot);
+        this.wearGlow(ctx, worn, wx, wy, k, rot);
+      },
+    } : undefined);
+    this.bar(px, py - 30, 50, zone ? this.hp.player : playerFrac, "#62b45e", zone ? this.hp.hurt : 0);
     if (theme && s.settings.particles) drawWeather(ctx, theme, x, y, ARENA_R, this.time, this.floorMix);
     if (st.hazard) this.hazardMark(s, st.hazard.id, st.hazard.name, st.warded, fx, fy, x, y, dt);
   }
@@ -2888,6 +2847,9 @@ export class Scene {
     enemy: number;
     /** the bar as drawn, sliding toward enemy */
     shown: number;
+    /** both bars as they were before the last blow, draining after it */
+    trail: number;
+    hurt: number;
     player: number;
     name: string | null;
     look: string | null;
@@ -2896,15 +2858,16 @@ export class Scene {
     sync: boolean;
     /** seconds left of the death; the next foe waits for it */
     dying: number;
-  } = { zone: null, enemy: 1, shown: 1, player: 1, name: null, look: null, boss: false, pendingKill: false, sync: false, dying: 0 };
-  private static readonly DEATH_T = 0.75;
+  } = { zone: null, enemy: 1, shown: 1, trail: 1, hurt: 1, player: 1, name: null, look: null, boss: false, pendingKill: false, sync: false, dying: 0 };
+  /** short enough that the next foe is in before it's due to strike; the body lies there a while longer */
+  private static readonly DEATH_T = 0.55;
 
   /** The killing blow: empty the bar and let the foe fall before the next one comes. */
   private startDeath(): void {
     this.hp.pendingKill = false;
     this.hp.enemy = 0;
     this.hp.dying = Scene.DEATH_T;
-    this.impact.enemy = 1;
+    this.foe?.die();
     if (this.bossFell) {
       this.bossFall(this.bossFell.s, this.bossFell.name);
       this.bossFell = null;
@@ -2970,7 +2933,7 @@ export class Scene {
   }
 
   /** Clears the fallen foe so the next one can step in. */
-  private finishKill(s: GameState, fell: boolean): void {
+  private finishKill(fell: boolean): void {
     // after a fall, a kill counted meanwhile stays queued for the next foe
     if (!fell) this.hp.pendingKill = false;
     this.hp.dying = 0;
@@ -2981,10 +2944,10 @@ export class Scene {
     this.hp.name = null;
     this.hp.look = null;
     this.enemyPop = 0;
-    const { ex, ey } = this.arenaSpots();
-    if (fell && s.settings.particles) this.burst(ex, ey, "poof", 10, 70, 60, 0.8, 1.1, 0);
+    this.fallen = fell ? this.foe : null;
+    this.fallenSize = this.foeSize;
+    this.foe = null;
   }
-  private impact = { player: 0, enemy: 0 };
 
   /** Boss big-swing timing: winds up for a while, then lands. Tap during the wind-up to dodge. */
   private static readonly BOSS_T = 6;
@@ -3002,6 +2965,13 @@ export class Scene {
     const { px, py } = this.arenaSpots();
     this.float("Dodged!", px, py - 50, "#9be3ff", 18, 1.2);
     return true;
+  }
+
+  /** How far a boss has reared back for its big swing. */
+  private bossRear(): number {
+    const [w0, w1] = Scene.BOSS_WARN;
+    const t = this.time % Scene.BOSS_T;
+    return t >= w0 && t < w1 ? easeOut((t - w0) / (w1 - w0)) : 0;
   }
 
   private bossAura(ctx: CanvasRenderingContext2D, x: number, y: number, size: number): void {
@@ -3042,11 +3012,12 @@ export class Scene {
     }
     // the blow lands at the end of the wind-up
     if (this.lastBossT < w1 && t >= w1) {
+      this.foe?.lash();
       if (dodged) this.rings.push({ x: px, y: py + 24, life: 0, max: 0.5, color: "rgba(160,220,255,0.7)", radius: 30 });
       else {
-        this.impact.player = 1;
+        this.fighter.hit();
         this.rings.push({ x: px, y: py, life: 0, max: 0.6, color: "rgba(255,90,60,0.9)", radius: 60 });
-        if (s.settings.particles) this.burst(px, py, "poof", 10, 90, 60, 0.7, 1, 0);
+        if (s.settings.particles) this.dustRing(px, py, 14, 90, 14);
       }
     }
     this.lastBossT = t;
@@ -3062,48 +3033,12 @@ export class Scene {
   private bossFall(s: GameState, name: string): void {
     const { ex, ey } = this.arenaSpots();
     this.rings.push({ x: ex, y: ey, life: 0, max: 1, color: "#ffd24a", radius: 120 });
-    this.rings.push({ x: ex, y: ey, life: -0.2, max: 1, color: "#fff", radius: 80 });
-    if (s.settings.particles) this.burst(ex, ey, "spark", 40, 220, 260, 1.2, 1.4);
+    this.rings.push({ x: ex, y: ey, life: -0.2, max: 1, color: "#ffe9c4", radius: 80 });
+    if (s.settings.particles) {
+      this.dustRing(ex, ey, 20, 80, 16, 1.2);
+      this.motes(ex, ey, 40, 70);
+    }
     this.float(`${name} falls!`, ex, ey - 60, "#ffd24a", 22, 2.4);
-  }
-
-  private drawEnemySprite(ctx: CanvasRenderingContext2D, frame: string, x: number, y: number, scale: number, e: EnemyPose): void {
-    // squash and stretch need a non-uniform scale, which the atlas draw doesn't do
-    if (e.sx === 1 && e.sy === 1) {
-      this.atlas.draw(ctx, frame, x, y, scale, Math.PI + e.rot);
-      return;
-    }
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.scale(e.sx, e.sy);
-    this.atlas.draw(ctx, frame, 0, 0, scale, Math.PI + e.rot);
-    ctx.restore();
-  }
-
-  private drawTrail(ctx: CanvasRenderingContext2D, x: number, y: number, rot: number, t: Trail): void {
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(rot);
-    ctx.lineCap = "round";
-    if (t.kind === "arc") {
-      const grd = ctx.createRadialGradient(0, 0, 10, 0, 0, 34);
-      grd.addColorStop(0, "rgba(255,255,255,0)");
-      grd.addColorStop(1, `rgba(235,245,255,${0.55 * t.alpha})`);
-      ctx.fillStyle = grd;
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.arc(0, 0, 34, Math.min(t.from, t.to), Math.max(t.from, t.to));
-      ctx.closePath();
-      ctx.fill();
-    } else {
-      ctx.strokeStyle = `rgba(235,245,255,${0.6 * t.alpha})`;
-      ctx.lineWidth = 5;
-      ctx.beginPath();
-      ctx.moveTo(6, 6);
-      ctx.lineTo(6 + t.to, 6);
-      ctx.stroke();
-    }
-    ctx.restore();
   }
 
   /** Fireballs, frost and shadow bolts, and breath, from the enemy toward the fighter. */
@@ -3124,21 +3059,23 @@ export class Scene {
     } else if (look.attack === "breath" && v > 0.3 && v < 0.78) {
       const k = (v - 0.3) / 0.48;
       // a cone of overlapping puffs that billows wider as it travels
-      for (let i = 0; i < 30; i++) {
-        const t = ((i / 30 + k * 2.2) % 1) * Math.min(1, k * 3);
+      for (let i = 0; i < 20; i++) {
+        const t = ((i / 20 + k * 2.2) % 1) * Math.min(1, k * 3);
         const wob = Math.sin(i * 2.3 + this.time * 20) * t * 16;
-        this.orb(ctx, lerp(sx, tx, t), lerp(sy, ty, t) + wob, 5 + t * 11, col, (1 - t * 0.7) * 0.7 * Math.min(1, (0.78 - v) * 8));
+        this.orb(ctx, lerp(sx, tx, t), lerp(sy, ty, t) + wob, 3.5 + t * 12, col, (1 - t * 0.75) * 0.44 * Math.min(1, (0.78 - v) * 8), false);
       }
     }
     ctx.globalCompositeOperation = "source-over";
   }
 
-  private orb(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, col: string, alpha: number): void {
+  private orb(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, col: string, alpha: number, hot = true): void {
     if (alpha <= 0) return;
     const grd = ctx.createRadialGradient(x, y, 0, x, y, r * 2);
-    grd.addColorStop(0, "rgba(255,255,240,1)");
-    grd.addColorStop(0.3, col);
-    grd.addColorStop(1, "rgba(0,0,0,0)");
+    const [cr, cg, cb] = rgbOf(col);
+    if (hot) grd.addColorStop(0, "rgba(255,255,240,1)");
+    grd.addColorStop(hot ? 0.24 : 0, `rgba(${cr},${cg},${cb},0.9)`);
+    grd.addColorStop(0.5, `rgba(${cr},${Math.round(cg * 0.8)},${Math.round(cb * 0.8)},0.35)`);
+    grd.addColorStop(1, `rgba(${cr},${cg},${cb},0)`);
     ctx.globalAlpha = Math.min(1, alpha);
     ctx.fillStyle = grd;
     ctx.beginPath();
@@ -3150,19 +3087,23 @@ export class Scene {
   /** Snow doesn't throw up brown dust. */
   private dusty = () => this.floorCur !== "frost";
 
-  private landPlayerHit(s: GameState, move: FighterMove | undefined, x: number, y: number): void {
-    this.impact.enemy = 1;
+  private landPlayerHit(s: GameState, move: FighterMove | null, x: number, y: number, marks = true): void {
+    if (marks) this.foe?.hit(move === "overhead" ? 1.5 : 1);
     // the blade follows through into the ground, and the fighter's back foot digs in
-    this.scar("mark_slash", x - 6, y + 4, move === "overhead" ? 0 : 1.1, move === "overhead" ? 1.15 : 0.9);
-    if (Math.random() < 0.6) this.scar("mark_skid", x - 62, y + 2, 0, 0.8, 9);
+    if (marks) this.scar("mark_slash", x - 6, y + 4, move === "overhead" ? 0 : 1.1, move === "overhead" ? 1.15 : 0.9);
+    if (marks && Math.random() < 0.6) this.scar("mark_skid", x - 62, y + 2, 0, 0.8, 9);
     if (!s.settings.particles) return;
-    if (this.dusty()) this.burst(x - 8, y + 6, "poof", 3, 36, 24, 0.55, 0.55, 0);
-    this.burst(x, y, "spark", move === "overhead" ? 16 : 10, 190, 130, 0.32, 0.24);
-    if (move === "overhead") this.rings.push({ x, y, life: 0, max: 0.45, color: "rgba(255,240,200,0.8)", radius: 34 });
+    const hard = move === "overhead";
+    // steel only strikes sparks off something hard
+    const { plan, features } = this.foe?.look ?? {};
+    if (plan === "golem" || plan === "crawler" || features?.includes("armor") || features?.includes("shell")) this.sparks(x, y, hard ? 12 : 8, 190, move === "slash" ? -0.7 : move === "backhand" ? 0.7 : 0, 0.75, 10);
+    // tufts, chips or scraps of whatever it's made of
+    if (this.foe) for (let i = 0; i < (hard ? 9 : 6); i++) this.spawn({ x, y, z: 10, vx: 20 + Math.random() * 90, vy: (Math.random() - 0.5) * 130, vz: 60 + Math.random() * 100, max: 0.8 + Math.random() * 0.5, frame: `${this.foe.frame}.bit`, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 16, scale: 0.6 + Math.random() * 0.5 });
+    if (hard && this.dusty()) this.dustRing(x, y + 6, 10, 60, 9, 0.7);
   }
 
   private landEnemyHit(s: GameState, look: EnemyLook, px: number, py: number, frontX: number, y: number): void {
-    this.impact.player = 1;
+    this.fighter.hit();
     const far = look.attack === "cast" || look.attack === "breath";
     if (look.attack === "slam") this.scar("mark_pit", frontX, y, 0, 1.2, 6);
     else if (far) this.scar("mark_burn", px + 8, py + 4, 0, 1, 8);
@@ -3172,23 +3113,33 @@ export class Scene {
     }
     if (!s.settings.particles) return;
     if (look.attack === "slam") {
-      this.rings.push({ x: frontX, y, life: 0, max: 0.5, color: "rgba(200,170,120,0.8)", radius: 46 });
-      if (this.dusty()) this.burst(frontX, y, "poof", 6, 70, 40, 0.6, 0.8, 0);
+      if (this.dusty()) this.dustRing(frontX, y, 12, 95, 16, 0.95);
     } else if (look.attack === "charge") {
-      if (this.dusty()) this.burst(px + 10, py, "poof", 5, 60, 40, 0.5, 0.7, 0);
+      if (this.dusty()) this.dustRing(px + 12, py + 4, 8, 60, 8, 0.7);
     } else if (look.attack === "cast" || look.attack === "breath") {
       this.rings.push({ x: px, y: py, life: 0, max: 0.4, color: look.magic ?? "#ffd080", radius: 26 });
     }
-    this.burst(px + 6, py, "spark", 6, 130, 90, 0.28, 0.2);
+    if (look.features.includes("armor") || look.plan === "golem") this.sparks(px + 8, py, 7, 150, Math.PI, 0.7);
+    else if (look.attack === "breath" || look.attack === "cast") this.motes(px, py, 9, 12);
   }
 
-  private bar(cx: number, y: number, w: number, frac: number, color: string): void {
-    if (this.putOff(() => this.bar(cx, y, w, frac, color))) return;
+  private bar(cx: number, y: number, w: number, frac: number, color: string, before = 0): void {
+    if (this.putOff(() => this.bar(cx, y, w, frac, color, before))) return;
     const ctx = this.ctx;
-    ctx.fillStyle = "rgba(0,0,0,0.6)";
-    ctx.fillRect(cx - w / 2 - 1, y - 1, w + 2, 7);
+    const x = cx - w / 2;
+    const full = w * clamp(frac, 0, 1);
+    ctx.fillStyle = "rgba(14,10,7,0.78)";
+    ctx.beginPath();
+    ctx.roundRect(x - 1.2, y - 1.2, w + 2.4, 7.4, 2.4);
+    ctx.fill();
+    if (before > frac) {
+      ctx.fillStyle = "#e9dcc0";
+      ctx.fillRect(x + full, y, w * (clamp(before, 0, 1) - clamp(frac, 0, 1)), 5);
+    }
     ctx.fillStyle = color;
-    ctx.fillRect(cx - w / 2, y, w * clamp(frac, 0, 1), 5);
+    ctx.fillRect(x, y, full, 5);
+    ctx.fillStyle = "rgba(255,255,255,0.2)";
+    ctx.fillRect(x, y, full, 1.5);
   }
 
   /**
@@ -3370,7 +3321,7 @@ export class Scene {
         for (let c = 0; c < 6; c++) {
           const a = Math.random() * Math.PI * 2;
           const v = 60 + Math.random() * 90;
-          this.spawn({ x: wx, y: wy, z: 6, vx: Math.cos(a) * v, vy: Math.sin(a) * v, vz: 80 + Math.random() * 80, max: 0.35 + Math.random() * 0.2, frame: "spark", scale: 0.3 + Math.random() * 0.2 });
+          this.spawn({ x: wx, y: wy, z: 6, vx: Math.cos(a) * v, vy: Math.sin(a) * v, vz: 80 + Math.random() * 80, max: 0.35 + Math.random() * 0.2, frame: "streak", scale: 0.6 + Math.random() * 0.5 });
         }
       }
       last[i] = t;
@@ -3487,7 +3438,11 @@ export class Scene {
         p.vr *= 0.5;
       }
       const a = 1 - p.life / p.max;
-      this.atlas.draw(ctx, p.frame, p.x, p.y - p.z * 0.6, p.scale * (1 + p.z * 0.004), p.rot, a < 0.3 ? a / 0.3 : 1);
+      // dust thins out from the moment it's up; everything else holds until near the end
+      const see = p.grow ? a ** 1.4 * 0.62 : a < 0.3 ? a / 0.3 : 1;
+      // sparks lie along their flight
+      const rot = p.frame === "streak" ? Math.atan2(p.vy - p.vz * 0.6, p.vx) : p.rot;
+      this.atlas.draw(ctx, p.frame, p.x, p.y - p.z * 0.6, p.scale * (1 + p.z * 0.004) * (1 + p.grow * easeOut(1 - a)), rot, see);
       ps[w++] = p;
     }
     ps.length = w;
@@ -3498,13 +3453,32 @@ export class Scene {
     for (const r of this.rings) {
       if (r.life < 0) continue;
       const t = r.life / r.max;
-      ctx.strokeStyle = r.color;
-      ctx.globalAlpha = 1 - t;
-      // a splash is a fine ripple; the big celebratory rings are bold
-      ctx.lineWidth = Math.min(6, r.radius * 0.06) * (1 - t) + Math.min(1, r.radius * 0.03);
+      if (r.ripple) {
+        ctx.strokeStyle = r.color;
+        ctx.globalAlpha = (1 - t) ** 1.5;
+        ctx.lineWidth = 0.6 + (1 - t) * 1.1;
+        ctx.beginPath();
+        ctx.ellipse(r.x, r.y, easeOut(t) * r.radius, easeOut(t) * r.radius * 0.86, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        continue;
+      }
+      // light washing out over the ground, brightest at its front
+      const R = calm.matches ? r.radius * 0.7 : (0.12 + easeOut(t) * 0.88) * r.radius;
+      const [cr, cg, cb] = rgbOf(r.color);
+      const tint = (a: number) => `rgba(${cr},${cg},${cb},${a})`;
+      const g = ctx.createRadialGradient(r.x, r.y, 0, r.x, r.y, R);
+      g.addColorStop(0, tint(0.02));
+      g.addColorStop(0.55, tint(0.06));
+      g.addColorStop(0.8, tint(0.22));
+      g.addColorStop(0.92, tint(0.46));
+      g.addColorStop(1, tint(0));
+      ctx.globalCompositeOperation = "lighter";
+      ctx.globalAlpha = Math.sin(Math.min(1, t * 5) * Math.PI * 0.5) * (1 - t) ** 1.4 * 0.75;
+      ctx.fillStyle = g;
       ctx.beginPath();
-      ctx.arc(r.x, r.y, easeOut(t) * r.radius, 0, Math.PI * 2);
-      ctx.stroke();
+      ctx.arc(r.x, r.y, R, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalCompositeOperation = "source-over";
     }
     ctx.globalAlpha = 1;
   }
