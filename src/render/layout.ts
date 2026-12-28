@@ -190,11 +190,7 @@ export function inTheWay(x: number, y: number, room: number, stood: Stood[]): st
   return out;
 }
 
-/**
- * Every plant in the wood, tallest last. Big old crowns go in first, smaller trees fit round them,
- * and shrubs and ferns fill in along the edges, the way a real wood closes up.
- */
-// stands of one kind, not a mixed bag
+/** Which tree stands here: stands of one kind, not a mixed bag. */
 function treeAt(x: number, y: number, q: number): string {
   const stand = noise(x * 0.0052 + 40, y * 0.0052 + 11);
   if (q < 0.018) return "canopy_maple";
@@ -228,6 +224,10 @@ export function plantSurround(inner: { x0: number; y0: number; x1: number; y1: n
   return out;
 }
 
+/**
+ * Every plant in the wood, tallest last. Big old crowns go in first, smaller trees fit round them,
+ * and shrubs and ferns fill in along the edges, the way a real wood closes up.
+ */
 export function plantForest(area: { x0: number; y0: number; x1: number; y1: number }, stood: Stood[]): Plant[] {
   const r = rnd(7);
   const out: Plant[] = [];
