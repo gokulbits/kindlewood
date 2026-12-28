@@ -7,7 +7,7 @@
       "desc": "Your helpers take the day off. Every log and ore is yours to fetch.",
       "rule": "noHelpers",
       "goal": "gold",
-      "base": 20000,
+      "base": 300000,
       "growth": 12,
       "minutes": 30,
       "trophy": {
@@ -37,8 +37,9 @@
       "desc": "Every haul comes up half empty.",
       "rule": "halfYield",
       "goal": "levels",
-      "base": 12,
-      "growth": 1.35,
+      "base": 80,
+      "growth": 1.2,
+      "tiers": 14,
       "minutes": 60,
       "trophy": {
         "type": "xpMult",
@@ -52,7 +53,7 @@
       "desc": "The traders stay home, so nothing sells itself.",
       "rule": "noAutoSell",
       "goal": "crafts",
-      "base": 400,
+      "base": 4000,
       "growth": 5,
       "minutes": 30,
       "trophy": {
@@ -68,7 +69,8 @@
       "rule": "noFood",
       "goal": "kills",
       "base": 150,
-      "growth": 2.2,
+      "growth": 1.75,
+      "tiers": 5,
       "minutes": 60,
       "trophy": {
         "type": "attackMult",

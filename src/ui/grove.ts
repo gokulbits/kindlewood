@@ -6,7 +6,7 @@ import { fmt } from "../engine/num";
 import type { Decimal, Notation } from "../engine/num";
 import { groveConfig, perks } from "../engine/content";
 import type { PerkDef } from "../engine/content";
-import { autoRekindleOwned, embersForSeeds, pendingSeeds, perkCost, seedMult } from "../engine/grove";
+import { autoRekindleOwned, embersForSeeds, emberSeeds, pendingSeeds, perkCost, seedMult } from "../engine/grove";
 
 const G = groveConfig;
 const pct = (x: number) => `${+(x * 100).toFixed(1)}%`;
@@ -79,7 +79,7 @@ export class GrovePanel extends KeyedPanel {
           "section",
           { class: "card" },
           h("div", { class: "card-head" }, h("h3", {}, "Tireless Keeper")),
-          h("p", { class: "small muted" }, "Rekindle by itself once the embers waiting reach this share of the embers earned this glade. Unspent embers wait for you."),
+          h("p", { class: "small muted" }, "Rekindle by itself once the embers waiting reach this share of the embers earned this glade. Unspent embers wait for you. The new camp starts with its skill buildings and a helper at each."),
           row,
         ),
       );
@@ -140,8 +140,8 @@ export class GrovePanel extends KeyedPanel {
     setText(
       r.bonus!,
       earned.gt(0)
-        ? `${fmt(earned, n)} earned in all: ×${fmt(seedMult(s))} to everything, embers ${pct(earned.toNumber() * p.emberPower)} stronger, +${pct(earned.toNumber() * p.emberGain)} embers.`
-        : `Each heartseed: +${pct(p.globalMult)} to everything, embers ${pct(p.emberPower)} stronger and +${pct(p.emberGain)} more of them.`,
+        ? `${fmt(earned, n)} earned in all: ×${fmt(seedMult(s))} to everything, embers ${pct(emberSeeds(earned.toNumber()) * p.emberPower)} stronger, +${pct(emberSeeds(earned.toNumber()) * p.emberGain)} embers.`
+        : `Each heartseed: +${pct(p.globalMult)} to everything, embers ${pct(p.emberPower)} stronger and +${pct(p.emberGain)} more of them (a little less from each seed past ${G.emberSoftSeeds}).`,
     );
     const pending = pendingSeeds(s);
     const at = embersForSeeds(pending.toNumber());

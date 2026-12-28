@@ -558,6 +558,8 @@ export interface TrialDef {
   goal: TrialGoal;
   base: number;
   growth: number;
+  /** how many times it can be cleared, for goals with a ceiling; no limit if left out */
+  tiers?: number;
   minutes: number;
   /** permanent bonus per completion */
   trophy: { type: EffectType; add: number; label: string };
@@ -606,6 +608,8 @@ export const groveConfig = groveJson as unknown as {
   seedBaseEmbers: number;
   seedExponent: number;
   perSeed: { globalMult: number; emberPower: number; emberGain: number };
+  /** seeds past this add ever less to embers (see emberSeeds) */
+  emberSoftSeeds: number;
   autoRekindleSteps: number[];
   perks: PerkDef[];
 };

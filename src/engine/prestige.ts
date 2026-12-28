@@ -1,5 +1,5 @@
 import { Decimal, D } from "./num";
-import { buildingById, config, research, researchById } from "./content";
+import { buildingById, buildings, config, research, researchById, upgrades } from "./content";
 import type { ResearchDef } from "./content";
 import { computeMods } from "./modifiers";
 import type { Mods } from "./modifiers";
@@ -115,8 +115,16 @@ export function autoRekindle(s: GameState, now: number, m: Mods = computeMods(s)
   if (!(share > 0) || !autoRekindleOwned(s)) return null;
   // give a fresh camp a minute so it isn't flipped over the moment it starts
   if (now - s.prestige.runStartedAt < 60_000) return null;
+  // a trial ends with its camp, so let it finish
+  if (s.trials.active) return null;
   const need = Decimal.max(1, s.prestige.embersEarned.mul(share));
-  return pendingEmbers(s, m).gte(need) ? rekindle(s, now, true) : null;
+  const gain = pendingEmbers(s, m).gte(need) ? rekindle(s, now, true) : null;
+  // nobody may be at the screen: with no helpers the new camp would stand idle until they came back
+  if (gain) {
+    for (const b of buildings) if (b.unlocksSkill) s.buildings[b.id] = 1;
+    for (const u of upgrades) if (u.slotSkill) s.upgrades[u.id] = 1;
+  }
+  return gain;
 }
 
 /**

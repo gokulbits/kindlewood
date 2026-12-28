@@ -45,9 +45,12 @@ export function trophyEffects(s: GameState): { effect: Effect; times: number }[]
   return out;
 }
 
+/** True once every tier is cleared, for the trials that have a last one. */
+export const trialMastered = (s: GameState, def: TrialDef) => (s.trials.completed[def.id] ?? 0) >= (def.tiers ?? Infinity);
+
 export function startTrial(s: GameState, id: string): boolean {
   const def = trialById.get(id);
-  if (!def || s.trials.active || !trialsUnlocked(s)) return false;
+  if (!def || s.trials.active || !trialsUnlocked(s) || trialMastered(s, def)) return false;
   s.trials.active = {
     id,
     tier: s.trials.completed[id] ?? 0,

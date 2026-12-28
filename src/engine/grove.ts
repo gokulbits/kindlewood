@@ -23,13 +23,20 @@ export function perkEffects(s: GameState): { effect: Effect; times: number }[] {
     if (def && lvl > 0) for (const e of def.effects) out.push({ effect: e, times: lvl });
   }
   // the seeds themselves
-  const n = s.grove.seedsEarned.toNumber();
+  const n = emberSeeds(s.grove.seedsEarned.toNumber());
   if (n > 0) {
     out.push({ effect: { type: "emberPower", add: G.perSeed.emberPower }, times: n });
     out.push({ effect: { type: "emberGain", add: G.perSeed.emberGain }, times: n });
   }
   return out;
 }
+
+/**
+ * How many seeds count toward stronger and more plentiful embers. Those bonuses multiply each other
+ * and the seed bonus itself, so past a point extra seeds add ever less. Without this each glade
+ * earned far more seeds than the last, until replants came every few hours.
+ */
+export const emberSeeds = (n: number) => (n <= G.emberSoftSeeds ? n : G.emberSoftSeeds * (1 + Math.log(n / G.emberSoftSeeds)));
 
 /** The seed bonus to everything, as a multiplier. */
 export const seedMult = (s: GameState) => 1 + s.grove.seedsEarned.toNumber() * G.perSeed.globalMult;
@@ -38,7 +45,7 @@ export function groveRevealed(s: GameState): boolean {
   return s.grove.replants > 0 || s.grove.seedsEarned.gt(0) || s.prestige.embersEarned.gte(G.revealEmbers);
 }
 
-/** Heartseeds a replant would give right now: sqrt(embers earned this glade / base). */
+/** Heartseeds a replant would give right now: (embers earned this glade / base) ^ exponent. */
 export function pendingSeeds(s: GameState): Decimal {
   const e = s.prestige.embersEarned;
   if (e.lt(G.seedBaseEmbers)) return D(0);
