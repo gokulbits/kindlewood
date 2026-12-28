@@ -129,4 +129,11 @@ How Kindlewood was built, phase by phase. The newest work is at the bottom.
   - **Pinned goals:** pin up to three tools, pieces of gear, buildings or great works. Goals shows how far along each one is and what's holding it up, and helpers on Best or Auto work toward them first.
   - **The regulars:** the fourteen visitors each have their own look, their own reasons for ordering, and a story in five parts that opens as you fill their orders. Hear the end and they leave a keepsake, which goes on a shelf by the fire. They pay the same as ever.
   - **The camp dog:** after ten minutes of play a stray turns up at the edge of the trees. Give it a name and it stays for good. It sits by whatever's waiting for you, and a tap takes you there; otherwise it does its rounds, and sleeps by the fire at night.
+- **Around the camp:**
+  - **The forge fire:** it burns like the campfire now, short and fierce, never repeating, and flares when a smith works the bellows.
+  - **Idle hands:** apprentices, forge hands, cooks and brewers put their work down and doze when there's nothing to work with, and the skill card says what they're waiting for.
+  - **Fewer callers:** a visitor comes about every six minutes, and the trader's cart no more than once every quarter of an hour. They pay the same as ever.
+- **Fixed: black gaps at the edges of the map.** The forest carries on as far as you can look, behind the panel and on very wide screens too.
+- **Fixed: gold showing twice.** Gold from the trader and visitors shows once, beside whoever paid.
+- **Fixed: the trader's window on phones.** It closed as soon as it opened, so nobody could sell to them.
 - **Fixed: a blank Orders tab.** With no visitors waiting it showed nothing at all, not even the commissions. An empty Stock tab did the same.

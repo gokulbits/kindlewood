@@ -312,7 +312,8 @@ export class Scene {
     for (let i = 0; i < 4; i++)
       this.shadows.push({ x: BOUNDS.x0 + Math.random() * 1600, y: BOUNDS.y0 + i * 380, s: 1.2 + Math.random() * 0.8, v: 6 + Math.random() * 6 });
     this.watch(this.atlas.canvas);
-    gpu.grow(GROUND, SURROUND, GROUND_RES, this.atlas.leaves, this.atlas.form, CAMPFIRE);
+    const forge = skills.find((k) => k.station.kind === "forge")!.station;
+    gpu.grow(GROUND, SURROUND, GROUND_RES, this.atlas.leaves, this.atlas.form, CAMPFIRE, { x: forge.x - 40, y: forge.y });
     // the GPU paints the ground where it can; this is the plain picture for everywhere else
     if (!gpu.nature) this.bakeGround();
     // the outer trees first, so the camp's own are drawn over them where they meet
@@ -1644,6 +1645,7 @@ export class Scene {
     this.layer("clutter", GROUND.x0, GROUND.y0, GROUND.x1, GROUND.y1, "still", (p) => drawClutter(p.ctx, GROUND, this.openings(s)), woods);
 
     this.stepNaps(s, dt);
+    this.forgeShown = false;
     for (const sk of skills) {
       const st = sk.station;
       if (!visible(st.x, st.y, 260)) continue;
@@ -1687,6 +1689,7 @@ export class Scene {
       this.gpu.place(nature.air.tint);
       // after the night's light, glow and tint, which would bleach the flames
       this.gpu.place(nature.fire.mesh);
+      if (this.forgeShown) this.gpu.place(nature.forge.mesh);
     }
     if (nature && !this.lowFx) {
       nature.air.life = s.settings.particles;
@@ -1886,7 +1889,10 @@ export class Scene {
     for (const sk of skills) {
       if (!skillUnlocked(s, sk.id)) continue;
       const { x, y, kind } = sk.station;
-      if (kind === "forge") L(x - 40, y, 210 * flick, 0xff9a50, 1, { h: 30 });
+      if (kind === "forge") {
+        const burn = this.forgeBurn ?? flick;
+        L(x - 40, y, 210 * burn, 0xff9a50, Math.min(1, burn), { h: 30 });
+      }
       else if (kind === "hearth") L(x, y, 150 * flick, 0xffaa60, 0.85, { h: 26 });
       else if (kind === "cauldron") L(x, y, 140 * flick, 0xffb070, 0.75, { h: 24 });
     }
@@ -1945,7 +1951,7 @@ export class Scene {
   private nightGlows(ctx: CanvasRenderingContext2D, s: GameState): void {
     ctx.globalAlpha = 0.7 * Math.min(1, this.dark / 0.55);
     const forge = skills.find((k) => k.station.kind === "forge");
-    if (forge && skillUnlocked(s, forge.id)) this.glow(ctx, forge.station.x - 40, forge.station.y, 1.2);
+    if (forge && skillUnlocked(s, forge.id)) this.glow(ctx, forge.station.x - 40, forge.station.y, 1.2, this.forgeBurn);
     for (const w of WORKS) {
       const l = workLight(w.id, w.x, w.y, s.works[w.id]?.stage ?? 0);
       if (l) this.glow(ctx, l.x, l.y, l.sc);
@@ -1955,8 +1961,7 @@ export class Scene {
     ctx.globalAlpha = 1;
   }
 
-  private glow(ctx: CanvasRenderingContext2D, x: number, y: number, sc: number): void {
-    const flicker = 1 + Math.sin(this.time * 11) * 0.06 + Math.sin(this.time * 17.3) * 0.04;
+  private glow(ctx: CanvasRenderingContext2D, x: number, y: number, sc: number, flicker = 1 + Math.sin(this.time * 11) * 0.06 + Math.sin(this.time * 17.3) * 0.04): void {
     ctx.globalCompositeOperation = "lighter";
     this.atlas.draw(ctx, "glow", x, y, sc * flicker);
     ctx.globalCompositeOperation = "source-over";
@@ -2691,16 +2696,34 @@ export class Scene {
     const t = this.time;
     // a pump on the bellows makes the coals flare
     const heat = 0.8 + Math.sin(t * 6) * 0.1 + Math.sin(t * 13) * 0.05 + this.bellowsPump * 0.25;
+    const hearth = this.gpu.nature?.forge;
+    if (hearth) {
+      // the air reaches the coals quickly and they're slower to settle
+      const dt = Math.min(0.1, this.fireDt);
+      this.blast += (this.bellowsPump - this.blast) * (1 - Math.exp(-dt * (this.bellowsPump > this.blast ? 8 : 2.5)));
+      hearth.burn(0.5 + 0.5 * this.blast, 0.85 + 0.4 * this.blast, dt);
+      this.forgeShown = true;
+    }
     ctx.globalAlpha = 0.5;
-    this.glow(ctx, x - 40, y, 0.42 * heat);
+    this.glow(ctx, x - 40, y, 0.42 * (this.forgeBurn ?? heat), hearth ? 1 : undefined);
     ctx.globalAlpha = 1;
-    // low flames licking up from the coals
-    for (let i = 0; i < 4; i++) {
+    // without the shader: low flames licking up from the coals
+    for (let i = hearth ? 4 : 0; i < 4; i++) {
       const ph = i * 1.9;
       const f = 0.5 + 0.5 * Math.abs(Math.sin(t * (7 + i) + ph));
       this.atlas.draw(ctx, "flame", x - 40 + Math.cos(ph) * 7, y + Math.sin(ph) * 5 - 4, 0.45 * f * heat, -0.2 + Math.sin(t * 2 + ph) * 0.15, 0.85);
     }
-    this.layer(`${sk.id}:crew`, x - 190, y - 140, x + 190, y + 140, "crew", () => this.smithHelpers(s, sk));
+    this.layer(`${sk.id}:crew`, x - 190, y - 140, x + 190, y + 140, "crew", () => {
+      // only pushed while someone's on the bellows
+      this.bellowsPump = 0;
+      this.smithHelpers(s, sk);
+    });
+  }
+
+  /** How strong the forge fire is this moment, about 1: its light and glow go by it. Unset without the shader. */
+  private get forgeBurn(): number | undefined {
+    const hearth = this.gpu.nature?.forge;
+    return hearth && (0.7 + 0.3 * hearth.strength) * (1 + 0.12 * this.blast);
   }
 
   private drawArena(s: GameState, sk: SkillDef, mods: Mods): void {
@@ -2952,6 +2975,9 @@ export class Scene {
   }
 
   private bellowsPump = 0;
+  /** the bellows' air as the fire feels it */
+  private blast = 0;
+  private forgeShown = false;
   private hazardAcc = 0;
   private arenaAt = 0;
   private arenaPhase = 0;
