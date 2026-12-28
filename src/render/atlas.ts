@@ -42,6 +42,16 @@ const sculpted = (units: number, sculpt: Sculpt, finish?: Finish): Painter => (g
   t.paint(g, finish);
 };
 
+/** Sculpted at three times the size and shrunk, for thin things whose slanting edges would show as steps. */
+const fine = (units: number, sculpt: Sculpt, finish?: Finish): Painter => (g, w, h) => {
+  const big = document.createElement("canvas");
+  big.width = w * 3;
+  big.height = h * 3;
+  sculpted(units, sculpt, finish)(big.getContext("2d")!, big.width, big.height);
+  g.imageSmoothingQuality = "high";
+  g.drawImage(big, 0, 0, w, h);
+};
+
 /** A flat painting given some body. */
 const raised = (units: number, paint: Painter, fat = 5): Painter => (g, w, h) => {
   paint(g, w, h);
@@ -541,7 +551,7 @@ export class Atlas {
     const BODY_RES = 4;
     defs.push(["axe", 26, 12, paintAxe, TOOL_RES]);
     defs.push(["hammer", 20, 10, sculpted(20, hammer("#8f979e"), { turns: true }), TOOL_RES]);
-    for (const [name, w, h, sculpt] of bodyFrames()) defs.push([name, w, h, sculpted(w, sculpt, { turns: true }), BODY_RES]);
+    for (const [name, w, h, sculpt] of bodyFrames()) defs.push([name, w, h, (name.startsWith("boot") || name.startsWith("hand") ? fine : sculpted)(w, sculpt, { turns: true }), BODY_RES]);
     defs.push(["bench", 176, 96, sculpted(176, bench), 3]);
     defs.push(["tent", 70, 56, sculpted(70, tent), 3]);
     defs.push(["logpile", 50, 40, sculpted(50, logpile), 3]);
@@ -570,7 +580,7 @@ export class Atlas {
     }
     for (const [name, paint] of wearFrames()) defs.push([name, WEAR_SIZE, WEAR_SIZE, raised(WEAR_SIZE, paint, 1.6), 4]);
     // a sword is held up close, so it gets the same extra pixels as the tools
-    for (const c of ["", ...SWORDS]) defs.push([c ? `sword@${c}` : "sword", 38, 12, sculpted(38, (t) => blade(t, 6, 4, 37.4, 1.55, c || "#8d949c"), { turns: true }), TOOL_RES]);
+    for (const c of ["", ...SWORDS]) defs.push([c ? `sword@${c}` : "sword", 38, 12, fine(38, (t) => blade(t, 6, 4, 37.4, 1.55, c || "#8d949c"), { turns: true }), TOOL_RES]);
     defs.push(["pick", 24, 14, paintPick, TOOL_RES]);
     for (const c of METALS) {
       defs.push([`axe@${c}`, 26, 12, tintAxe(c), TOOL_RES]);

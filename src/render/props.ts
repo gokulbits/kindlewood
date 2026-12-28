@@ -275,7 +275,7 @@ export const bootSculpt = (leather = "#4a3323", trim?: string): Sculpt => (t) =>
 /** A hand in a thick mitten with a fur cuff, along +x on 12 x 6. */
 export const gloveSculpt: Sculpt = (t) => {
   handSculpt(t);
-  t.ball(9.4, 3, 2.4, 2, 4, 0.6, cloth("#6a4a2e", 0.4, 3));
+  t.ball(9.3, 3, 2.7, 2.2, 5, 0.8, cloth("#6a4a2e", 0.4, 3));
   t.ball(6.6, 3, 1.3, 2.5, 4.4, 0.4, cloth("#cfc2aa", 1.6, 5));
 };
 

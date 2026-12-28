@@ -5,7 +5,7 @@ import type { EnemyLook } from "./beasts";
 import { rnd, shade } from "./paint";
 import type { Rng } from "./paint";
 import type { Sculpt } from "./props";
-import { clamp, cloth, fbm, metal, noise, plain, rgb, stone } from "./relief";
+import { clamp, cloth, fbm, honed, metal, noise, plain, rgb, stone } from "./relief";
 import type { Relief, Rgb, Skin } from "./relief";
 
 /** Atlas pixels per unit for creature parts. */
@@ -854,7 +854,7 @@ export function blade(t: Relief, cy: number, x0: number, x1: number, half: numbe
     o.bump = wrap * 0.22;
     o.gloss = 0.1;
   });
-  const steel = metal(color, 0.9, 3);
+  const steel = honed(color, 0.9, 3, 0.72);
   t.add((hilt + x1) / 2, cy, (x1 - hilt) / 2, half, 0, (u, v) => {
     const k = (u / ((x1 - hilt) / 2) + 1) / 2;
     // straight, then drawn in to a point
