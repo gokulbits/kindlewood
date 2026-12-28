@@ -3152,7 +3152,8 @@ export class Scene {
       this.rings.push({ x: px, y: py, life: 0, max: 0.4, color: look.magic ?? "#ffd080", radius: 26 });
     }
     if (look.features.includes("armor") || look.plan === "golem") this.sparks(px + 8, py, 7, 150, Math.PI, 0.7);
-    else if (look.attack === "breath" || look.attack === "cast") this.motes(px, py, 9, 12);
+    // fire spits sparks; colder magic only leaves its wash of light
+    else if (far && look.magic?.startsWith("#ff")) this.sparks(px + 6, py, 7, 130, Math.PI, 0.6);
   }
 
   private bar(cx: number, y: number, w: number, frac: number, color: string, before = 0): void {
