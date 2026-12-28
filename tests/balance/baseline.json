@@ -2,26 +2,26 @@
  "rekindle": {
   "at": [
    1,
-   5.6667,
-   11.333,
-   17,
-   24.167,
-   32.333,
+   6.1667,
+   11.833,
+   18,
+   24.667,
+   32.833,
    41,
    49.667,
-   58.833,
-   68.5,
-   77.667,
-   87.333,
-   97,
-   106.17,
-   115.33,
-   125.5,
-   136.17,
-   146.83,
-   158
+   59.333,
+   69.5,
+   79.167,
+   89.833,
+   100,
+   110.17,
+   120.33,
+   131,
+   142.17,
+   153.83,
+   166
   ],
-  "embers": 6580
+  "embers": 6649
  },
  "curve": {
   "marks": [
@@ -33,13 +33,13 @@
      "fishing": 4,
      "farming": 3,
      "herbalism": 1,
-     "joinery": 7,
+     "joinery": 6,
      "smithing": 1,
      "cooking": 1,
      "brewing": 1,
      "combat": 1
     },
-    "lifetimeGold": 28577
+    "lifetimeGold": 28570
    },
    {
     "hour": 0.5,
@@ -48,46 +48,46 @@
      "mining": 9,
      "fishing": 8,
      "farming": 9,
-     "herbalism": 2,
-     "joinery": 18,
-     "smithing": 14,
-     "cooking": 18,
-     "brewing": 2,
+     "herbalism": 3,
+     "joinery": 13,
+     "smithing": 11,
+     "cooking": 7,
+     "brewing": 1,
      "combat": 5
     },
-    "lifetimeGold": 184690
+    "lifetimeGold": 168530
    },
    {
     "hour": 1,
     "levels": {
      "forestry": 18,
-     "mining": 14,
-     "fishing": 13,
+     "mining": 15,
+     "fishing": 14,
      "farming": 15,
      "herbalism": 11,
-     "joinery": 26,
-     "smithing": 25,
-     "cooking": 30,
-     "brewing": 14,
+     "joinery": 21,
+     "smithing": 20,
+     "cooking": 9,
+     "brewing": 7,
      "combat": 12
     },
-    "lifetimeGold": 1121400
+    "lifetimeGold": 1024500
    },
    {
     "hour": 4,
     "levels": {
      "forestry": 24,
-     "mining": 20,
+     "mining": 21,
      "fishing": 20,
      "farming": 27,
-     "herbalism": 20,
-     "joinery": 30,
-     "smithing": 30,
-     "cooking": 32,
-     "brewing": 20,
+     "herbalism": 19,
+     "joinery": 28,
+     "smithing": 27,
+     "cooking": 18,
+     "brewing": 11,
      "combat": 29
     },
-    "lifetimeGold": 3886200
+    "lifetimeGold": 3259400
    },
    {
     "hour": 8,
@@ -96,14 +96,14 @@
      "mining": 27,
      "fishing": 26,
      "farming": 35,
-     "herbalism": 29,
-     "joinery": 34,
-     "smithing": 34,
-     "cooking": 37,
-     "brewing": 26,
+     "herbalism": 28,
+     "joinery": 33,
+     "smithing": 32,
+     "cooking": 24,
+     "brewing": 22,
      "combat": 37
     },
-    "lifetimeGold": 15453000
+    "lifetimeGold": 11868000
    },
    {
     "hour": 24,
@@ -111,15 +111,15 @@
      "forestry": 43,
      "mining": 43,
      "fishing": 42,
-     "farming": 52,
-     "herbalism": 46,
+     "farming": 51,
+     "herbalism": 45,
      "joinery": 46,
-     "smithing": 48,
-     "cooking": 53,
-     "brewing": 47,
+     "smithing": 47,
+     "cooking": 42,
+     "brewing": 43,
      "combat": 52
     },
-    "lifetimeGold": 546110000
+    "lifetimeGold": 361340000
    },
    {
     "hour": 48,
@@ -130,28 +130,28 @@
      "farming": 59,
      "herbalism": 55,
      "joinery": 54,
-     "smithing": 56,
-     "cooking": 59,
-     "brewing": 52,
-     "combat": 59
+     "smithing": 55,
+     "cooking": 54,
+     "brewing": 50,
+     "combat": 60
     },
-    "lifetimeGold": 2564400000
+    "lifetimeGold": 2205900000
    },
    {
     "hour": 96,
     "levels": {
-     "forestry": 62,
-     "mining": 63,
+     "forestry": 61,
+     "mining": 62,
      "fishing": 63,
      "farming": 67,
      "herbalism": 64,
      "joinery": 62,
-     "smithing": 65,
-     "cooking": 69,
-     "brewing": 65,
-     "combat": 68
+     "smithing": 64,
+     "cooking": 66,
+     "brewing": 63,
+     "combat": 69
     },
-    "lifetimeGold": 20339000000
+    "lifetimeGold": 18160000000
    },
    {
     "hour": 168,
@@ -163,11 +163,11 @@
      "herbalism": 71,
      "joinery": 69,
      "smithing": 71,
-     "cooking": 76,
-     "brewing": 73,
+     "cooking": 73,
+     "brewing": 72,
      "combat": 74
     },
-    "lifetimeGold": 97426000000
+    "lifetimeGold": 82721000000
    },
    {
     "hour": 336,
@@ -175,15 +175,15 @@
      "forestry": 78,
      "mining": 79,
      "fishing": 79,
-     "farming": 82,
+     "farming": 81,
      "herbalism": 80,
      "joinery": 77,
      "smithing": 79,
-     "cooking": 83,
+     "cooking": 82,
      "brewing": 82,
      "combat": 83
     },
-    "lifetimeGold": 543210000000
+    "lifetimeGold": 526960000000
    },
    {
     "hour": 720,
@@ -195,11 +195,11 @@
      "herbalism": 89,
      "joinery": 85,
      "smithing": 87,
-     "cooking": 88,
-     "brewing": 89,
+     "cooking": 87,
+     "brewing": 88,
      "combat": 91
     },
-    "lifetimeGold": 2884300000000
+    "lifetimeGold": 2771000000000
    },
    {
     "hour": 1080,
@@ -211,11 +211,11 @@
      "herbalism": 95,
      "joinery": 94,
      "smithing": 95,
-     "cooking": 95,
-     "brewing": 96,
+     "cooking": 94,
+     "brewing": 95,
      "combat": 96
     },
-    "lifetimeGold": 13753000000000
+    "lifetimeGold": 13636000000000
    },
    {
     "hour": 1488,
@@ -231,7 +231,7 @@
      "brewing": 99,
      "combat": 99
     },
-    "lifetimeGold": 119260000000000
+    "lifetimeGold": 119190000000000
    }
   ],
   "crafts": [
@@ -239,48 +239,51 @@
     "from": 1,
     "to": 4,
     "skill": "joinery",
-    "idle": 0.39956,
+    "idle": 0.35389,
     "short": {
-     "maple_plank": 0.25445,
-     "ironbark_log": 0.74555
+     "maple_log": 0.63956,
+     "maple_plank": 0.14725,
+     "oak_plank": 0.13312,
+     "ironbark_log": 0.035479
     }
    },
    {
     "from": 1,
     "to": 4,
     "skill": "smithing",
-    "idle": 0.273,
+    "idle": 0.22822,
     "short": {
-     "silver_bar": 0.88767,
-     "cobalt_ore": 0.05698
+     "silver_ore": 0.17527,
+     "silver_bar": 0.76728,
+     "oak_plank": 0.047712
     }
    },
    {
     "from": 1,
     "to": 4,
     "skill": "cooking",
-    "idle": 0.57089,
+    "idle": 0.19344,
     "short": {
-     "pumpkin": 0.38128,
-     "wheat": 1
+     "wheat": 0.24182,
+     "carrot": 0.18782,
+     "trout": 0.00057438,
+     "potato": 0.12694
     }
    },
    {
     "from": 1,
     "to": 4,
     "skill": "brewing",
-    "idle": 0.39867,
+    "idle": 0.45267,
     "short": {
-     "lavender": 0.098384,
-     "carrot": 0.92503,
-     "potato": 0.0039019
+     "wheat": 1
     }
    },
    {
     "from": 4,
     "to": 8,
     "skill": "joinery",
-    "idle": 0.45933,
+    "idle": 0.37467,
     "short": {
      "ironbark_log": 1
     }
@@ -289,87 +292,86 @@
     "from": 4,
     "to": 8,
     "skill": "smithing",
-    "idle": 0.12517,
+    "idle": 0.12192,
     "short": {
-     "cobalt_ore": 0.84953,
-     "cobalt_bar": 0.15047
+     "cobalt_ore": 0.021189
     }
    },
    {
     "from": 4,
     "to": 8,
     "skill": "cooking",
-    "idle": 0.44825,
+    "idle": 0.54467,
     "short": {
-     "wheat": 0.18851,
-     "pumpkin": 0.012084,
-     "pike": 0.62168,
-     "sunberry": 0.28686
+     "potato": 0.85649,
+     "wheat": 0.14351,
+     "pumpkin": 0.02295
     }
    },
    {
     "from": 4,
     "to": 8,
     "skill": "brewing",
-    "idle": 0.62625,
+    "idle": 0.27817,
     "short": {
-     "potato": 1
+     "carrot": 0.39784,
+     "potato": 0.60216
     }
    },
    {
     "from": 8,
     "to": 24,
     "skill": "joinery",
-    "idle": 0.019104,
+    "idle": 0.023708,
     "short": {
-     "ironbark_log": 0.81788,
-     "emberwood_log": 0.18212
+     "ironbark_log": 0.6775,
+     "pine_crate": 0.01406,
+     "emberwood_log": 0.22847
     }
    },
    {
     "from": 8,
     "to": 24,
     "skill": "smithing",
-    "idle": 0.0020833,
+    "idle": 0.010854,
     "short": {
-     "cobalt_bar": 0.05,
-     "barrow_bone": 0.2,
-     "glimmer_ore": 0.59,
-     "glimmer_bar": 0.01
+     "cobalt_bar": 0.76008,
+     "barrow_bone": 0.082534,
+     "glimmer_bar": 0.0095969
     }
    },
    {
     "from": 8,
     "to": 24,
     "skill": "cooking",
-    "idle": 0.22617,
+    "idle": 0.49592,
     "short": {
-     "sunberry": 0.37795,
-     "pike": 0.020726,
-     "mud_eel": 0.10842,
-     "emberpepper": 0.49291
+     "wheat": 0.34986,
+     "pumpkin": 0.17636,
+     "sunberry": 0.62523,
+     "pike": 0.026676
     }
    },
    {
     "from": 8,
     "to": 24,
     "skill": "brewing",
-    "idle": 0.25592,
+    "idle": 0.39308,
     "short": {
-     "potato": 0.090687,
-     "moonpetal": 0.00521,
-     "pumpkin": 0.26701,
-     "frostcap": 0.037936,
-     "sunberry": 0.63758
+     "potato": 0.13796,
+     "moonpetal": 0.003286,
+     "pumpkin": 0.49878,
+     "emberroot": 0.016006,
+     "sunberry": 0.34397
     }
    },
    {
     "from": 24,
     "to": 48,
     "skill": "joinery",
-    "idle": 0.0024444,
+    "idle": 0.0026667,
     "short": {
-     "frostpine_log": 0.54545
+     "frostpine_log": 0.41667
     }
    },
    {
@@ -383,18 +385,17 @@
     "from": 24,
     "to": 48,
     "skill": "cooking",
-    "idle": 0.45489,
+    "idle": 0.41822,
     "short": {
-     "emberpepper": 0.64387,
-     "mud_eel": 0.00048852,
-     "frostmelon": 0.35613
+     "sunberry": 0.2221,
+     "emberpepper": 0.7779
     }
    },
    {
     "from": 24,
     "to": 48,
     "skill": "brewing",
-    "idle": 0.52489,
+    "idle": 0.58178,
     "short": {
      "sunberry": 1
     }
@@ -403,47 +404,47 @@
     "from": 48,
     "to": 96,
     "skill": "joinery",
-    "idle": 0.003,
+    "idle": 0.00077778,
     "short": {
-     "frostpine_log": 0.77778
+     "frostpine_log": 0.85714
     }
    },
    {
     "from": 48,
     "to": 96,
     "skill": "smithing",
-    "idle": 0.0033333,
-    "short": {
-     "emberite_ore": 0.033333
-    }
+    "idle": 0.0027778,
+    "short": {}
    },
    {
     "from": 48,
     "to": 96,
     "skill": "cooking",
-    "idle": 0.32311,
+    "idle": 0.365,
     "short": {
-     "frostmelon": 0.98968,
-     "silverfin": 0.010316
+     "emberpepper": 0.70046,
+     "mud_eel": 0.0021309,
+     "frostmelon": 0.29011,
+     "silverfin": 0.0073059
     }
    },
    {
     "from": 48,
     "to": 96,
     "skill": "brewing",
-    "idle": 0.29733,
+    "idle": 0.35722,
     "short": {
-     "sunberry": 0.32474,
-     "emberpepper": 0.67526
+     "sunberry": 0.60218,
+     "emberpepper": 0.386
     }
    },
    {
     "from": 96,
     "to": 168,
     "skill": "joinery",
-    "idle": 0.00066667,
+    "idle": 0.00044444,
     "short": {
-     "frostpine_log": 0.11111,
+     "frostpine_log": 0.16667,
      "starwood_log": 0.66667
     }
    },
@@ -451,143 +452,142 @@
     "from": 96,
     "to": 168,
     "skill": "smithing",
-    "idle": 0,
+    "idle": 0.00014815,
     "short": {}
    },
    {
     "from": 96,
     "to": 168,
     "skill": "cooking",
-    "idle": 0.31711,
+    "idle": 0.43807,
     "short": {
-     "frostmelon": 0.40972,
-     "silverfin": 0.003971,
-     "starbean": 0.58631
+     "frostmelon": 0.91765,
+     "silverfin": 0.0038891,
+     "starbean": 0.078796
     }
    },
    {
     "from": 96,
     "to": 168,
     "skill": "brewing",
-    "idle": 0.33274,
+    "idle": 0.37348,
     "short": {
-     "emberpepper": 0.49577,
-     "starbloom": 0.2333,
-     "frostmelon": 0.38802
+     "emberpepper": 0.57358,
+     "starbloom": 0.09044,
+     "frostmelon": 0.42602
     }
    },
    {
     "from": 168,
     "to": 336,
     "skill": "joinery",
-    "idle": 0.0010794,
+    "idle": 0.0007619,
     "short": {
-     "starwood_log": 0.11765,
-     "starwood_plank": 0.029412
+     "starwood_plank": 0.041667
     }
    },
    {
     "from": 168,
     "to": 336,
     "skill": "smithing",
-    "idle": 0.0078095,
+    "idle": 0.0087619,
     "short": {}
    },
    {
     "from": 168,
     "to": 336,
     "skill": "cooking",
-    "idle": 0.39676,
+    "idle": 0.39673,
     "short": {
-     "starbean": 0.99992,
-     "glowfin": 0.000080013
+     "starbean": 0.99968,
+     "glowfin": 0.00016004
     }
    },
    {
     "from": 168,
     "to": 336,
     "skill": "brewing",
-    "idle": 0.36102,
+    "idle": 0.3513,
     "short": {
-     "frostmelon": 0.98602
+     "frostmelon": 0.99295
     }
    },
    {
     "from": 336,
     "to": 720,
     "skill": "joinery",
-    "idle": 0.018569,
+    "idle": 0.019403,
     "short": {
-     "heartwood_log": 0.43306
+     "heartwood_log": 0.44238
     }
    },
    {
     "from": 336,
     "to": 720,
     "skill": "smithing",
-    "idle": 0.031375,
+    "idle": 0.031486,
     "short": {
-     "heartwood_plank": 0.29349
+     "heartwood_plank": 0.27966
     }
    },
    {
     "from": 336,
     "to": 720,
     "skill": "cooking",
-    "idle": 0.61976,
+    "idle": 0.64842,
     "short": {
-     "starbean": 0.83103,
-     "glowfin": 0.00015687,
-     "heartroot": 0.16886
+     "starbean": 0.99951,
+     "glowfin": 0.00040697
     }
    },
    {
     "from": 336,
     "to": 720,
     "skill": "brewing",
-    "idle": 0.54972,
+    "idle": 0.60819,
     "short": {
-     "frostmelon": 0.10758,
-     "heartvine": 0.14992,
-     "starbean": 0.85275
+     "frostmelon": 0.10338,
+     "heartvine": 0.12816,
+     "starbean": 0.85894
     }
    },
    {
     "from": 720,
     "to": 1080,
     "skill": "joinery",
-    "idle": 0.0014815,
+    "idle": 0.0014519,
     "short": {
-     "heartwood_log": 0.4,
-     "deep_forestry_1": 0.07
+     "heartwood_log": 0.38776,
+     "deep_forestry_1": 0.091837
     }
    },
    {
     "from": 720,
     "to": 1080,
     "skill": "smithing",
-    "idle": 0.010385,
+    "idle": 0.010059,
     "short": {
-     "deep_mining_1": 0.91869
+     "deep_mining_1": 0.92636
     }
    },
    {
     "from": 720,
     "to": 1080,
     "skill": "cooking",
-    "idle": 0.3749,
+    "idle": 0.3725,
     "short": {
-     "heartroot": 0.9996,
-     "stormray": 0.00039516
+     "starbean": 0.036549,
+     "heartroot": 0.96313,
+     "stormray": 0.00031817
     }
    },
    {
     "from": 720,
     "to": 1080,
     "skill": "brewing",
-    "idle": 0.28456,
+    "idle": 0.2819,
     "short": {
-     "starbean": 0.9949
+     "starbean": 0.99453
     }
    },
    {
@@ -608,52 +608,52 @@
     "from": 1080,
     "to": 1488,
     "skill": "cooking",
-    "idle": 0.20864,
+    "idle": 0.21085,
     "short": {
-     "heartroot": 0.99768,
-     "stormray": 0.0023182
+     "heartroot": 0.99808,
+     "stormray": 0.0019219
     }
    },
    {
     "from": 1080,
     "to": 1488,
     "skill": "brewing",
-    "idle": 0.29052,
+    "idle": 0.28987,
     "short": {
-     "starbean": 0.99528
+     "starbean": 0.9936
     }
    }
   ],
   "day99": {
-   "brewing": 56.667,
    "joinery": 57.667,
    "forestry": 58,
    "mining": 58,
    "fishing": 58,
-   "farming": 58,
    "herbalism": 58,
    "smithing": 58,
-   "cooking": 58,
-   "combat": 58.333
+   "farming": 58.333,
+   "brewing": 58.333,
+   "combat": 58.333,
+   "cooking": 59
   },
   "day99Guess": {
    "forestry": 58,
    "mining": 58,
    "fishing": 58,
-   "farming": 58,
+   "farming": 58.333,
    "herbalism": 58,
    "joinery": 57.667,
    "smithing": 58,
-   "cooking": 58,
-   "brewing": 56.667,
+   "cooking": 59,
+   "brewing": 58.333,
    "combat": 58.333
   }
  },
  "replant": {
   "at": [
-   6.3472,
-   10.903,
-   16.049
+   6.5764,
+   11.083,
+   16.208
   ],
   "seeds": 4
  }
