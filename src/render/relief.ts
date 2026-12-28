@@ -169,7 +169,8 @@ export function honed(color: string, polish = 0.4, seed = 0): Skin {
   const c = rgb(color);
   const top = Math.max(...c);
   const k = Math.min(1, 0.52 / top);
-  const deep = c.map((v) => Math.round(clamp(top - (top - v) * (top > 0.8 ? 1.7 : 1), 0, 1) * k * 255));
+  const grey = Math.min(...c) / top;
+  const deep = c.map((v) => Math.round(clamp(top - (top - v) * (top > 0.8 ? 1 + 0.75 * grey : 1), 0, 1) * k * 255));
   return metal(`rgb(${deep.join(",")})`, polish, seed);
 }
 
