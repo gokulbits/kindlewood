@@ -25,11 +25,13 @@ import {
   maxAffordable,
   maxCraftable,
   skillUnlocked,
+  stalled,
   unlockedNodes,
   unlockedRecipes,
   upgradeCost,
   upgradeLocked,
 } from "../engine/sim";
+import { naps } from "../render/naps";
 import { openGuide } from "./guide";
 import { bossTooStrong, combatStats, combatStatus, counterItem, currentFoe, fightOdds, foeOf, foodHealAvailable, visibleZones, zoneHazard, zoneUnlocked } from "../engine/combat";
 import { MAX_LEVEL, levelProgress, xpForLevel } from "../engine/xp";
@@ -338,7 +340,12 @@ export class SkillsPanel extends KeyedPanel {
       toolText = tool ? `Tool: ${tool.name} (${tool.toolEffects?.map((e) => `+${Math.round(e.add * 100)}% ${e.type === "yieldMult" ? "yield" : "speed"}`).join(", ")})` : "No tool. Forge one at the Forge for a big boost.";
     } else if (def.kind === "production") {
       const r = currentRecipe(s, def.id);
-      helperText = `${rate > 0 ? `${def.workerName}s: ${fmt(rate * globalMult(m), n)}/s on ${r ? itemName(r.output.item) : "nothing (no materials)"}` : `No ${def.workerName.toLowerCase()}s yet.`} · Quality ×${quality(s, m, def.id).toFixed(2)}`;
+      // the same test the crew on the map goes by, so a trickle that's used at once doesn't read as waiting
+      const stall = naps.get(def.id)?.asleep ? stalled(s, def.id) : null;
+      const what = stall?.item === "fuel" ? "fuel" : stall?.item ? itemName(stall.item) : "materials";
+      const plan = stall?.why === "held" ? autoGoal(s, stall.item!) : null;
+      const doing = !stall ? `${fmt(rate * globalMult(m), n)}/s on ${r ? itemName(r.output.item) : "nothing (no materials)"}` : stall.why === "short" ? `waiting for ${what}` : `holding ${what} back${plan ? ` for the ${plan}` : ""}`;
+      helperText = `${rate > 0 ? `${def.workerName}s: ${doing}` : `No ${def.workerName.toLowerCase()}s yet.`} · Quality ×${quality(s, m, def.id).toFixed(2)}`;
       const goal = s.selection[def.id] === "auto" ? autoGoal(s, r?.output.item) : null;
       if (goal) helperText += ` · Auto: making ${itemName(r!.output.item)} for the ${goal}`;
     }
