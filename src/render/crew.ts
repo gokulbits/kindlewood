@@ -2,8 +2,8 @@
 // before a blow and through it after, feet that stay where they're put, and a breather now and
 // then. Everything follows from the time alone, so a slow frame skips ahead without a jolt.
 import type { Atlas } from "./atlas";
-import { beside, between, braced, drawBody, walking } from "./body";
-import type { Going, Pt, Stance } from "./body";
+import { beside, between, braced, doze, drawBody, walking } from "./body";
+import type { Doze, Going, Pt, Stance } from "./body";
 import { blend, clamp, keyed, mix, posed, ring, seg } from "./poses";
 import type { Key } from "./poses";
 import { prop } from "./props";
@@ -31,7 +31,12 @@ export interface Shift {
   n: number;
   /** seconds one blow takes */
   secs: number;
+  /** nothing to work with */
+  nap?: Doze;
 }
+
+/** The same shift with the tools coming to rest as they nod off. */
+export const napping = (w: Shift, nap: Doze): Shift => (nap.k > 0 ? { ...w, rest: Math.max(w.rest, nap.k), nap } : w);
 
 const BREATHER = 2.6;
 
@@ -57,9 +62,14 @@ export function weight(x: number, y: number, face: number, ahead: number, aside:
 }
 
 /** What a breather looks like: wiping their brow, a look round, a stretch, or spitting in a palm. */
-export function breather(s: Stance, x: number, y: number, w: Pick<Shift, "rest" | "since" | "n">, free: "left" | "right"): void {
-  const k = w.rest;
-  if (k <= 0) return;
+export function breather(s: Stance, x: number, y: number, w: Pick<Shift, "rest" | "since" | "n" | "nap">, free: "left" | "right"): void {
+  // no fidgeting once they're dozing
+  const k = w.rest * (1 - (w.nap?.k ?? 0));
+  if (k > 0) fidget(s, x, y, w, free, k);
+  if (w.nap) doze(s, x, y, w.nap);
+}
+
+function fidget(s: Stance, x: number, y: number, w: Pick<Shift, "since" | "n">, free: "left" | "right", k: number): void {
   const side = free === "left" ? -1 : 1;
   const own = s[free] ?? beside(x, y, s.face, 3, side * 9);
   const kind = w.n % 4;
@@ -174,7 +184,7 @@ export function strike(ctx: Ctx, atlas: Atlas, who: string, kind: keyof typeof S
     left: b.grip ? { x: g.x + Math.cos(aim) * reach * b.grip, y: g.y + Math.sin(aim) * reach * b.grip } : b.left,
     feet: body.feet,
   };
-  if (!b.idle) breather(s, body.x, body.y, w, "left");
+  if (!b.idle || w.nap) breather(s, body.x, body.y, w, "left");
   drawBody(ctx, atlas, who, body.x, body.y, s, () => {
     ctx.save();
     ctx.translate(g.x, g.y);

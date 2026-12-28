@@ -15,8 +15,10 @@ import { WEAR_GLOW, WEAR_UNDER } from "./wear";
 import { grain, rnd, shade } from "./paint";
 import { fbm, noise, rgb } from "./relief";
 import { fishBody, lily, mendProps, prop, propImage, reeds, shoreStone, wagon } from "./props";
-import { LOOKS, beside, between, drawBody, onTour, standing, tour } from "./body";
-import { FISHING, LOADING, STRIKE_AT, angling, breather, hotBar, pace, planing, porter, sawing, shift, strike, swingIn, timber, tongs, weight, workpiece } from "./crew";
+import { LOOKS, beside, between, doze, drawBody, onTour, standing, tour } from "./body";
+import type { Doze, Stance } from "./body";
+import { smooth } from "./poses";
+import { FISHING, LOADING, STRIKE_AT, angling, breather, hotBar, napping, pace, planing, porter, sawing, shift, strike, swingIn, timber, tongs, weight, workpiece } from "./crew";
 import type { Pt } from "./body";
 import { enemyFrame, enemyLook } from "./beasts";
 import { FLOOR_PAD, bakeArenaFloor, drawFloorGlow, drawWeather, themeFor } from "./arenaFloor";
@@ -35,7 +37,8 @@ import { WORK_LABEL_DY, WORK_RADIUS, drawBanner, drawLantern, drawStatue, drawWo
 import type { LightOpts, Occluder } from "./gpu/lights";
 import type { SkillDef, StationKind } from "../engine/content";
 import type { GameState } from "../engine/state";
-import { currentNode, currentRecipe, skillUnlocked } from "../engine/sim";
+import { currentNode, currentRecipe, helperCrafts, skillUnlocked } from "../engine/sim";
+import { naps, newNap, stepNap } from "./naps";
 import { errand, strayAbout } from "../engine/dog";
 import type { Errand } from "../engine/dog";
 import { keepsakes, regularNamed } from "../engine/regulars";
@@ -274,6 +277,8 @@ export class Scene {
   /** seconds between frames, smoothed */
   private frameTime = 1 / 60;
   private lastSwing: Record<string, number[]> = {};
+  /** crafters' helpers as last drawn, so the z's know where their heads are */
+  private dozers: Record<string, Doze> = {};
   private fpsFrames = 0;
   private fpsTime = 0;
   private dark = 0;
@@ -1616,6 +1621,7 @@ export class Scene {
     this.gpu.placeShadows(sun.dx, sun.dy, sun.a);
     this.layer("clutter", GROUND.x0, GROUND.y0, GROUND.x1, GROUND.y1, "still", (p) => drawClutter(p.ctx, GROUND, this.openings(s)), woods);
 
+    this.stepNaps(s, dt);
     for (const sk of skills) {
       const st = sk.station;
       if (!visible(st.x, st.y, 260)) continue;
@@ -1673,9 +1679,71 @@ export class Scene {
     if (this.campEvent) this.drawCampEvent(ctx, s, dt);
     this.drawLabels(s);
     this.drawRings(ctx, dt);
+    this.drawSleep(ctx, s);
     this.drawFloaters(ctx, dt);
 
     this.gpu.endFrame();
+  }
+
+  private stepNaps(s: GameState, dt: number): void {
+    for (const sk of skills) {
+      if (sk.kind !== "production") continue;
+      if (!skillUnlocked(s, sk.id) || helperCount(s, sk.id) <= 0) {
+        naps.delete(sk.id);
+        continue;
+      }
+      const made = helperCrafts(s, sk.id);
+      let n = naps.get(sk.id);
+      if (!n) naps.set(sk.id, (n = newNap(this.time, made)));
+      stepNap(n, this.time, dt, made);
+    }
+  }
+
+  /** How far a crew has nodded off; drawing them fills in where they are. */
+  private dozing(skill: string): Doze {
+    return (this.dozers[skill] = { k: smooth(naps.get(skill)?.level ?? 0), time: this.time, at: [] });
+  }
+
+  /** A crew's pen: their own clock, which stops while they doze. */
+  private crewPen(p: Pen, skill: string): Pen {
+    const nap = this.dozing(skill);
+    return { ...p, time: naps.get(skill)?.work ?? p.time, nap: nap.k > 0 ? nap : undefined };
+  }
+
+  /** "z z Z" drifting up off each sleeper now and then, no two in step. */
+  private drawSleep(ctx: CanvasRenderingContext2D, s: GameState): void {
+    if (!s.settings.floatingText) return;
+    const k = 1 / Math.max(0.75, Math.min(1, this.zoom));
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "rgba(20,14,10,0.45)";
+    ctx.fillStyle = "#e9e4d6";
+    let n = 0;
+    for (const [skill, d] of Object.entries(this.dozers)) {
+      // not until they've settled
+      const settled = clamp(((naps.get(skill)?.level ?? 0) - 0.6) / 0.4, 0, 1);
+      for (const head of d.at) {
+        n++;
+        if (settled <= 0) continue;
+        const period = 4.4 + (n % 4) * 0.55;
+        const into = (this.time + n * 1.37) % period;
+        for (let j = 0; j < 3; j++) {
+          const u = (into - j * 0.4) / 1.6;
+          if (u <= 0 || u >= 1) continue;
+          // with less motion asked for, they only fade in and out where they are
+          const rise = calm.matches ? 0.5 : u;
+          ctx.globalAlpha = settled * Math.sin(u * Math.PI) * 0.8;
+          ctx.font = `700 ${((6 + j * 1.5 + rise * 2) * k).toFixed(1)}px system-ui, sans-serif`;
+          const x = head.x + 8 + j * 5 + rise * 5 + Math.sin(rise * 5 + j) * 1.2;
+          const y = head.y - 9 - j * 6 - rise * 11;
+          const z = j === 2 ? "Z" : "z";
+          ctx.strokeText(z, x, y);
+          ctx.fillText(z, x, y);
+        }
+      }
+    }
+    ctx.globalAlpha = 1;
   }
 
   /** The painted ground, grass over locked stations, then built ones' dirt back on top where a neighbour's grass overlaps. */
@@ -2045,10 +2113,10 @@ export class Scene {
     const veg = Object.keys(r?.inputs ?? {}).map((id) => itemById.get(id)?.color ?? "#e08a3a");
     const dish = itemById.get(r?.output.item ?? "")?.color ?? "#c9773a";
     const big = (s.skills[sk.id]?.level ?? 1) >= 10;
-    this.layer(`${sk.id}:hearth`, x - HEARTH.w - 70, y - HEARTH.h - 70, x + HEARTH.w + 70, y + HEARTH.h + 70, "sway", (p) => drawHearth(p, x, y, dish, big, veg));
+    this.layer(`${sk.id}:hearth`, x - HEARTH.w - 70, y - HEARTH.h - 70, x + HEARTH.w + 70, y + HEARTH.h + 70, "sway", (p) => drawHearth(p, x, y, dish, big, veg, naps.get(sk.id)?.work));
     const cooks = Math.min(helperCount(s, sk.id), MAX_VISIBLE_HELPERS);
     const knife = toolColor(s, sk.id, "#d0d4d8");
-    this.layer(`${sk.id}:crew`, x - HEARTH.w - 80, y - HEARTH.h - 80, x + HEARTH.w + 80, y + HEARTH.h + 80, "crew", (p) => drawCooks(p, x, y, cooks, knife, veg, big));
+    this.layer(`${sk.id}:crew`, x - HEARTH.w - 80, y - HEARTH.h - 80, x + HEARTH.w + 80, y + HEARTH.h + 80, "crew", (p) => drawCooks(this.crewPen(p, sk.id), x, y, cooks, knife, veg, big));
   }
 
   private drawBrewery(s: GameState, sk: SkillDef): void {
@@ -2059,7 +2127,7 @@ export class Scene {
     const jars = 2 + Math.floor((s.skills[sk.id]?.level ?? 1) / 10);
     this.layer(`${sk.id}:cauldron`, x - CAULDRON.w - 70, y - CAULDRON.h - 70, x + CAULDRON.w + 70, y + CAULDRON.h + 70, "sway", (p) => drawCauldron(p, x, y, brew, jars, herb));
     const brewers = Math.min(helperCount(s, sk.id), MAX_VISIBLE_HELPERS);
-    this.layer(`${sk.id}:crew`, x - CAULDRON.w - 80, y - CAULDRON.h - 80, x + CAULDRON.w + 80, y + CAULDRON.h + 80, "crew", (p) => drawBrewers(p, x, y, brewers, "#8a5f38", brew, herb));
+    this.layer(`${sk.id}:crew`, x - CAULDRON.w - 80, y - CAULDRON.h - 80, x + CAULDRON.w + 80, y + CAULDRON.h + 80, "crew", (p) => drawBrewers(this.crewPen(p, sk.id), x, y, brewers, "#8a5f38", brew, herb));
   }
 
   private drawTree(s: GameState, sk: SkillDef): void {
@@ -3279,20 +3347,22 @@ export class Scene {
     const last = (this.lastSwing[sk.id] ??= []);
     const hammer = toolFrame(s, sk.id, "hammer");
     const metal = toolColor(s, sk.id, "#8f979e");
+    const nap = this.dozing(sk.id);
+    const time = naps.get(sk.id)?.work ?? this.time;
     const spots: [number, number, "saw" | "plane" | "hammer"][] = [[-1, 1, "saw"], [1, -1, "plane"], [0, 1, "hammer"], [-1, -1, "hammer"], [1, 1, "plane"], [0, -1, "saw"]];
     for (let i = 0; i < shown; i++) {
       const [col, below, job] = spots[i];
       const face = (-below * Math.PI) / 2;
       const x = cx + col * BENCH_W * 0.3;
       const y = cy + below * (BENCH_H / 2 + (job === "plane" ? 8 : 11));
-      const w = shift(this.time, i, job === "hammer" ? 1.15 : job === "saw" ? 1.05 : 1.9);
+      const w = napping(shift(time, i, job === "hammer" ? 1.15 : job === "saw" ? 1.05 : 1.9), nap);
       if (job === "saw") sawing(ctx, this.atlas, "apprentice", x, y, face, w, metal);
       else if (job === "plane") planing(ctx, this.atlas, "apprentice", x, y, face, below > 0 ? 1 : -1, w, metal);
       else {
         const mark = beside(x, y, face, 25, 3);
         workpiece(ctx, beside(x, y, face, 23, 0), face + Math.PI / 2 + 0.03);
         strike(ctx, this.atlas, "apprentice", "hammer", w, { x, y, face, at: mark, left: beside(x, y, face, 13.5, -5), tool: () => this.atlas.draw(ctx, hammer, 0, 0, 1) });
-        if ((last[i] ?? w.u) < STRIKE_AT && w.u >= STRIKE_AT && s.settings.particles && this.particles.length < MAX_PARTICLES - 50)
+        if ((last[i] ?? w.u) < STRIKE_AT && w.u >= STRIKE_AT && !nap.k && s.settings.particles && this.particles.length < MAX_PARTICLES - 50)
           this.spawn({ x: mark.x, y: mark.y, z: 4, vx: (Math.random() - 0.5) * 60, vy: (Math.random() - 0.5) * 60, vz: 60, max: 0.4, frame: "poof", scale: 0.25 });
       }
       last[i] = w.u;
@@ -3321,9 +3391,14 @@ export class Scene {
     ];
     // two at one anvil take turns, half a beat apart
     const beat = pace(0, 1.3);
-    if (shown > 0) {
-      hotBar(ctx, wx, wy, shift(this.time, 0, 1.3));
-      ctx.globalAlpha = 0.5;
+    const nap = this.dozing(sk.id);
+    const time = naps.get(sk.id)?.work ?? this.time;
+    const awake = 1 - nap.k;
+    if (shown > 0 && awake > 0) {
+      // nothing to heat: the bar goes with the work
+      ctx.globalAlpha = awake;
+      hotBar(ctx, wx, wy, shift(time, 0, 1.3));
+      ctx.globalAlpha = 0.5 * awake;
       this.glow(ctx, wx, wy, 0.12);
       ctx.globalAlpha = 1;
     }
@@ -3333,11 +3408,13 @@ export class Scene {
       const fy = Math.sin(face);
       if (i === 2) {
         // bellows: a long squeeze with the weight behind it, a quicker draw back
-        const k = (this.time / 1.9) % 1;
-        const pump = k < 0.6 ? Math.sin((k / 0.6) * Math.PI - Math.PI / 2) : -Math.sin(((k - 0.6) / 0.4) * Math.PI - Math.PI / 2);
+        const k = (time / 1.9) % 1;
+        const pump = awake * (k < 0.6 ? Math.sin((k / 0.6) * Math.PI - Math.PI / 2) : -Math.sin(((k - 0.6) / 0.4) * Math.PI - Math.PI / 2));
         const grip = { x: x - 99 + pump * 2.2, y: by + 2 };
         const body = weight(bx, by, face, pump * 2.4, 0, 4.6, 5);
-        drawBody(ctx, this.atlas, "smith", body.x, body.y, { face, lean: pump * 2.8, crouch: Math.max(0, pump) * 0.6, twist: pump * 0.06, left: { x: grip.x, y: grip.y - 2.4 }, right: { x: grip.x, y: grip.y + 2.4 }, feet: body.feet });
+        const s: Stance = { face, lean: pump * 2.8, crouch: Math.max(0, pump) * 0.6, twist: pump * 0.06, left: { x: grip.x, y: grip.y - 2.4 }, right: { x: grip.x, y: grip.y + 2.4 }, feet: body.feet };
+        doze(s, body.x, body.y, nap);
+        drawBody(ctx, this.atlas, "smith", body.x, body.y, s);
         this.bellowsPump = Math.max(0, pump);
         continue;
       }
@@ -3345,18 +3422,22 @@ export class Scene {
         // waiting a turn, watching the work
         const idle = standing(bx, by, face, this.time, 3);
         const since = (this.time % 7.3) - 4;
-        breather(idle, idle.x, idle.y, { rest: clamp(Math.min(since, 2.6 - since) / 0.5, 0, 1), since, n: Math.floor(this.time / 7.3) }, "left");
+        breather(idle, idle.x, idle.y, { rest: clamp(Math.min(since, 2.6 - since) / 0.5, 0, 1), since, n: Math.floor(this.time / 7.3), nap }, "left");
         drawBody(ctx, this.atlas, "smith", idle.x, idle.y, idle);
         continue;
       }
-      const w = shift(this.time + (i % 2) * beat * 0.5, 0, 1.3);
+      const w = napping(shift(time + (i % 2) * beat * 0.5, 0, 1.3), nap);
       const t = w.u;
       const hold = beside(bx, by, face, 10 - w.rest * (i ? 2 : 0), -5);
       // one holds the bar, and rolls it over while the hammers rest
-      if (i === 0 || w.rest < 0.4) tongs(ctx, hold, { x: wx + fy * 6, y: wy - fx * 5 - fy * 1.2 });
-      strike(ctx, this.atlas, "smith", "sledge", i ? w : { ...w, rest: 0 }, { x: bx, y: by, face, at: { x: wx, y: wy }, left: hold, idle: i ? 0 : w.rest, tool: () => this.atlas.draw(ctx, hammer, 0, 0, 1.1) });
+      if ((i === 0 || w.rest < 0.4) && awake > 0) {
+        ctx.globalAlpha = awake;
+        tongs(ctx, hold, { x: wx + fy * 6, y: wy - fx * 5 - fy * 1.2 });
+        ctx.globalAlpha = 1;
+      }
+      strike(ctx, this.atlas, "smith", "sledge", i ? w : { ...w, rest: nap.k }, { x: bx, y: by, face, at: { x: wx, y: wy }, left: hold, idle: i ? 0 : w.rest, tool: () => this.atlas.draw(ctx, hammer, 0, 0, 1.1) });
       const prev = last[i] ?? t;
-      if (prev < STRIKE_AT && t >= STRIKE_AT && s.settings.particles && this.particles.length < MAX_PARTICLES - 50) {
+      if (prev < STRIKE_AT && t >= STRIKE_AT && !nap.k && s.settings.particles && this.particles.length < MAX_PARTICLES - 50) {
         for (let c = 0; c < 6; c++) {
           const a = Math.random() * Math.PI * 2;
           const v = 60 + Math.random() * 90;

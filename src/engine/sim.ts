@@ -403,6 +403,55 @@ export function itemPrice(s: GameState, m: Mods, itemId: string): Decimal {
   return D(p);
 }
 
+/**
+ * Crafts a crafter's helpers may make from the stock as it stands: what's on hand, and on auto only
+ * the gear still needed and what the plan can spare.
+ */
+function craftRoom(s: GameState, r: RecipeDef, plan: Map<string, PlanEntry>): Decimal {
+  let n = maxCraftable(s, r);
+  if (s.selection[r.skill] !== "auto") return n;
+  n = Decimal.min(n, D(Math.max(0, gearLeft(s, r, plan))));
+  // auto filler stops at the plan's share, even partway through a tick
+  if (!planWants(s, plan, r.output.item)) n = Decimal.min(n, D(Math.max(0, Math.floor(spareCrafts(s, r, plan)))));
+  return n;
+}
+
+/** Why a crafter's helpers have nothing to do: an ingredient is missing, or auto is keeping it for something. */
+export interface Stall {
+  why: "short" | "held";
+  item: string | null;
+}
+
+/**
+ * Null while the next tick would make something (or there are no helpers to stall). Ingredients
+ * that arrive and are used in the same tick read as missing, so what's drawn also goes by `helperCrafts`.
+ */
+export function stalled(s: GameState, skillId: string, plan = buildPlan(s)): Stall | null {
+  const m = computeMods(s);
+  if (!skillUnlocked(s, skillId) || autoRate(m, skillId) * globalMult(m) <= 0) return null;
+  const r = currentRecipe(s, skillId, plan);
+  if (r && craftRoom(s, r, plan).gt(0)) return null;
+  const sel = s.selection[skillId];
+  const auto = sel === "auto";
+  const pool = r ? [r] : unlockedRecipes(s, skillId).filter((x) => (auto ? !itemById.get(x.output.item)?.ward && !usesDrops(x) : x.id === sel));
+  // speak for whichever recipe the stock comes closest to
+  let best: RecipeDef | undefined;
+  for (const x of pool) if (!best || maxCraftable(s, x).gte(maxCraftable(s, best))) best = x;
+  if (!best) return { why: "short", item: null };
+  const have = (k: string) => (k === FUEL ? fuelOnHand(s) : s.inventory[k] ?? D(0)).toNumber();
+  const inputs = Object.entries(best.inputs);
+  if (auto && maxCraftable(s, best).gte(1)) {
+    const [kept] = inputs.find(([k, q]) => have(k) - (plan.get(k)?.qty ?? 0) < q) ?? inputs[0];
+    return { why: "held", item: kept };
+  }
+  const [least] = inputs.reduce((a, b) => (have(b[0]) / b[1] < have(a[0]) / a[1] ? b : a));
+  return { why: "short", item: least };
+}
+
+/** How many ticks each crafter's helpers have made something in. Only for drawing them, so it isn't saved. */
+const crafted = new WeakMap<GameState, Record<string, number>>();
+export const helperCrafts = (s: GameState, skillId: string): number => crafted.get(s)?.[skillId] ?? 0;
+
 // ---------- mutations ----------
 
 export function addItem(s: GameState, item: string, qty: Decimal | number): void {
@@ -720,12 +769,12 @@ export function advance(s: GameState, dt: number): void {
     if (rate <= 0) continue;
     const r = currentRecipe(s, sk.id, plan);
     if (!r) continue;
-    let n = Decimal.min(D(rate * dt), maxCraftable(s, r));
-    if (s.selection[sk.id] === "auto") n = Decimal.min(n, D(Math.max(0, gearLeft(s, r, plan))));
-    // auto filler stops at the plan's share, even partway through a tick
-    if (s.selection[sk.id] === "auto" && !planWants(s, plan, r.output.item)) n = Decimal.min(n, D(Math.max(0, Math.floor(spareCrafts(s, r, plan)))));
+    const n = Decimal.min(D(rate * dt), craftRoom(s, r, plan));
     if (n.lte(0)) continue;
     craft(s, r, n, xpMult(m, sk.id) * craftXpBoost(m), factor);
+    const made = crafted.get(s) ?? {};
+    made[sk.id] = (made[sk.id] ?? 0) + 1;
+    crafted.set(s, made);
   }
   m = computeMods(s);
 
