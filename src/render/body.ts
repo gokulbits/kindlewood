@@ -179,6 +179,33 @@ export function drawBody(ctx: CanvasRenderingContext2D, atlas: Atlas, who: strin
   if (tool && high) tool();
 }
 
+/** Someone with nothing to work with. */
+export interface Doze {
+  /** 0 at work, 1 nodded off */
+  k: number;
+  /** seconds, for breathing */
+  time: number;
+  /** where each one stands, filled in as they're drawn */
+  at: Pt[];
+}
+
+/** Let go of the work: hands at their sides, shoulders slumped, head tipped, breathing slowly. */
+export function doze(s: Stance, x: number, y: number, d: Doze): void {
+  const k = d.k;
+  if (k <= 0) return;
+  // each breathes on their own count
+  const breath = Math.sin(d.time * 1.4 + d.at.length * 2.1);
+  d.at.push({ x, y });
+  const hang = (side: number) => beside(x, y, s.face, 2.4, side * 9.4);
+  s.left = between(s.left ?? hang(-1), hang(-1), k);
+  s.right = between(s.right ?? hang(1), hang(1), k);
+  s.lean = mix(s.lean ?? 0, 1.5 + breath * 0.3, k);
+  s.crouch = mix(s.crouch ?? 0, 0.3, k);
+  s.twist = mix(s.twist ?? 0, 0, k);
+  s.look = mix(s.look ?? 0, 0.3, k);
+  s.scale = (s.scale ?? 1) * (1 + breath * 0.022 * k);
+}
+
 /** Ground covered in one full stride, left foot to left foot. */
 const STRIDE = 40;
 /** Share of the stride each foot spends on the ground. */

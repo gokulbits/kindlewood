@@ -11,12 +11,15 @@ import type { SunLight } from "./gpu/wind";
 import type { Quality } from "./quality";
 import { CAMP_EVENTS, windfallNode } from "../engine/camp";
 import type { CampEventKind } from "../engine/camp";
+import { ORDERS } from "../engine/orders";
 import { WEAR_GLOW, WEAR_UNDER } from "./wear";
 import { grain, rnd, shade } from "./paint";
 import { fbm, noise, rgb } from "./relief";
 import { fishBody, lily, mendProps, prop, propImage, reeds, shoreStone, wagon } from "./props";
-import { LOOKS, beside, between, drawBody, onTour, standing, tour } from "./body";
-import { FISHING, LOADING, STRIKE_AT, angling, breather, hotBar, pace, planing, porter, sawing, shift, strike, swingIn, timber, tongs, weight, workpiece } from "./crew";
+import { LOOKS, beside, between, doze, drawBody, onTour, standing, tour } from "./body";
+import type { Doze, Stance } from "./body";
+import { smooth } from "./poses";
+import { FISHING, LOADING, STRIKE_AT, angling, breather, hotBar, napping, pace, planing, porter, sawing, shift, strike, swingIn, timber, tongs, weight, workpiece } from "./crew";
 import type { Pt } from "./body";
 import { enemyFrame, enemyLook } from "./beasts";
 import { FLOOR_PAD, bakeArenaFloor, drawFloorGlow, drawWeather, themeFor } from "./arenaFloor";
@@ -35,7 +38,8 @@ import { WORK_LABEL_DY, WORK_RADIUS, drawBanner, drawLantern, drawStatue, drawWo
 import type { LightOpts, Occluder } from "./gpu/lights";
 import type { SkillDef, StationKind } from "../engine/content";
 import type { GameState } from "../engine/state";
-import { currentNode, currentRecipe, skillUnlocked } from "../engine/sim";
+import { currentNode, currentRecipe, helperCrafts, skillUnlocked } from "../engine/sim";
+import { naps, newNap, stepNap } from "./naps";
 import { errand, strayAbout } from "../engine/dog";
 import type { Errand } from "../engine/dog";
 import { keepsakes, regularNamed } from "../engine/regulars";
@@ -47,7 +51,8 @@ import { combatStats, combatStatus, currentFoe, fightOdds, foeOf } from "../engi
 import { bestOwned, computeMods } from "../engine/modifiers";
 import type { Mods } from "../engine/modifiers";
 import { bakeCtx } from "./bake";
-import { lanternSpots, openings, plantForest } from "./layout";
+import { lanternSpots, openings, plantForest, plantSurround } from "./layout";
+import { BOUNDS, GROUND, MAX_ZOOM, MIN_ZOOM, SURROUND, clampCamera, zoomFor } from "./camera";
 import type { Plant } from "./layout";
 import { drawClutter, STOOD } from "./furnish";
 import { gloom, skyAt } from "./sky";
@@ -121,20 +126,12 @@ const PICK_HEAD = { x: PICK_TIP_X * 24 * PICK_SCALE, y: -PICK_TIP_Y * 14 * PICK_
 const AXE_HEAD = { x: 23, y: -6 };
 
 const RING_SPOTS = [0, -0.7, 0.7, -1.4, 1.4, Math.PI];
-// world units that should fit on screen
-const VIEW_W = 640;
-const VIEW_H = 460;
 const CAMPFIRE = { x: 600, y: 440 };
 /** seal-shop banners stand in the gaps between the fire's paths (angles in radians) */
 /** Which way from the fire, and how far. The first stands behind the keepsake shelf. */
 const BANNERS = [[62, 126], [190, 150], [240, 150]].map(([d, r]) => ({ x: CAMPFIRE.x + Math.cos((d * Math.PI) / 180) * r, y: CAMPFIRE.y + Math.sin((d * Math.PI) / 180) * r * 0.9 }));
 const STATUE = { x: CAMPFIRE.x + Math.cos((118 * Math.PI) / 180) * 165, y: CAMPFIRE.y + Math.sin((118 * Math.PI) / 180) * 165 };
-const BOUNDS = { x0: -200, y0: -320, x1: 1400, y1: 1160 };
 const ZOOM_KEY = "kindlewood.zoom";
-const MIN_ZOOM = 0.55;
-const MAX_ZOOM = 2.2;
-/** Area the baked ground covers: the map plus enough margin for the camera's edge views. */
-const GROUND = { x0: BOUNDS.x0 - 320, y0: BOUNDS.y0 - 280, x1: BOUNDS.x1 + 320, y1: BOUNDS.y1 + 280 };
 /** Ground pixels per world unit; more is sharper up close but costs memory, so phones get less. */
 const GROUND_RES = typeof innerWidth === "number" && innerWidth > 820 ? 1.5 : 1.1;
 
@@ -274,6 +271,8 @@ export class Scene {
   /** seconds between frames, smoothed */
   private frameTime = 1 / 60;
   private lastSwing: Record<string, number[]> = {};
+  /** crafters' helpers as last drawn, so the z's know where their heads are */
+  private dozers: Record<string, Doze> = {};
   private fpsFrames = 0;
   private fpsTime = 0;
   private dark = 0;
@@ -313,10 +312,12 @@ export class Scene {
     for (let i = 0; i < 4; i++)
       this.shadows.push({ x: BOUNDS.x0 + Math.random() * 1600, y: BOUNDS.y0 + i * 380, s: 1.2 + Math.random() * 0.8, v: 6 + Math.random() * 6 });
     this.watch(this.atlas.canvas);
-    gpu.grow(GROUND, GROUND_RES, this.atlas.leaves, this.atlas.form, CAMPFIRE);
+    const forge = skills.find((k) => k.station.kind === "forge")!.station;
+    gpu.grow(GROUND, SURROUND, GROUND_RES, this.atlas.leaves, this.atlas.form, CAMPFIRE, { x: forge.x - 40, y: forge.y });
     // the GPU paints the ground where it can; this is the plain picture for everywhere else
     if (!gpu.nature) this.bakeGround();
-    this.decor = plantForest(GROUND, STOOD);
+    // the outer trees first, so the camp's own are drawn over them where they meet
+    this.decor = [...plantSurround(GROUND, SURROUND), ...plantForest(GROUND, STOOD)];
   }
 
   /** The browser says it wiped a canvas (it can, under memory pressure): put the art back. */
@@ -393,8 +394,7 @@ export class Scene {
     this.W = Math.max(1, r.width);
     this.H = Math.max(1, r.height);
     this.gpu.resize(this.W, this.H, this.dpr);
-    this.baseZoom = clamp(Math.min((this.W - this.inset.right) / VIEW_W, (this.H - this.inset.bottom) / VIEW_H), 0.4, 2.2);
-    this.zoom = this.baseZoom * this.userZoom;
+    this.zoom = zoomFor(this.W, this.H, this.inset, this.userZoom);
     this.clampCam(this.cam);
     this.clampCam(this.camTarget);
   }
@@ -456,8 +456,6 @@ export class Scene {
     return l;
   }
 
-  /** Zoom that fits the camp; the player's zoom multiplies this. */
-  private baseZoom = 1;
   /** Player zoom, kept between visits (it's a view preference, not part of the save). */
   userZoom = clamp(Number(localStorage.getItem(ZOOM_KEY)) || 1, MIN_ZOOM, MAX_ZOOM);
 
@@ -467,7 +465,7 @@ export class Scene {
     if (next === this.userZoom) return;
     const before = this.toWorld(sx, sy);
     this.userZoom = next;
-    this.zoom = this.baseZoom * next;
+    this.zoom = zoomFor(this.W, this.H, this.inset, next);
     const after = this.toWorld(sx, sy);
     this.cam.x += before.x - after.x;
     this.cam.y += before.y - after.y;
@@ -488,14 +486,7 @@ export class Scene {
   }
 
   private clampCam(c: { x: number; y: number }): void {
-    const hw = this.W / 2 / this.zoom;
-    const hh = this.H / 2 / this.zoom;
-    // the panel covers the right or bottom edge, so let the map slide that much further to bring those stations into view
-    const ex = this.inset.right / this.zoom;
-    const ey = this.inset.bottom / this.zoom;
-    // zoomed out past the map's size: keep it centred rather than pinned to a corner
-    c.x = hw * 2 >= BOUNDS.x1 - BOUNDS.x0 + ex ? (BOUNDS.x0 + BOUNDS.x1 + ex) / 2 : clamp(c.x, BOUNDS.x0 + hw, BOUNDS.x1 - hw + ex);
-    c.y = hh * 2 >= BOUNDS.y1 - BOUNDS.y0 + ey ? (BOUNDS.y0 + BOUNDS.y1 + ey) / 2 : clamp(c.y, BOUNDS.y0 + hh, BOUNDS.y1 - hh + ey);
+    clampCamera(c, { W: this.W, H: this.H, zoom: this.zoom, inset: this.inset });
   }
 
   /** Drag the map by a screen-space delta. */
@@ -720,7 +711,9 @@ export class Scene {
   /** Visitors with orders wait by the fire; one with an order you can fill has a "!" over them. */
   private drawVisitors(s: GameState): void {
     const ctx = this.ctx;
+    this.stood.clear();
     s.orders.open.forEach((o, i) => {
+      this.stood.set(o.id, i);
       const { x, y } = Scene.visitorSpot(i);
       const face = Math.atan2(CAMPFIRE.y - y, CAMPFIRE.x - x);
       const idle = standing(x, y, face, this.time, o.id);
@@ -738,6 +731,9 @@ export class Scene {
       }
     });
   }
+
+  /** where each visitor was last drawn: a delivered order has left the list by the time its gold shows */
+  private stood = new Map<number, number>();
 
   /** What the regulars have left you, once there's anything to put on it. */
   private drawShelf(s: GameState): void {
@@ -1472,10 +1468,42 @@ export class Scene {
     this.float(text, ex, ey - 40, color, Math.round(20 * Math.sqrt(big)), 2 * big);
   }
 
-  sold(s: GameState, gold: Decimal): void {
-    const { x, y } = this.toWorld(this.W * 0.5, this.H * 0.2);
-    if (s.settings.particles) this.burst(x, y, "coin", 16, 200, 300, 1.2, 1.3);
-    if (s.settings.floatingText) this.float(`+${fmt(gold, s.settings.notation)} gold`, x, y, "#ffd24a", 20);
+  /**
+   * Gold taken in: coins at whoever paid, with the amount `dx, dy` from them.
+   * A sale with no place on the map shows mid-screen.
+   */
+  sold(s: GameState, gold: Decimal, at?: { x: number; y: number }, dx = 0, dy = 0): void {
+    const from = at ?? this.toWorld(this.W * 0.5, this.H * 0.2);
+    if (at) this.rings.push({ x: at.x, y: at.y, life: 0, max: 0.8, color: "#ffe08a", radius: 50 });
+    if (s.settings.particles) this.burst(from.x, from.y, "coin", 16, 200, 300, 1.2, 1.3);
+    if (!s.settings.floatingText) return;
+    let x = from.x + dx;
+    let y = from.y + dy;
+    if (at) {
+      // whoever paid may be off screen or under the panel: hold the amount at the edge nearest them
+      const lo = this.toWorld(70, 70);
+      const hi = this.toWorld(this.W - this.inset.right - 70, this.H - this.inset.bottom - 30);
+      x = clamp(x, lo.x, hi.x);
+      y = clamp(y, lo.y, hi.y);
+      // two handed over one after another read one above the other, not on top
+      while (this.floaters.some((f) => f.text.endsWith(" gold") && Math.abs(f.x - x) < 90 && Math.abs(f.y - y) < 22)) y -= 24;
+    }
+    this.float(`+${fmt(gold, s.settings.notation)} gold`, x, y, "#ffd24a", 20);
+  }
+
+  soldToTrader(s: GameState, gold: Decimal): void {
+    const cart = Scene.eventSpot("trader");
+    this.sold(s, gold, { x: cart.x + 14, y: cart.y + 30 }, 0, -34);
+  }
+
+  soldToVisitor(s: GameState, gold: Decimal, id: number): void {
+    const i = this.stood.get(id) ?? 0;
+    this.sold(s, gold, Scene.visitorSpot(i), 0, -34);
+  }
+
+  /** A patron has no figure on the map: they're paid up at the next place round the fire. */
+  soldToPatron(s: GameState, gold: Decimal): void {
+    this.sold(s, gold, Scene.visitorSpot(ORDERS.maxOpen), 0, -34);
   }
 
   /** Embers lifting off the ground all round, swaying as they climb. */
@@ -1616,6 +1644,8 @@ export class Scene {
     this.gpu.placeShadows(sun.dx, sun.dy, sun.a);
     this.layer("clutter", GROUND.x0, GROUND.y0, GROUND.x1, GROUND.y1, "still", (p) => drawClutter(p.ctx, GROUND, this.openings(s)), woods);
 
+    this.stepNaps(s, dt);
+    this.forgeShown = false;
     for (const sk of skills) {
       const st = sk.station;
       if (!visible(st.x, st.y, 260)) continue;
@@ -1659,6 +1689,7 @@ export class Scene {
       this.gpu.place(nature.air.tint);
       // after the night's light, glow and tint, which would bleach the flames
       this.gpu.place(nature.fire.mesh);
+      if (this.forgeShown) this.gpu.place(nature.forge.mesh);
     }
     if (nature && !this.lowFx) {
       nature.air.life = s.settings.particles;
@@ -1673,9 +1704,71 @@ export class Scene {
     if (this.campEvent) this.drawCampEvent(ctx, s, dt);
     this.drawLabels(s);
     this.drawRings(ctx, dt);
+    this.drawSleep(ctx, s);
     this.drawFloaters(ctx, dt);
 
     this.gpu.endFrame();
+  }
+
+  private stepNaps(s: GameState, dt: number): void {
+    for (const sk of skills) {
+      if (sk.kind !== "production") continue;
+      if (!skillUnlocked(s, sk.id) || helperCount(s, sk.id) <= 0) {
+        naps.delete(sk.id);
+        continue;
+      }
+      const made = helperCrafts(s, sk.id);
+      let n = naps.get(sk.id);
+      if (!n) naps.set(sk.id, (n = newNap(this.time, made)));
+      stepNap(n, this.time, dt, made);
+    }
+  }
+
+  /** How far a crew has nodded off; drawing them fills in where they are. */
+  private dozing(skill: string): Doze {
+    return (this.dozers[skill] = { k: smooth(naps.get(skill)?.level ?? 0), time: this.time, at: [] });
+  }
+
+  /** A crew's pen: their own clock, which stops while they doze. */
+  private crewPen(p: Pen, skill: string): Pen {
+    const nap = this.dozing(skill);
+    return { ...p, time: naps.get(skill)?.work ?? p.time, nap: nap.k > 0 ? nap : undefined };
+  }
+
+  /** "z z Z" drifting up off each sleeper now and then, no two in step. */
+  private drawSleep(ctx: CanvasRenderingContext2D, s: GameState): void {
+    if (!s.settings.floatingText) return;
+    const k = 1 / Math.max(0.75, Math.min(1, this.zoom));
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "rgba(20,14,10,0.45)";
+    ctx.fillStyle = "#e9e4d6";
+    let n = 0;
+    for (const [skill, d] of Object.entries(this.dozers)) {
+      // not until they've settled
+      const settled = clamp(((naps.get(skill)?.level ?? 0) - 0.6) / 0.4, 0, 1);
+      for (const head of d.at) {
+        n++;
+        if (settled <= 0) continue;
+        const period = 4.4 + (n % 4) * 0.55;
+        const into = (this.time + n * 1.37) % period;
+        for (let j = 0; j < 3; j++) {
+          const u = (into - j * 0.4) / 1.6;
+          if (u <= 0 || u >= 1) continue;
+          // with less motion asked for, they only fade in and out where they are
+          const rise = calm.matches ? 0.5 : u;
+          ctx.globalAlpha = settled * Math.sin(u * Math.PI) * 0.92;
+          ctx.font = `700 ${((9 + j * 2 + rise * 2.5) * k).toFixed(1)}px system-ui, sans-serif`;
+          const x = head.x + 8 + j * 7 + rise * 5 + Math.sin(rise * 5 + j) * 1.2;
+          const y = head.y - 10 - j * 7 - rise * 12;
+          const z = j === 2 ? "Z" : "z";
+          ctx.strokeText(z, x, y);
+          ctx.fillText(z, x, y);
+        }
+      }
+    }
+    ctx.globalAlpha = 1;
   }
 
   /** The painted ground, grass over locked stations, then built ones' dirt back on top where a neighbour's grass overlaps. */
@@ -1796,7 +1889,10 @@ export class Scene {
     for (const sk of skills) {
       if (!skillUnlocked(s, sk.id)) continue;
       const { x, y, kind } = sk.station;
-      if (kind === "forge") L(x - 40, y, 210 * flick, 0xff9a50, 1, { h: 30 });
+      if (kind === "forge") {
+        const burn = this.forgeBurn ?? flick;
+        L(x - 40, y, 210 * burn, 0xff9a50, Math.min(1, burn), { h: 30 });
+      }
       else if (kind === "hearth") L(x, y, 150 * flick, 0xffaa60, 0.85, { h: 26 });
       else if (kind === "cauldron") L(x, y, 140 * flick, 0xffb070, 0.75, { h: 24 });
     }
@@ -1855,7 +1951,7 @@ export class Scene {
   private nightGlows(ctx: CanvasRenderingContext2D, s: GameState): void {
     ctx.globalAlpha = 0.7 * Math.min(1, this.dark / 0.55);
     const forge = skills.find((k) => k.station.kind === "forge");
-    if (forge && skillUnlocked(s, forge.id)) this.glow(ctx, forge.station.x - 40, forge.station.y, 1.2);
+    if (forge && skillUnlocked(s, forge.id)) this.glow(ctx, forge.station.x - 40, forge.station.y, 1.2, this.forgeBurn);
     for (const w of WORKS) {
       const l = workLight(w.id, w.x, w.y, s.works[w.id]?.stage ?? 0);
       if (l) this.glow(ctx, l.x, l.y, l.sc);
@@ -1865,8 +1961,7 @@ export class Scene {
     ctx.globalAlpha = 1;
   }
 
-  private glow(ctx: CanvasRenderingContext2D, x: number, y: number, sc: number): void {
-    const flicker = 1 + Math.sin(this.time * 11) * 0.06 + Math.sin(this.time * 17.3) * 0.04;
+  private glow(ctx: CanvasRenderingContext2D, x: number, y: number, sc: number, flicker = 1 + Math.sin(this.time * 11) * 0.06 + Math.sin(this.time * 17.3) * 0.04): void {
     ctx.globalCompositeOperation = "lighter";
     this.atlas.draw(ctx, "glow", x, y, sc * flicker);
     ctx.globalCompositeOperation = "source-over";
@@ -2045,10 +2140,10 @@ export class Scene {
     const veg = Object.keys(r?.inputs ?? {}).map((id) => itemById.get(id)?.color ?? "#e08a3a");
     const dish = itemById.get(r?.output.item ?? "")?.color ?? "#c9773a";
     const big = (s.skills[sk.id]?.level ?? 1) >= 10;
-    this.layer(`${sk.id}:hearth`, x - HEARTH.w - 70, y - HEARTH.h - 70, x + HEARTH.w + 70, y + HEARTH.h + 70, "sway", (p) => drawHearth(p, x, y, dish, big, veg));
+    this.layer(`${sk.id}:hearth`, x - HEARTH.w - 70, y - HEARTH.h - 70, x + HEARTH.w + 70, y + HEARTH.h + 70, "sway", (p) => drawHearth(p, x, y, dish, big, veg, naps.get(sk.id)?.work));
     const cooks = Math.min(helperCount(s, sk.id), MAX_VISIBLE_HELPERS);
     const knife = toolColor(s, sk.id, "#d0d4d8");
-    this.layer(`${sk.id}:crew`, x - HEARTH.w - 80, y - HEARTH.h - 80, x + HEARTH.w + 80, y + HEARTH.h + 80, "crew", (p) => drawCooks(p, x, y, cooks, knife, veg, big));
+    this.layer(`${sk.id}:crew`, x - HEARTH.w - 80, y - HEARTH.h - 80, x + HEARTH.w + 80, y + HEARTH.h + 80, "crew", (p) => drawCooks(this.crewPen(p, sk.id), x, y, cooks, knife, veg, big));
   }
 
   private drawBrewery(s: GameState, sk: SkillDef): void {
@@ -2059,7 +2154,7 @@ export class Scene {
     const jars = 2 + Math.floor((s.skills[sk.id]?.level ?? 1) / 10);
     this.layer(`${sk.id}:cauldron`, x - CAULDRON.w - 70, y - CAULDRON.h - 70, x + CAULDRON.w + 70, y + CAULDRON.h + 70, "sway", (p) => drawCauldron(p, x, y, brew, jars, herb));
     const brewers = Math.min(helperCount(s, sk.id), MAX_VISIBLE_HELPERS);
-    this.layer(`${sk.id}:crew`, x - CAULDRON.w - 80, y - CAULDRON.h - 80, x + CAULDRON.w + 80, y + CAULDRON.h + 80, "crew", (p) => drawBrewers(p, x, y, brewers, "#8a5f38", brew, herb));
+    this.layer(`${sk.id}:crew`, x - CAULDRON.w - 80, y - CAULDRON.h - 80, x + CAULDRON.w + 80, y + CAULDRON.h + 80, "crew", (p) => drawBrewers(this.crewPen(p, sk.id), x, y, brewers, "#8a5f38", brew, herb));
   }
 
   private drawTree(s: GameState, sk: SkillDef): void {
@@ -2601,16 +2696,34 @@ export class Scene {
     const t = this.time;
     // a pump on the bellows makes the coals flare
     const heat = 0.8 + Math.sin(t * 6) * 0.1 + Math.sin(t * 13) * 0.05 + this.bellowsPump * 0.25;
+    const hearth = this.gpu.nature?.forge;
+    if (hearth) {
+      // the air reaches the coals quickly and they're slower to settle
+      const dt = Math.min(0.1, this.fireDt);
+      this.blast += (this.bellowsPump - this.blast) * (1 - Math.exp(-dt * (this.bellowsPump > this.blast ? 8 : 2.5)));
+      hearth.burn(0.5 + 0.5 * this.blast, 0.85 + 0.4 * this.blast, dt);
+      this.forgeShown = true;
+    }
     ctx.globalAlpha = 0.5;
-    this.glow(ctx, x - 40, y, 0.42 * heat);
+    this.glow(ctx, x - 40, y, 0.42 * (this.forgeBurn ?? heat), hearth ? 1 : undefined);
     ctx.globalAlpha = 1;
-    // low flames licking up from the coals
-    for (let i = 0; i < 4; i++) {
+    // without the shader: low flames licking up from the coals
+    for (let i = hearth ? 4 : 0; i < 4; i++) {
       const ph = i * 1.9;
       const f = 0.5 + 0.5 * Math.abs(Math.sin(t * (7 + i) + ph));
       this.atlas.draw(ctx, "flame", x - 40 + Math.cos(ph) * 7, y + Math.sin(ph) * 5 - 4, 0.45 * f * heat, -0.2 + Math.sin(t * 2 + ph) * 0.15, 0.85);
     }
-    this.layer(`${sk.id}:crew`, x - 190, y - 140, x + 190, y + 140, "crew", () => this.smithHelpers(s, sk));
+    this.layer(`${sk.id}:crew`, x - 190, y - 140, x + 190, y + 140, "crew", () => {
+      // only pushed while someone's on the bellows
+      this.bellowsPump = 0;
+      this.smithHelpers(s, sk);
+    });
+  }
+
+  /** How strong the forge fire is this moment, about 1: its light and glow go by it. Unset without the shader. */
+  private get forgeBurn(): number | undefined {
+    const hearth = this.gpu.nature?.forge;
+    return hearth && (0.7 + 0.3 * hearth.strength) * (1 + 0.12 * this.blast);
   }
 
   private drawArena(s: GameState, sk: SkillDef, mods: Mods): void {
@@ -2862,6 +2975,9 @@ export class Scene {
   }
 
   private bellowsPump = 0;
+  /** the bellows' air as the fire feels it */
+  private blast = 0;
+  private forgeShown = false;
   private hazardAcc = 0;
   private arenaAt = 0;
   private arenaPhase = 0;
@@ -3279,20 +3395,22 @@ export class Scene {
     const last = (this.lastSwing[sk.id] ??= []);
     const hammer = toolFrame(s, sk.id, "hammer");
     const metal = toolColor(s, sk.id, "#8f979e");
+    const nap = this.dozing(sk.id);
+    const time = naps.get(sk.id)?.work ?? this.time;
     const spots: [number, number, "saw" | "plane" | "hammer"][] = [[-1, 1, "saw"], [1, -1, "plane"], [0, 1, "hammer"], [-1, -1, "hammer"], [1, 1, "plane"], [0, -1, "saw"]];
     for (let i = 0; i < shown; i++) {
       const [col, below, job] = spots[i];
       const face = (-below * Math.PI) / 2;
       const x = cx + col * BENCH_W * 0.3;
       const y = cy + below * (BENCH_H / 2 + (job === "plane" ? 8 : 11));
-      const w = shift(this.time, i, job === "hammer" ? 1.15 : job === "saw" ? 1.05 : 1.9);
+      const w = napping(shift(time, i, job === "hammer" ? 1.15 : job === "saw" ? 1.05 : 1.9), nap);
       if (job === "saw") sawing(ctx, this.atlas, "apprentice", x, y, face, w, metal);
       else if (job === "plane") planing(ctx, this.atlas, "apprentice", x, y, face, below > 0 ? 1 : -1, w, metal);
       else {
         const mark = beside(x, y, face, 25, 3);
         workpiece(ctx, beside(x, y, face, 23, 0), face + Math.PI / 2 + 0.03);
         strike(ctx, this.atlas, "apprentice", "hammer", w, { x, y, face, at: mark, left: beside(x, y, face, 13.5, -5), tool: () => this.atlas.draw(ctx, hammer, 0, 0, 1) });
-        if ((last[i] ?? w.u) < STRIKE_AT && w.u >= STRIKE_AT && s.settings.particles && this.particles.length < MAX_PARTICLES - 50)
+        if ((last[i] ?? w.u) < STRIKE_AT && w.u >= STRIKE_AT && !nap.k && s.settings.particles && this.particles.length < MAX_PARTICLES - 50)
           this.spawn({ x: mark.x, y: mark.y, z: 4, vx: (Math.random() - 0.5) * 60, vy: (Math.random() - 0.5) * 60, vz: 60, max: 0.4, frame: "poof", scale: 0.25 });
       }
       last[i] = w.u;
@@ -3321,9 +3439,14 @@ export class Scene {
     ];
     // two at one anvil take turns, half a beat apart
     const beat = pace(0, 1.3);
-    if (shown > 0) {
-      hotBar(ctx, wx, wy, shift(this.time, 0, 1.3));
-      ctx.globalAlpha = 0.5;
+    const nap = this.dozing(sk.id);
+    const time = naps.get(sk.id)?.work ?? this.time;
+    const awake = 1 - nap.k;
+    if (shown > 0 && awake > 0) {
+      // nothing to heat: the bar goes with the work
+      ctx.globalAlpha = awake;
+      hotBar(ctx, wx, wy, shift(time, 0, 1.3));
+      ctx.globalAlpha = 0.5 * awake;
       this.glow(ctx, wx, wy, 0.12);
       ctx.globalAlpha = 1;
     }
@@ -3333,11 +3456,13 @@ export class Scene {
       const fy = Math.sin(face);
       if (i === 2) {
         // bellows: a long squeeze with the weight behind it, a quicker draw back
-        const k = (this.time / 1.9) % 1;
-        const pump = k < 0.6 ? Math.sin((k / 0.6) * Math.PI - Math.PI / 2) : -Math.sin(((k - 0.6) / 0.4) * Math.PI - Math.PI / 2);
+        const k = (time / 1.9) % 1;
+        const pump = awake * (k < 0.6 ? Math.sin((k / 0.6) * Math.PI - Math.PI / 2) : -Math.sin(((k - 0.6) / 0.4) * Math.PI - Math.PI / 2));
         const grip = { x: x - 99 + pump * 2.2, y: by + 2 };
         const body = weight(bx, by, face, pump * 2.4, 0, 4.6, 5);
-        drawBody(ctx, this.atlas, "smith", body.x, body.y, { face, lean: pump * 2.8, crouch: Math.max(0, pump) * 0.6, twist: pump * 0.06, left: { x: grip.x, y: grip.y - 2.4 }, right: { x: grip.x, y: grip.y + 2.4 }, feet: body.feet });
+        const s: Stance = { face, lean: pump * 2.8, crouch: Math.max(0, pump) * 0.6, twist: pump * 0.06, left: { x: grip.x, y: grip.y - 2.4 }, right: { x: grip.x, y: grip.y + 2.4 }, feet: body.feet };
+        doze(s, body.x, body.y, nap);
+        drawBody(ctx, this.atlas, "smith", body.x, body.y, s);
         this.bellowsPump = Math.max(0, pump);
         continue;
       }
@@ -3345,18 +3470,22 @@ export class Scene {
         // waiting a turn, watching the work
         const idle = standing(bx, by, face, this.time, 3);
         const since = (this.time % 7.3) - 4;
-        breather(idle, idle.x, idle.y, { rest: clamp(Math.min(since, 2.6 - since) / 0.5, 0, 1), since, n: Math.floor(this.time / 7.3) }, "left");
+        breather(idle, idle.x, idle.y, { rest: clamp(Math.min(since, 2.6 - since) / 0.5, 0, 1), since, n: Math.floor(this.time / 7.3), nap }, "left");
         drawBody(ctx, this.atlas, "smith", idle.x, idle.y, idle);
         continue;
       }
-      const w = shift(this.time + (i % 2) * beat * 0.5, 0, 1.3);
+      const w = napping(shift(time + (i % 2) * beat * 0.5, 0, 1.3), nap);
       const t = w.u;
       const hold = beside(bx, by, face, 10 - w.rest * (i ? 2 : 0), -5);
       // one holds the bar, and rolls it over while the hammers rest
-      if (i === 0 || w.rest < 0.4) tongs(ctx, hold, { x: wx + fy * 6, y: wy - fx * 5 - fy * 1.2 });
-      strike(ctx, this.atlas, "smith", "sledge", i ? w : { ...w, rest: 0 }, { x: bx, y: by, face, at: { x: wx, y: wy }, left: hold, idle: i ? 0 : w.rest, tool: () => this.atlas.draw(ctx, hammer, 0, 0, 1.1) });
+      if ((i === 0 || w.rest < 0.4) && awake > 0) {
+        ctx.globalAlpha = awake;
+        tongs(ctx, hold, { x: wx + fy * 6, y: wy - fx * 5 - fy * 1.2 });
+        ctx.globalAlpha = 1;
+      }
+      strike(ctx, this.atlas, "smith", "sledge", i ? w : { ...w, rest: nap.k }, { x: bx, y: by, face, at: { x: wx, y: wy }, left: hold, idle: i ? 0 : w.rest, tool: () => this.atlas.draw(ctx, hammer, 0, 0, 1.1) });
       const prev = last[i] ?? t;
-      if (prev < STRIKE_AT && t >= STRIKE_AT && s.settings.particles && this.particles.length < MAX_PARTICLES - 50) {
+      if (prev < STRIKE_AT && t >= STRIKE_AT && !nap.k && s.settings.particles && this.particles.length < MAX_PARTICLES - 50) {
         for (let c = 0; c < 6; c++) {
           const a = Math.random() * Math.PI * 2;
           const v = 60 + Math.random() * 90;

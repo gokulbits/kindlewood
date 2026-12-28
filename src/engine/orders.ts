@@ -35,7 +35,7 @@ export const ORDERS = {
   /** the most a save will hold for one order */
   maxQty: 1e15,
   /** seconds between visitors */
-  every: 150,
+  every: 360,
   /** how long an order stays up */
   lasts: 45 * 60,
   /** reward = market price × this */
@@ -47,7 +47,7 @@ export const ORDERS = {
   /** asked for from the newest few things each skill can make; older ones pay next to nothing */
   newest: 4,
   /** at most this long until the next visitor once one is served or turned away */
-  next: 120,
+  next: 300,
 };
 
 export function newOrders(): OrdersState {
@@ -152,7 +152,7 @@ export function deliverOrder(s: GameState, id: number): boolean {
   s.orders.done++;
   // someone else soon takes their place
   s.orders.refill = Math.min(s.orders.refill, ORDERS.next);
-  events.push({ type: "delivered", who: ord.who, gold });
+  events.push({ type: "delivered", id, who: ord.who, gold });
   const told = serve(s, ord.who);
   if (told) events.push({ type: "story", id: told.id, step: stepsOpen(s.regulars[told.id].served) });
   return true;

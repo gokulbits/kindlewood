@@ -185,6 +185,7 @@ export interface Nature {
   crown: Forest;
   air: Air;
   fire: Fire;
+  forge: Fire;
 }
 
 export interface Layer {
@@ -553,18 +554,19 @@ export class Stage {
   }
 
   /** Set up the ground, tree and air shaders, where the renderer can run them. */
-  grow(area: { x0: number; y0: number; x1: number; y1: number }, res: number, leaves: HTMLCanvasElement, form: HTMLCanvasElement, fire: { x: number; y: number }): void {
+  grow(area: { x0: number; y0: number; x1: number; y1: number }, surround: { x0: number; y0: number; x1: number; y1: number }, res: number, leaves: HTMLCanvasElement, form: HTMLCanvasElement, fire: { x: number; y: number }, hearth: { x: number; y: number }): void {
     if (this.renderer.name !== "webgl") return;
     const weather = new Weather();
     const trees = textureOf(leaves).source;
     const shape = textureOf(form).source;
     this.nature = {
       weather,
-      terrain: new Terrain(weather, area, res),
+      terrain: new Terrain(weather, area, surround, res),
       forest: new Forest(weather, trees, shape, TREE_LIFT),
       crown: new Forest(weather, trees, shape, 0),
       air: new Air(weather),
       fire: new Fire(weather, fire.x, fire.y),
+      forge: new Fire(weather, hearth.x, hearth.y, true),
     };
   }
 

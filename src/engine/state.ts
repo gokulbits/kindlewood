@@ -318,6 +318,7 @@ export function cloneState(s: GameState): GameState {
     dog: { ...s.dog },
     works: Object.fromEntries(Object.entries(s.works).map(([k, v]) => [k, { stage: v.stage, given: { ...v.given } }])),
     hunts: { ...s.hunts, elite: s.hunts.elite ? { ...s.hunts.elite } : null },
+    orders: { ...s.orders, open: s.orders.open.map((o) => ({ ...o })) },
     commissions: {
       ...s.commissions,
       open: s.commissions.open.map((c) => ({ ...c, items: c.items.map((x) => ({ ...x })) })),
