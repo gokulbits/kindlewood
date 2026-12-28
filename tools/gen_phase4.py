@@ -13,8 +13,8 @@ def dump(name, data):
 
 # ---------- relics ----------
 relics = {
-    "dropChance": 0.0025,
-    "tierChance": 0.04,
+    "dropChance": 0.0012,
+    "tierChance": 0.25,
     "maxOwned": 60,
     "baseSlots": 3,
     "achievementsPerSlot": 15,

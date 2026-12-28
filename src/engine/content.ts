@@ -227,6 +227,10 @@ interface ProceduralZones {
   gold: number;
   hpGrowth: number;
   attackGrowth: number;
+  /** past this many depths, HP and attack grow at the late rates instead */
+  easeAfter: number;
+  lateHpGrowth: number;
+  lateAttackGrowth: number;
   xpGrowth: number;
   goldGrowth: number;
   enemies: string[];
@@ -329,13 +333,16 @@ export function zoneAt(index: number): ZoneDef | undefined {
   if (!Number.isInteger(index) || index < 0) return undefined;
   if (index < handmadeZones.length) return handmadeZones[index];
   const d = index - handmadeZones.length; // depth 0 = Deepwild 1
+  // gear ends at aether, so the climb eases off there or the fighter would stop for good
+  const late = Math.max(0, d - proc.easeAfter);
+  const early = d - late;
   return {
     id: `${proc.idPrefix}_${d + 1}`,
     name: `${proc.name} ${d + 1}`,
     level: proc.level + d * proc.levelStep,
     color: proc.color,
-    hp: Math.round(proc.hp * Math.pow(proc.hpGrowth, d)),
-    attack: Math.round(proc.attack * Math.pow(proc.attackGrowth, d) * 10) / 10,
+    hp: Math.round(proc.hp * Math.pow(proc.hpGrowth, early) * Math.pow(proc.lateHpGrowth, late)),
+    attack: Math.round(proc.attack * Math.pow(proc.attackGrowth, early) * Math.pow(proc.lateAttackGrowth, late) * 10) / 10,
     xp: Math.round(proc.xp * Math.pow(proc.xpGrowth, d)),
     gold: Math.round(proc.gold * Math.pow(proc.goldGrowth, d)),
     enemies: proc.enemies,
