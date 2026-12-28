@@ -1,7 +1,7 @@
 // The big sculptures: each a job that can run on any thread, with pixels as the answer.
 import type { EnemyLook } from "./beasts";
 import { scratch } from "./bake";
-import { PART_RES, creatureParts } from "./creatures";
+import { PART_RES, blade, creatureParts } from "./creatures";
 import { sculptFloor } from "./floors";
 import type { ArenaTheme } from "./floors";
 import { TREE_SIZE, growTree } from "./foliage";
@@ -11,12 +11,15 @@ import { Relief, stone } from "./relief";
 
 /** atlas pixels per sprite unit, keeps things crisp on hi-dpi */
 export const RES = 2;
+export const SWORD_W = 38;
+export const SWORD_H = 12;
 
 /** `w` and `h` are in pixels. */
 export type Job = { name: string; w: number; h: number; seed: number } & (
   | { kind: "tree"; id: string; color: string }
   | { kind: "rock"; color: string }
   | { kind: "part"; look: EnemyLook; part: string }
+  | { kind: "sword"; color: string }
   | { kind: "floor"; theme: ArenaTheme; R: number }
 );
 
@@ -48,6 +51,12 @@ export function carve(job: Job): Carved {
     part.sculpt(t);
     if (!part.turns) t.mirror();
     t.paint(g, { turns: part.turns });
+    return { name, pic: pixels(g, w, h) };
+  }
+  if (job.kind === "sword") {
+    const t = new Relief(w, h, w / SWORD_W);
+    blade(t, SWORD_H / 2, 4, SWORD_W - 0.6, 1.55, job.color);
+    t.paint(g, { turns: true });
     return { name, pic: pixels(g, w, h) };
   }
   if (job.kind === "floor") {
