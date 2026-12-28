@@ -11,7 +11,7 @@ import { WORKS, canRaise, contribute, raiseStage, workById, workItemErrors, work
 import { COMMISSIONS, SEAL_SHOP, buySeal, chainRate, fulfil, sealLevel } from "../src/engine/commissions";
 import { useItem } from "../src/engine/buffs";
 import { rekindle } from "../src/engine/prestige";
-import { migrate } from "../src/save/migrations";
+import { CURRENT_VERSION, migrate } from "../src/save/migrations";
 import { sanitizeSave, serialize } from "../src/save/schema";
 import { itemById } from "../src/engine/content";
 
@@ -47,7 +47,7 @@ describe("mastery", () => {
   it("old saves turn XP past 99 into mastery", () => {
     const old = xpTable(8)[MAX_LEVEL];
     const { save } = migrate({ saveVersion: 6, skills: { cooking: { level: 99, xp: old + 5000 }, mining: { level: 40, xp: 1000 } } });
-    expect(save.saveVersion).toBe(9);
+    expect(save.saveVersion).toBe(CURRENT_VERSION);
     expect((save.skills as Record<string, { xp: number }>).cooking.xp).toBe(xpForLevel(MAX_LEVEL));
     // mastery moves onto the new curve along with levels
     expect((save.mastery as Record<string, number>).cooking).toBe(Math.floor(5000 * (xpForLevel(MAX_LEVEL) / old)));

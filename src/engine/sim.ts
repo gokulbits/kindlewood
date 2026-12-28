@@ -34,6 +34,7 @@ import { tickTrial } from "./trials";
 import { tickHunts } from "./hunts";
 import { commissionNeeds, tickCommissions } from "./commissions";
 import { discoverWorks, workNeeds } from "./works";
+import { isPinned, pinItems, pinName, tickPins, withinReach } from "./pins";
 import { addMastery } from "./mastery";
 import {
   autoRate,
@@ -60,6 +61,8 @@ export type GameEvent =
   | { type: "order"; id: number }
   | { type: "orderLeft"; count: number }
   | { type: "delivered"; who: string; gold: Decimal }
+  | { type: "story"; id: string; step: number }
+  | { type: "pinDone"; item: string }
   | { type: "drop"; item: string; qty: number }
   | { type: "built"; building: string; level: number }
   | { type: "rekindled"; embers: Decimal; auto: boolean }
@@ -117,6 +120,8 @@ export function unlockedNodes(s: GameState, skill: SkillDef): NodeDef[] {
 export interface PlanEntry {
   qty: number;
   building: string;
+  /** how much of it is for goals the player pinned, which come first */
+  pinned?: number;
 }
 
 /** Can be crafted or gathered. The rest only drops from fights, so it can't be made to order. */
@@ -132,7 +137,7 @@ export function buildPlan(s: GameState): Map<string, PlanEntry> {
   const have = (id: string) => s.inventory[id]?.toNumber() ?? 0;
   const want = (item: string, qty: number, building: string, depth: number) => {
     const cur = plan.get(item);
-    plan.set(item, { qty: (cur?.qty ?? 0) + qty, building: cur?.building ?? building });
+    plan.set(item, { qty: (cur?.qty ?? 0) + qty, building: cur?.building ?? building, pinned: cur?.pinned });
     const r = recipeFor.get(item);
     if (!r || depth > 3) return;
     // whole crafts: asking for 0.02 ore when a bar takes 2 left the smith waiting forever
@@ -143,16 +148,24 @@ export function buildPlan(s: GameState): Map<string, PlanEntry> {
     if (crafts <= 0) return;
     for (const [inp, q] of Object.entries(r.inputs)) if (inp !== FUEL) want(inp, crafts * q, building, depth + 1);
   };
+  // what the player pinned, as far as today's levels can take it
+  const pinned = (kind: "item" | "building", id: string) => isPinned(s, { kind, id });
+  if (s.pins.length) {
+    for (const p of s.pins) for (const [id, q] of pinItems(s, p)) if (withinReach(s, id)) want(id, q, pinName(p), 0);
+    for (const e of plan.values()) e.pinned = e.qty;
+  }
   // one building at a time, in order, so auto modes don't pull in four directions
   const next = buildings.find((b) => b.maxLevel === 1 && !((s.buildings[b.id] ?? 0) > 0));
-  if (next) for (const [id, q] of Object.entries(next.items)) want(id, q, next.name, 0);
+  if (next && pinned("building", next.id)) {
+    // already asked for above
+  } else if (next) for (const [id, q] of Object.entries(next.items)) want(id, q, next.name, 0);
   // after that, the cheapest upgrade there's already gold for. Its goods are early-tier ones that
   // auto stops making once better tiers open, so without this the upgrades stall for days
   else {
     // drops can't be made to order, so an upgrade short on one would hold the slot forever
     let up: { name: string; gold: Decimal; items: Record<string, number> } | null = null;
     for (const b of buildings) {
-      if (b.maxLevel === 1 || buildingMaxed(s, b)) continue;
+      if (b.maxLevel === 1 || buildingMaxed(s, b) || pinned("building", b.id)) continue;
       const c = buildingCost(b, s.buildings[b.id] ?? 0);
       if (!Object.entries(c.items).every(([id, q]) => have(id) >= q || makeable(id))) continue;
       if (s.gold.gte(c.gold) && (!up || c.gold.lt(up.gold))) up = { name: b.name, ...c };
@@ -164,7 +177,7 @@ export function buildPlan(s: GameState): Map<string, PlanEntry> {
   for (let i = 0; i <= Math.min(s.stats.bestZone + 1, handmadeZoneCount); i++) {
     const it = wards.find((w) => w.ward === zoneAt(i)?.hazard);
     const r = it && recipeFor.get(it.id);
-    if (!it || !r || have(it.id) >= 1) continue;
+    if (!it || !r || have(it.id) >= 1 || pinned("item", it.id)) continue;
     for (const [k, q] of Object.entries(r.inputs)) forCounters.set(k, (forCounters.get(k) ?? 0) + q);
     if ((s.skills[r.skill]?.level ?? 1) < r.level) continue;
     want(it.id, 1, it.name, 0);
@@ -177,7 +190,7 @@ export function buildPlan(s: GameState): Map<string, PlanEntry> {
         const r = recipeFor.get(list[i].id);
         if (!r || !skillUnlocked(s, r.skill) || (s.skills[r.skill]?.level ?? 1) < r.level) continue;
         if (!Object.entries(r.inputs).every(([k, q]) => k === FUEL || makeable(k) || have(k) - (forCounters.get(k) ?? 0) >= q)) continue;
-        want(list[i].id, 1, list[i].name, 0);
+        if (!pinned("item", list[i].id)) want(list[i].id, 1, list[i].name, 0);
         break;
       }
     }
@@ -191,6 +204,12 @@ export function buildPlan(s: GameState): Map<string, PlanEntry> {
 function planWants(s: GameState, plan: Map<string, PlanEntry>, item: string): boolean {
   const p = plan.get(item);
   return !!p && (s.inventory[item]?.toNumber() ?? 0) < p.qty;
+}
+
+/** The same, for the share of it that's for a pinned goal. */
+function pinWants(s: GameState, plan: Map<string, PlanEntry>, item: string): boolean {
+  const n = plan.get(item)?.pinned;
+  return !!n && (s.inventory[item]?.toNumber() ?? 0) < n;
 }
 
 /** Selected node, or for "auto" the pick being held (see holdAuto), else the fresh pick. */
@@ -212,7 +231,7 @@ export function currentNode(s: GameState, skillId: string, plan?: Map<string, Pl
 function autoNode(s: GameState, open: NodeDef[], plan?: Map<string, PlanEntry>): NodeDef | undefined {
   if (!open.length) return undefined;
   const p = plan ?? buildPlan(s);
-  for (let i = open.length - 1; i >= 0; i--) if (planWants(s, p, open[i].item)) return open[i];
+  for (const wants of [pinWants, planWants]) for (let i = open.length - 1; i >= 0; i--) if (wants(s, p, open[i].item)) return open[i];
   // don't starve the crafters: silver ore is no good to a smith who can't smelt it yet,
   // so top up the best ore they can use before going back to the best node
   // a kitchen wants wheat and carrots long after better crops open, so check every one in use
@@ -347,7 +366,7 @@ function autoRecipe(s: GameState, open: RecipeDef[], plan?: Map<string, PlanEntr
   for (const r of open) if (isWard(r) && owned(r) < 1 && maxCraftable(s, r).gte(Math.min(1, 1 - owned(r)) - 1e-9)) return r;
   open = open.filter((r) => !isWard(r));
   const p = plan ?? buildPlan(s);
-  for (let i = open.length - 1; i >= 0; i--) if (planWants(s, p, open[i].output.item) && maxCraftable(s, open[i]).gte(1)) return open[i];
+  for (const wants of [pinWants, planWants]) for (let i = open.length - 1; i >= 0; i--) if (wants(s, p, open[i].output.item) && maxCraftable(s, open[i]).gte(1)) return open[i];
   // filler never burns rare drops: twenty spare mails in a row left no frost shards for the next sword
   open = open.filter((r) => !usesDrops(r));
   // filler crafting only uses what's left over after the plan, or joinery turned the planks a
@@ -641,6 +660,7 @@ export function build(s: GameState, id: string): boolean {
   s.gold = s.gold.sub(cost.gold);
   for (const [item, q] of Object.entries(cost.items)) s.inventory[item] = s.inventory[item].sub(q);
   s.buildings[id] = level + 1;
+  s.pins = s.pins.filter((p) => p.kind !== "building" || p.id !== id);
   events.push({ type: "built", building: id, level: level + 1 });
   return true;
 }
@@ -715,6 +735,7 @@ export function advance(s: GameState, dt: number): void {
   tickOrders(s, dt);
   tickCommissions(s, dt);
   discoverWorks(s);
+  tickPins(s);
   tickBuffs(s, dt);
   tickExpeditions(s, dt);
 

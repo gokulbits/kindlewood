@@ -1,6 +1,9 @@
 import { tickDaily } from "./engine/daily";
 import { expeditionById } from "./engine/expeditions";
 import { workById } from "./engine/works";
+import { togglePin } from "./engine/pins";
+import type { Pin } from "./engine/pins";
+import { hasKeepsake, regularById } from "./engine/regulars";
 import { Decimal, D, fmt } from "./engine/num";
 import { achievementById, buildingById, checkContent, config, handmadeZoneCount, itemById, rarities, skillById, trialById, zoneAt, zoneById } from "./engine/content";
 import { describeEffects } from "./engine/buffs";
@@ -38,6 +41,7 @@ import { toast } from "./ui/toast";
 import { awayReport } from "./ui/away";
 import { modal } from "./ui/modal";
 import { h } from "./ui/dom";
+import { tellStory } from "./ui/regulars";
 
 const TICK_MS = 1000 / config.tickRate;
 /** Gaps longer than this are treated as "away" and get a summary. */
@@ -211,6 +215,12 @@ export class Game {
         const set = z?.set;
         if (e.all) toast("Every collection is complete: +25% to everything, for good.", "legendary", { label: "View", run: () => { this.focusOn("combat"); this.openTab("skills"); } }, 10000);
         else if (set) toast(`Collection complete: ${set.name}. ${describeEffects(set.effects)}, for good.`, "epic", { label: "View", run: () => { this.focusOn("combat"); this.openTab("skills"); } }, 8000);
+      } else if (e.type === "story") {
+        const r = regularById.get(e.id);
+        const last = hasKeepsake(this.state.regulars[e.id]);
+        toast(last ? `${r?.name} has left you something.` : `${r?.name} has something to tell you.`, "good", { label: "Listen", run: () => tellStory(this, e.id) }, last ? 12000 : 8000);
+      } else if (e.type === "pinDone") {
+        toast(`Goal reached: ${itemById.get(e.item)?.name}.`, "good", { label: "Goals", run: () => this.openTab("goals") }, 6000);
       } else if (e.type === "workOpen") {
         toast(`A great work can begin: ${workById.get(e.id)?.name}.`, "good", { label: "Build", run: () => this.openTab("build") }, 8000);
       } else if (e.type === "workRaised") {
@@ -391,6 +401,17 @@ export class Game {
     const st = skillById.get(skill)!.station;
     const sc = this.scene;
     return { x: (st.x - sc.cam.x) * sc.zoom + sc.W / 2, y: (st.y - sc.cam.y) * sc.zoom + sc.H / 2 };
+  }
+
+  /** Open a tab, on one skill if it's the Skills tab. */
+  show(tab: string, skill?: string): void {
+    if (skill) this.focusOn(skill);
+    this.openTab(tab);
+  }
+
+  togglePin(p: Pin): void {
+    const why = togglePin(this.state, p);
+    if (why) toast(why, "warn", undefined, 4000);
   }
 
   focusOn(skill: string): void {

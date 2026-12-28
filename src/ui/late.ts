@@ -1,8 +1,9 @@
 // Late-game sections that sit inside the existing tabs: the elite hunt (Combat), great works
 // (Build), and commissions with the seal shop (Orders). Each rebuilds itself only when its shape
 // changes and patches text the rest of the time, like the panels do.
+import { PinButton } from "./pins";
+import { Section } from "./section";
 import { h, setDisabled, setText, toggleClass } from "./dom";
-import type { Game } from "../game";
 import { fmt, fmtInt, fmtTime } from "../engine/num";
 import { handmadeZoneCount, itemById, items, skillById, zoneAt } from "../engine/content";
 import { setProgress } from "../engine/collections";
@@ -26,24 +27,6 @@ import {
 import { toast } from "./toast";
 
 const itemName = (id: string) => itemById.get(id)?.name ?? id;
-
-abstract class Section {
-  el = h("div", { class: "late-section" });
-  private key: string | null = null;
-  constructor(protected game: Game) {}
-  protected abstract structureKey(): string;
-  protected abstract build(): void;
-  protected abstract refresh(): void;
-  update(): void {
-    const k = this.structureKey();
-    if (k !== this.key) {
-      this.key = k;
-      this.el.replaceChildren();
-      this.build();
-    }
-    this.refresh();
-  }
-}
 
 // ---------------- collections ----------------
 
@@ -221,7 +204,7 @@ function counterSources(type: string): string {
 // ---------------- great works ----------------
 
 export class WorksSection extends Section {
-  private rows: { id: string; lines: HTMLElement; cost: HTMLElement; give: HTMLButtonElement; raise: HTMLButtonElement }[] = [];
+  private rows: { id: string; lines: HTMLElement; cost: HTMLElement; give: HTMLButtonElement; raise: HTMLButtonElement; pin: PinButton }[] = [];
   private trophies = h("span", { class: "badge" });
 
   protected structureKey(): string {
@@ -255,13 +238,14 @@ export class WorksSection extends Section {
       );
       const lines = h("div", { class: "work-lines" });
       const cost = h("p", { class: "small" });
+      const pin = new PinButton(this.game, { kind: "work", id: w.id });
       const give = h("button", { class: "btn btn-small", onclick: () => this.give(w.id) }, "Hand over goods") as HTMLButtonElement;
       const raise = h("button", { class: "btn btn-primary", onclick: () => this.raise(w.id) }, st ? `Raise: ${st.name}` : "Finished") as HTMLButtonElement;
       this.el.append(
         h(
           "section",
           { class: `card work ${done ? "finished" : ""}` },
-          h("div", { class: "card-head" }, h("h3", {}, w.name), h("span", { class: "badge" }, done ? "Finished" : `Stage ${p.stage + 1}/${w.stages.length}`)),
+          h("div", { class: "card-head" }, h("h3", {}, w.name), pin.el, h("span", { class: "badge" }, done ? "Finished" : `Stage ${p.stage + 1}/${w.stages.length}`)),
           h("p", { class: "small" }, w.desc),
           steps,
           done ? null : lines,
@@ -269,7 +253,7 @@ export class WorksSection extends Section {
           done ? null : h("div", { class: "row-between" }, give, raise),
         ),
       );
-      this.rows.push({ id: w.id, lines, cost, give, raise });
+      this.rows.push({ id: w.id, lines, cost, give, raise, pin });
     }
   }
 
@@ -282,6 +266,7 @@ export class WorksSection extends Section {
       const w = WORKS.find((x) => x.id === r.id)!;
       const p = s.works[w.id];
       const st = workStage(w, p);
+      r.pin.update();
       if (!p || !st) continue;
       const parts = Object.entries(st.items).map(([id, loads]) => {
         const load = workLoad(m, id);

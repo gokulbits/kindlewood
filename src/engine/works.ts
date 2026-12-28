@@ -186,6 +186,7 @@ export function raiseStage(s: GameState, id: string): boolean {
   s.hunts.trophies -= st.trophies;
   p.stage++;
   p.given = {};
+  if (workDone(w, p)) s.pins = s.pins.filter((x) => x.kind !== "work" || x.id !== id);
   events.push({ type: "workRaised", id, stage: p.stage });
   return true;
 }

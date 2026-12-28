@@ -76,6 +76,10 @@ function freshCamp(s: GameState, now: number): GameState {
   fresh.works = s.works;
   fresh.hunts = { ...s.hunts, hunting: false, hp: 1 };
   fresh.commissions = s.commissions;
+  // friends, the dog and what you were working toward
+  fresh.regulars = s.regulars;
+  fresh.dog = s.dog;
+  fresh.pins = s.pins;
   return fresh;
 }
 

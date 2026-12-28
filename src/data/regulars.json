@@ -1,0 +1,257 @@
+{
+  "steps": [1, 3, 6, 10, 15],
+  "people": [
+    {
+      "id": "marra", "name": "Marra the miller",
+      "needs": { "planks": "to mend the mill wheel", "goods": "to sell beside the flour", "bars": "for a new axle on the wheel" },
+      "story": [
+        "The mill hasn't turned in nine years, she tells you. She came back to it when she saw smoke from your fire. \"If someone's cooking, someone will want flour.\"",
+        "The wheel turned twice, then stopped dead. Something is living underneath it. She's leaving it bits of crust until she knows what it is.",
+        "Otters. A mother and three pups, right where the wheel goes round. Marra has a mill to run and has decided, very firmly, that they can stay until spring.",
+        "Spring came and went. She has dug the otters a channel of their own instead, with a slide in it. The slide was for drainage, she says.",
+        "The wheel is turning, and the otters ride it. Marra has carved you a little one that never sticks. \"First flour of the year is yours. Mind the fur in it.\""
+      ],
+      "keepsake": { "name": "Carved mill wheel", "text": "It spins if you blow on it. The smallest otter has chewed one paddle." },
+      "asides": [
+        { "say": "I only came for the one thing. That's what I said last time as well." },
+        { "when": "night", "say": "The brook sounds louder after dark. So do otters." },
+        { "when": "dog", "say": "Keep {dog} away from my flour sacks. No, go on, one pat first." },
+        { "when": "friend", "say": "The pups have learned to open the flour bin. I'm almost proud." }
+      ]
+    },
+    {
+      "id": "tobin", "name": "Old Tobin",
+      "needs": { "planks": "for a bench with a view", "goods": "because his old one gave out", "bars": "to mend a very old axe" },
+      "story": [
+        "He used to cut wood in this glade, sixty years back. He walks the edge of the trees with one hand out, touching the trunks as he goes by.",
+        "He's looking for one tree in particular. He carved two letters in it as a boy. He'll only tell you that the first one was a T.",
+        "Not the birch, and not the split oak. He has asked you twice whether you've cut any big ones by the brook. You say no, and he sits down for a while.",
+        "He found it. The letters have stretched as the tree grew, and they're higher than he can reach now. T and A. He asks if Granny Aldous still comes by here.",
+        "He has put a bench under the tree. It's wide enough for two, and most evenings now it needs to be. He whittled you a wren from the piece left over."
+      ],
+      "keepsake": { "name": "Whittled wren", "text": "Pine, and light as anything. Its head is tilted, as if you've just said something." },
+      "asides": [
+        { "say": "Don't get up. I've been sitting down since before you were born." },
+        { "when": "rekindled", "say": "You let the fire go down and lit it again. That's the way. A fire kept too long goes sour." },
+        { "when": "night", "say": "Best stars in the valley, right above your woodpile." },
+        { "when": "friend", "say": "She says I snore on the bench. I was listening to the tree." }
+      ]
+    },
+    {
+      "id": "wen", "name": "Sister Wen",
+      "needs": { "planks": "for the chapel door", "goods": "for the chapel at harvest", "bars": "for a bell for the chapel" },
+      "story": [
+        "The chapel at the bend has a bell tower and no bell. For now she rings the hours by hitting a pan. The pan, she says, is not having a good year.",
+        "She's saving metal for a proper bell. People have started leaving things at the door: a hinge, a kettle lid, one very good spoon.",
+        "The bell was cast, and it cracked as it cooled. She rang it anyway. It made a noise like a cow in a barrel, and the whole valley came out to see.",
+        "She has melted it down to try again. Everyone has given something this time, even the Reeve, who asked for a receipt.",
+        "You can hear it from the fire now, morning and evening. It's a shade flat. She wouldn't change it. She kept back enough metal for a small one, and it's yours."
+      ],
+      "keepsake": { "name": "Little chapel bell", "text": "Cast from hinges, a kettle lid and one very good spoon. A shade flat." },
+      "asides": [
+        { "say": "I would never pray for a good price. I might mention it, though." },
+        { "when": "dawn", "say": "You're up early too. We ought to have a name for people like us." },
+        { "when": "night", "say": "I like walking home by your light. It reaches further than you think." },
+        { "when": "friend", "say": "Someone rang the bell at midnight. I have my eye on Juniper." }
+      ]
+    },
+    {
+      "id": "ilse", "name": "Captain Ilse",
+      "needs": { "planks": "for the hull", "goods": "to furnish the cabin", "bars": "for nails, and rather a lot of them" },
+      "story": [
+        "She's building a ship. The sea is eleven days away, you point out. \"Then I'd better get on with it,\" she says.",
+        "The ship is up on the ridge, on a cradle of logs. People walk up on rest days to laugh at it. She charges them a plank each.",
+        "Someone has been leaving good rope by the hull at night. She thinks it's Hesk the ferryman, who has told everybody that the ship will sink.",
+        "It rained for six days. The brook came up over the meadow and went on climbing. She sat in the cabin with a lamp lit and waited.",
+        "It floated. Only for an afternoon, and only as far as the chapel, but it floated. She has built you one that will never need the rain."
+      ],
+      "keepsake": { "name": "Ship in a bottle", "text": "The name on the stern is too small to read. She says you know what it's called." },
+      "asides": [
+        { "say": "Permission to come aboard? It's a camp, I know. Permission all the same." },
+        { "when": "thaw", "say": "Snowmelt! Do you know what that does to a river? Of course you do. Marvellous." },
+        { "when": "lighthouse", "say": "You've raised a lighthouse. On a pond. I have never respected anyone more." },
+        { "when": "friend", "say": "She's back on the ridge, waiting for weather. So am I." }
+      ]
+    },
+    {
+      "id": "pell", "name": "Pell the tinker",
+      "needs": { "planks": "for a machine, best not to ask", "goods": "to take apart and look at", "bars": "for springs and small wheels" },
+      "story": [
+        "Pell opens a case full of small brass parts and shuts it again quickly. Something inside is still moving.",
+        "The first beetle walked in a circle until it fell over. The second one walked into the brook. Pell calls this progress, since it was a straight line.",
+        "The third beetle ate a button. Nobody built it to eat buttons. Pell has written BUTTONS? on one hand and looks very happy.",
+        "There are seven beetles now, and they line up at night, all facing your fire. Pell has checked every spring and can't find the reason.",
+        "\"They like it here,\" Pell says at last. \"That's all it is. I kept looking for a fault.\" One of them has asked to stay, or so you're told."
+      ],
+      "keepsake": { "name": "Brass beetle", "text": "Some mornings it's facing the other way. It always comes back round to the fire." },
+      "asides": [
+        { "say": "If you hear ticking, step back a little. If it stops, step back a lot." },
+        { "when": "night", "say": "Hold still. No, not you." },
+        { "when": "forge", "say": "Forge Week! I've slept twice. Possibly once." },
+        { "when": "friend", "say": "How's the little one? Eating? Buttons only, mind." }
+      ]
+    },
+    {
+      "id": "rowan", "name": "Rowan of the ridge",
+      "needs": { "planks": "to shore up the lookout hut", "goods": "for the long nights up there", "bars": "for a stove door that shuts" },
+      "story": [
+        "From the ridge you can see the whole valley, and Rowan counts the lights in it every night. For four years the count was none. Then it was one, and that was you.",
+        "Three lights. The mill, the chapel, and your fire. Rowan came all the way down just to tell you, then went straight back up to check.",
+        "Eleven. One of them moves about, which turned out to be Pell. Rowan has started giving them names.",
+        "Somebody asked who was minding the light on the ridge. Rowan had never thought to count that one. It makes twenty-six.",
+        "\"I lost count last night,\" Rowan says, grinning. \"Had to start again twice.\" The spyglass is for you. It isn't needed any more to find them."
+      ],
+      "keepsake": { "name": "Ridge spyglass", "text": "Scratched into the brass: 1, 3, 11, 26, and then a lot of very small dots." },
+      "asides": [
+        { "say": "You look smaller from up there. Not in a bad way." },
+        { "when": "night", "say": "Can't stay long. I'm counting." },
+        { "when": "watchtower", "say": "That watchtower of yours waved at me. Well, someone in it did." },
+        { "when": "friend", "say": "Two new lights this week. One of them was a barn on fire, but they saved the barn." }
+      ]
+    },
+    {
+      "id": "hesk", "name": "Hesk the ferryman",
+      "needs": { "planks": "for a landing on the far side", "goods": "for the passengers, if any come", "bars": "for a chain that won't rust" },
+      "story": [
+        "He runs the ferry, and he hasn't had a passenger since the bridge fell in. He pulls it across and back twice a day regardless. \"Ropes go stiff,\" he says.",
+        "A passenger! She had no coin on her, so he took a story for the fare. It was a good one. He isn't sure he wants coins any more.",
+        "He has forty stories now and tells them to you badly. In his version of the captain's ship, it sinks. He looks away when he says it.",
+        "He was out on the water for all six days of rain, ready with a line. Nobody had asked him to. She waved. He's still a bit red about it.",
+        "The captain rode his ferry home and paid in full: one story, with him in it. He gives you the last coin he ever took, since he has no use for it."
+      ],
+      "keepsake": { "name": "The last fare", "text": "A copper coin on a cord, worn smooth by someone who was in no hurry." },
+      "asides": [
+        { "say": "I'd say it's quiet out there, but the river never lets me finish." },
+        { "when": "dusk", "say": "Good light for crossing. Good light for not crossing, too." },
+        { "when": "waters", "say": "Still water this week. The fish can hear you thinking." },
+        { "when": "friend", "say": "Told your story to a passenger today. I made you taller." }
+      ]
+    },
+    {
+      "id": "juniper", "name": "Juniper",
+      "needs": { "planks": "for shelves she can reach", "goods": "for the stall, which is a secret", "bars": "for scissors that are only hers" },
+      "story": [
+        "She is nine and here on business. She'd like to know what you pay for herbs, what other people pay, and whether you've noticed that those aren't the same.",
+        "She keeps smells in jars. Rain on dust. Old Tobin's coat. She opens one labelled YOUR CAMP and lets you check it. Smoke, pine, something baking. She's right.",
+        "Granny Aldous is teaching her which plants help and which only look as if they do. She has been stung four times and is keeping score.",
+        "The stall is open. It's a crate with a cloth on it. She sold out by noon, then came to ask you what people do in the afternoon.",
+        "She has a proper shelf at the market now, and a helper who is eight. The pressed flower is from her first day. \"It's not for selling,\" she tells you, twice."
+      ],
+      "keepsake": { "name": "Pressed flower", "text": "Lavender, between two bits of glass. Labelled in careful capitals: NOT FOR SALE." },
+      "asides": [
+        { "say": "I can pay. I'm just telling you so you don't make a face." },
+        { "when": "dog", "say": "Is {dog} allowed to come to the market? I already asked {dog}." },
+        { "when": "night", "say": "I'm allowed to be up. You can check. Please don't check." },
+        { "when": "friend", "say": "My helper asked for a rise. I said, what do other people pay?" }
+      ]
+    },
+    {
+      "id": "bram", "name": "Bram the carter",
+      "needs": { "planks": "for a footbridge over the brook", "goods": "for the market at Hollowmere", "bars": "to shoe the post horses" },
+      "story": [
+        "The road to Hollowmere is two hours long. It takes Bram five, because his horse won't cross bridges. Her name is Duchess, and she's watching you to see how you take it.",
+        "He has tried apples, singing, and walking her over backwards. She waited until he was halfway, and then went home.",
+        "He built a bridge so wide and so low that it's mostly a road with opinions. Duchess inspected it for an hour. She didn't care for the colour.",
+        "The bridge is painted green now. Duchess put one hoof on it and stood there until dark. Bram held the lamp and talked to her about the weather.",
+        "She trotted over as if she'd done it all her life, and then did it again to be looked at. New shoes all round. You get one of the old ones."
+      ],
+      "keepsake": { "name": "Duchess's old shoe", "text": "Hung with the open end up, to hold the luck in. There's a fleck of green paint on it." },
+      "asides": [
+        { "say": "Can't stop long. Well, I can. I've stopped." },
+        { "when": "day", "say": "Dry road, light load, and she still walks like it's a funeral." },
+        { "when": "dog", "say": "Duchess likes {dog}. She's never liked anyone. I'm a little hurt." },
+        { "when": "friend", "say": "She won't go the long way now. I miss it, truth be told." }
+      ]
+    },
+    {
+      "id": "odile", "name": "Odile",
+      "needs": { "planks": "for a bigger quilting frame", "goods": "as a wedding gift", "bars": "for needles, fine ones" },
+      "story": [
+        "She's stitching a map of the valley, a square for every place. She folds back one corner to show you a patch with nothing on it. \"That's you. I'm still deciding.\"",
+        "The mill is blue wool and the ridge is a bit of old army coat. She asks what colour your fire is. You say orange. She sighs and writes nothing down.",
+        "She stayed a whole evening to look at it properly. White at the heart, she says, then gold, then a red you only see if you look away.",
+        "People have begun asking to be on the map. Fenwick wanted his inn larger than the chapel. She made it larger and gave it a leaking roof.",
+        "The last square is sewn in. The fire has nine colours in it, and there are small figures all round the edge, sitting close. She made it twice, so you could have one."
+      ],
+      "keepsake": { "name": "Quilted square", "text": "Nine colours of thread for one small fire. If you count the people round it, you're there." },
+      "asides": [
+        { "say": "Stand still a moment. No, it's only your sleeve. Somebody should mend that." },
+        { "when": "dusk", "say": "There, that colour. It won't last. Don't blink." },
+        { "when": "replanted", "say": "A new glade means a new square. I've brought more thread." },
+        { "when": "friend", "say": "I've started on the next valley. It's missing something in the middle." }
+      ]
+    },
+    {
+      "id": "fenwick", "name": "Fenwick",
+      "needs": { "planks": "to patch the inn's roof", "goods": "to furnish the new inn", "bars": "for a sign bracket" },
+      "story": [
+        "He has opened an inn. It has beds, soup, and a big blank sign, because he can't think of a name. He'd welcome ideas, and won't use any of them.",
+        "He held a vote. There were fourteen people and fifteen suggestions. Juniper voted for herself, and very nearly won.",
+        "For one week it was called The Otter's Rest. Marra's otters moved in. It isn't called that now.",
+        "Travellers have started calling it \"the place past the fire\". He's offended. He has also begun giving directions that way himself.",
+        "The sign is up at last: The Second Log. \"Because nobody ever stops at one,\" he says. There's a mug with your name on it, and one just like it for here."
+      ],
+      "keepsake": { "name": "Second Log mug", "text": "Yours. It holds slightly more than the other mugs, and he'll deny it." },
+      "asides": [
+        { "say": "You look like someone who has opinions about soup." },
+        { "when": "night", "say": "I've left the inn in charge of itself. It'll be fine. It's mostly walls." },
+        { "when": "hall", "say": "That Great Hall of yours seats more than my inn. I counted. I'm fine." },
+        { "when": "friend", "say": "Full house last night. I slept in the pantry. Best bed I've got, as it turns out." }
+      ]
+    },
+    {
+      "id": "ysolde", "name": "Ysolde",
+      "needs": { "planks": "for a lute with a deeper voice", "goods": "for the harvest fair", "bars": "for strings that won't snap" },
+      "story": [
+        "She knows half a song. Her mother sang it, and her mother's mother did too, but the ending got lost on the way. She plays you the half. It stops in the middle of a step.",
+        "Old Tobin was whistling when she passed him on the trail. It was four notes from the missing part. He couldn't say where he'd got them.",
+        "Granny Aldous hums the next line when she thinks the bees are the only ones listening. It seems the song came from this valley.",
+        "She has nearly all of it: a line from the mill, a line from the ferry. There's one gap left, right at the end, and nobody has it.",
+        "She played it here last night, and when she reached the gap she stopped and let the fire crackle. That was the ending. It had always been a song for this place."
+      ],
+      "keepsake": { "name": "Reed pipe", "text": "It plays the tune by itself if the wind's in the west. It leaves the last bar to the fire." },
+      "asides": [
+        { "say": "Don't mind me humming. If you know the next bit, shout." },
+        { "when": "dusk", "say": "This is the hour for slow ones." },
+        { "when": "drums", "say": "War drums all week. Very loud. No bridge. Good chorus, though." },
+        { "when": "friend", "say": "They sing it in Hollowmere now. They get the end wrong. They always clap over it." }
+      ]
+    },
+    {
+      "id": "aldous", "name": "Granny Aldous",
+      "needs": { "planks": "for six new beehives", "goods": "for a grandchild, or a bee", "bars": "for a smoker with a proper lid" },
+      "story": [
+        "She talks to her bees, and tells you so as if you might object. You have to give them the news, she says, or they leave. She asks you for some news.",
+        "The bees were very interested in you. They've started coming to the camp on their own. She'd like it known that this is a compliment.",
+        "One hive swarmed and settled in a big pine near the brook, right over some old carving. She looked at that carving for a good long time. She hasn't said what it was.",
+        "\"I knew a boy who cut wood here,\" she says. \"He went to see the sea and I told the bees he'd be back by autumn.\" She does the sum on her fingers. \"They've been very patient.\"",
+        "She told the bees first, of course. Then Tobin. The honey is from the hive by the bench, and it tastes a little of pine. \"Took its time,\" she says. \"Best things do.\""
+      ],
+      "keepsake": { "name": "Jar of pine honey", "text": "It never seems to get any emptier. Best not to mention that to the bees." },
+      "asides": [
+        { "say": "Any news? It needn't be good. They like to be asked." },
+        { "when": "bountiful", "say": "Everything's in flower at once. The bees have stopped answering me." },
+        { "when": "night", "say": "They're asleep, so I can tell you: the third hive is my favourite." },
+        { "when": "friend", "say": "He's asked the bees for their blessing. Sixty years late, and in his good hat." }
+      ]
+    },
+    {
+      "id": "reeve", "name": "The Reeve",
+      "needs": { "planks": "for shelves of records", "goods": "for the office, item by item", "bars": "for a strongbox" },
+      "story": [
+        "He has a ledger, a measuring stick, and a form for you. According to his records this glade is empty. He looks at your camp, and then at the form, and turns it over.",
+        "There's no box on the form for \"fire\". He has written to ask whether he may draw one. He took a cup of tea, and noted it down as a cup of tea.",
+        "He measured the camp and got a different answer each time, because people kept moving up to make room for him. He has recorded this as \"variable\".",
+        "He isn't allowed to accept gifts, so when Juniper gave him a jar he paid for it, and then stood holding it. It was labelled INK AND RAIN. He's been quiet all day.",
+        "The camp is on the map. He drew the box himself and it's a very neat box. He has closed that ledger for good and would like you to keep it. \"For the record,\" he says. He nearly smiles."
+      ],
+      "keepsake": { "name": "The Reeve's ledger", "text": "The last line reads: One fire. Occupied. No further action needed." },
+      "asides": [
+        { "say": "This is an unofficial visit. I've filled in the form that says so." },
+        { "when": "day", "say": "I make it nine paces from the woodpile to the fire. It was ten last week." },
+        { "when": "dog", "say": "I have put {dog} down as a resident. There was a box for that one." },
+        { "when": "friend", "say": "I walked here the long way round. There was no reason. I've noted it down." }
+      ]
+    }
+  ]
+}
