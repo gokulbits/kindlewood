@@ -13,16 +13,16 @@
   "xpCurveScale": 8,
   "xpLateStretch": 2.5,
   "xpPace": {
-    "forestry": 0.91,
-    "mining": 0.469,
-    "fishing": 0.451,
-    "farming": 1.614,
+    "forestry": 0.832,
+    "mining": 0.45,
+    "fishing": 0.47,
+    "farming": 0.913,
     "herbalism": 0.689,
     "joinery": 0.102,
-    "smithing": 0.093,
-    "cooking": 0.553,
-    "brewing": 0.438,
-    "combat": 0.807
+    "smithing": 0.099,
+    "cooking": 0.302,
+    "brewing": 0.407,
+    "combat": 0.268
   },
   "prestige": {
     "revealGold": 100000,
