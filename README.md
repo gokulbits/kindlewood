@@ -98,6 +98,9 @@ There's no account, no server and no ads. The game runs entirely in your browser
     <td width="50%"><img src="docs/screenshots/commissions.jpg" alt="The campfire at night ringed with glowing lanterns, banners and a statue, with a visitor's order, a master commission and the seal shop open in Orders"><br><sub><b>Master commissions:</b> patrons pay seals for your best goods. Seals buy master tools and lanterns, banners and a statue for the camp.</sub></td>
     <td width="50%"><img src="docs/screenshots/mastery.jpg" alt="The Smithing card at level 99 with a mastery rank bar, and smiths striking a hot bar at the Forge, with its star rank under it on the map"><br><sub><b>Mastery:</b> past level 99, XP goes into mastery ranks, shown as stars under each station.</sub></td>
   </tr>
+  <tr>
+    <td colspan="2"><img src="docs/screenshots/regulars.jpg" alt="Three visitors warming their hands at the campfire, the dog sitting by with a mark over its head, a shelf of keepsakes behind a red banner, and the Neighbours list open in Orders"><br><sub><b>Company:</b> the regulars tell you their stories a part at a time and leave keepsakes for the shelf, and the dog sits by whatever's waiting for you.</sub></td>
+  </tr>
 </table>
 
 ## How to play
