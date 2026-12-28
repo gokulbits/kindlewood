@@ -139,6 +139,15 @@ describe("auto smithing and rare drops", () => {
     expect(s.inventory.star_dust.toNumber()).toBe(38);
   });
 
+  it("keeps making Deepwild bars and planks, which take ore and logs rather than drops", () => {
+    const s = camp(99);
+    for (const id of [...wards.map((w) => w.id), "aether_sword", "aether_mail"]) s.inventory[id] = D(1);
+    for (const id of ["deep_mining_1", "deep_forestry_1", "coal", "deep_smithing_1", "deep_joinery_1"]) s.inventory[id] = D(5000);
+    s.stats.bestZone = 7;
+    expect(currentRecipe(s, "smithing")?.id).toBe("deep_smithing_1");
+    expect(currentRecipe(s, "joinery")?.id).toBe("deep_joinery_1");
+  });
+
   it("leaves drops for counter gear that's still missing, even before its recipe opens", () => {
     const s = smith();
     // the talisman takes star dust, and so does starmetal mail

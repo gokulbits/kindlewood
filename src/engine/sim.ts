@@ -120,7 +120,7 @@ export interface PlanEntry {
 }
 
 /** Can be crafted or gathered. The rest only drops from fights, so it can't be made to order. */
-const makeable = (id: string) => !!recipeFor.get(id) || skills.some((k) => k.nodes?.some((n) => n.item === id));
+const makeable = (id: string) => itemById.get(id)?.category !== "rare";
 const usesDrops = (r: RecipeDef) => Object.keys(r.inputs).some((k) => k !== FUEL && !makeable(k));
 
 /**
