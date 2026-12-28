@@ -4,7 +4,7 @@ import { STONES, lode, packLode } from "./ore";
 import { rnd, shade } from "./paint";
 import { bakeCtx } from "./bake";
 import { forget } from "./gpu/textures";
-import { Relief, bark, cloth, endgrain, fbm, metal, noise, plain, rgb, stone, wood } from "./relief";
+import { Relief, bark, cloth, endgrain, fbm, honed, metal, noise, plain, rgb, stone, wood } from "./relief";
 import type { Finish, Skin } from "./relief";
 
 type Ctx = CanvasRenderingContext2D;
@@ -275,7 +275,7 @@ export const bootSculpt = (leather = "#4a3323", trim?: string): Sculpt => (t) =>
 /** A hand in a thick mitten with a fur cuff, along +x on 12 x 6. */
 export const gloveSculpt: Sculpt = (t) => {
   handSculpt(t);
-  t.ball(9.4, 3, 2.4, 2, 4, 0.6, cloth("#6a4a2e", 0.4, 3));
+  t.ball(9.3, 3, 2.7, 2.2, 5, 0.8, cloth("#6a4a2e", 0.4, 3));
   t.ball(6.6, 3, 1.3, 2.5, 4.4, 0.4, cloth("#cfc2aa", 1.6, 5));
 };
 
@@ -333,7 +333,7 @@ export const headSculpt = (hair: string, hat?: Hat): Sculpt => (t) => {
 export const hoe = (color: string): Sculpt => (t) => {
   // on 30 x 12
   t.rod(1, 6, 26, 6, 1, 1, wood("#8f673c", 4, 0.3));
-  t.slab(26.4, 6, 1.7, 4.8, 5, metal(shade(color, -0.1), 0.8, 2), { bevel: 0.7 });
+  t.slab(26.4, 6, 1.7, 4.8, 5, honed(color, 0.55, 2), { bevel: 0.7 });
 };
 export const sickle = (color: string): Sculpt => (t) => {
   // on 20 x 14
@@ -343,12 +343,12 @@ export const sickle = (color: string): Sculpt => (t) => {
     const a = Math.atan2(v, u);
     const wide = 1.3 * Math.min(1, (0.75 - a) * 1.4);
     return a > 0.75 || Math.abs(d - 5) > wide ? NaN : 3;
-  }, metal(color, 0.95));
+  }, honed(color));
 };
 export const knife = (color: string): Sculpt => (t) => {
   // on 18 x 6
   t.rod(1, 3, 7, 3, 1.2, 0, wood("#5a3b22", 2, 0));
-  t.add(12, 3, 5.4, 1.8, 0, (u, v) => (v < -1.4 || v > 1.6 - Math.max(0, u - 2) * 0.7 ? NaN : 2 - (v + 1.4) * 0.35), metal(color, 0.95));
+  t.add(12, 3, 5.4, 1.8, 0, (u, v) => (v < -1.4 || v > 1.6 - Math.max(0, u - 2) * 0.7 ? NaN : 2 - (v + 1.4) * 0.35), honed(color));
 };
 export const paddle = (blade: number, color: string): Sculpt => (t) => {
   // on 50 x 14: a long pole with a flat end, or a ladle's bowl
@@ -601,7 +601,7 @@ export const stake: Sculpt = (t) => {
 /** A hammer along +x from its grip, on 20 x 10. */
 export const hammer = (color: string): Sculpt => (t) => {
   t.rod(0.4, 5, 16, 5, 1, 1, wood("#835a33", 3, 0.1));
-  t.slab(16.8, 5, 2.4, 4.4, 5, metal(shade(color, -0.12), 0.85), { bevel: 0.9, corner: 0.8 });
+  t.slab(16.8, 5, 2.4, 4.4, 5, honed(color), { bevel: 0.9, corner: 0.8 });
 };
 
 // ---------- farm, meadow, kitchen, brewery ----------

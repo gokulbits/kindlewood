@@ -164,6 +164,16 @@ export function metal(color: string, polish = 0.6, seed = 0): Skin {
   };
 }
 
+/** A working tool's metal, no brighter than `most`. The palest ones are toned down and their colour brought up, or they burn out to flat white. */
+export function honed(color: string, polish = 0.4, seed = 0, most = 0.52): Skin {
+  const c = rgb(color);
+  const top = Math.max(...c);
+  const k = Math.min(1, most / top);
+  const grey = Math.min(...c) / top;
+  const deep = c.map((v) => Math.round(clamp(top - (top - v) * (top > 0.8 ? 1 + 0.75 * grey : 1), 0, 1) * k * 255));
+  return metal(`rgb(${deep.join(",")})`, polish, seed);
+}
+
 /** Woven cloth or leather with soft folds; `folds` is how deep they run. */
 export function cloth(color: string, folds = 1, seed = 0): Skin {
   const [r, g, b] = rgb(color);

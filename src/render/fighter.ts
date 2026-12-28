@@ -3,15 +3,14 @@
 import type { Atlas } from "./atlas";
 import { drawBody } from "./body";
 import type { Pt } from "./body";
+import { clamp, keyed, mix, posed } from "./poses";
+import type { Key } from "./poses";
 import { Spring, leg, tread } from "./puppet";
 import type { Leg } from "./puppet";
 
 export type FighterMove = "slash" | "backhand" | "thrust" | "overhead" | "spin";
 /** The order moves come in, so no two rounds running look the same. */
 export const FIGHTER_MOVES: FighterMove[] = ["slash", "backhand", "thrust", "overhead", "slash", "spin", "backhand", "thrust"];
-
-const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
-const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 
 /** One instant of a swing. Angles are from the way the fighter faces; the blow lands at u = 0.5. */
 interface Pose {
@@ -33,12 +32,11 @@ interface Pose {
   len: number;
 }
 
-type Ease = "in" | "out" | "both";
 const GUARD: Pose = { go: 0, up: 0, rot: 0, blade: -0.3, ha: 0.62, hr: 11.6, twist: 0.06, lean: 0.4, len: 1 };
-const at = (u: number, ease: Ease, p: Partial<Pose>): [number, Ease, Pose] => [u, ease, { ...GUARD, ...p }];
+const at = posed(GUARD);
 
 /** Key poses by move; each is reached from the one before with its own easing. */
-const MOVES: Record<FighterMove, [number, Ease, Pose][]> = {
+const MOVES: Record<FighterMove, Key<Pose>[]> = {
   slash: [
     at(0, "both", {}),
     at(0.3, "out", { go: -0.18, blade: 2.2, ha: 1.45, hr: 10.6, twist: 0.6, lean: -1.4, len: 0.84 }),
@@ -85,20 +83,7 @@ const MOVES: Record<FighterMove, [number, Ease, Pose][]> = {
 /** When the blade is moving fast enough to leave a trail. */
 const FAST: Record<FighterMove, [number, number]> = { slash: [0.4, 0.6], backhand: [0.4, 0.6], thrust: [0.42, 0.51], overhead: [0.42, 0.51], spin: [0.3, 0.6] };
 
-const EASE: Record<Ease, (k: number) => number> = { in: (k) => k ** 1.9, out: (k) => 1 - (1 - k) ** 2.4, both: (k) => k * k * (3 - 2 * k) };
-
-export function poseAt(move: FighterMove | null, u: number): Pose {
-  if (!move) return GUARD;
-  const keys = MOVES[move];
-  let i = 1;
-  while (i < keys.length - 1 && u > keys[i][0]) i++;
-  const [u0, , a] = keys[i - 1];
-  const [u1, ease, b] = keys[i];
-  const k = EASE[ease](clamp((u - u0) / (u1 - u0), 0, 1));
-  const p = { ...a };
-  for (const key of Object.keys(p) as (keyof Pose)[]) p[key] = mix(a[key], b[key], k);
-  return p;
-}
+export const poseAt = (move: FighterMove | null, u: number): Pose => (move ? keyed(MOVES[move], u) : GUARD);
 
 const SCALE = 1.25;
 /** Blade from guard to point, along the sword sprite. */

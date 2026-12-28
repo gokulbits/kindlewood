@@ -10,7 +10,7 @@ const CX = (WEAR_SIZE - W) / 2 + W * 0.45;
 const CY = WEAR_SIZE / 2;
 
 /** Pieces that go under the body (feet, cape); the rest are drawn over it. */
-export const WEAR_UNDER = new Set(["thornproof_boots", "wildwalker_boots", "ember_cloak"]);
+export const WEAR_UNDER = new Set(["ember_cloak"]);
 
 /** Where a piece glows, relative to the overlay's centre, and in what colour. */
 export const WEAR_GLOW: Record<string, { x: number; y: number; color: string; r: number }> = {

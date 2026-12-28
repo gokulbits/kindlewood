@@ -2,6 +2,7 @@
 // arms with elbows that reach for whatever the hands hold, and a head that watches it.
 import type { Atlas } from "./atlas";
 import type { Hat, Sculpt } from "./props";
+import { clamp, mix, smooth } from "./poses";
 import { armSculpt, bootSculpt, chestSculpt, gloveSculpt, handSculpt, headSculpt } from "./props";
 
 export interface Pt {
@@ -80,7 +81,6 @@ const SHOULDER = 7.6;
 const UPPER = 6.4;
 const FORE = 6.8;
 
-const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
 /** Stretch a limb's sprite from one joint to the next. */
 function limb(ctx: CanvasRenderingContext2D, atlas: Atlas, frame: string, ax: number, ay: number, bx: number, by: number, natural: number, k: number, alpha: number): void {
@@ -216,157 +216,6 @@ export const braced = (front: number, wide = 5): Stance["feet"] => ({ left: { x:
 export function turnTo(a: number, b: number, k: number): number {
   const d = ((((b - a) % (Math.PI * 2)) + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
   return a + d * k;
-}
-
-/**
- * Repeated blows with a breather now and then, everyone at their own pace. `u` runs 0 to 1 over
- * one blow; `rest` rises from 0 and falls back during a breather.
- */
-export function labour(time: number, i: number, period: number): { u: number; rest: number } {
-  const own = period * (1 + (((i * 37) % 11) / 10 - 0.5) * 0.18);
-  const blows = 6 + ((i * 5) % 4);
-  const breather = 1.9 / own;
-  const t = (time / own + i * 2.37) % (blows + breather);
-  if (t < blows) return { u: t % 1, rest: 0 };
-  return { u: 0, rest: Math.sin(((t - blows) / breather) * Math.PI) };
-}
-
-const smooth = (k: number) => k * k * (3 - 2 * k);
-const mix = (a: number, b: number, k: number) => a + (b - a) * k;
-
-/** When a swung tool lands, as a fraction of its cycle. */
-export const STRIKE_AT = 0.62;
-
-/**
- * One heavy blow, u running 0 to 1: a slow heave up, a hang at the top, a fast fall that lands at
- * STRIKE_AT, a small bounce, then gathering for the next. `up` is the tool's angle above level;
- * `drive` is where the weight is, -1 rocked back to 1 thrown into the blow.
- */
-export function heave(u: number): { up: number; drive: number } {
-  if (u < 0.46) {
-    const k = smooth(u / 0.46);
-    return { up: mix(0.15, 2.3, k), drive: mix(0.35, -1, k) };
-  }
-  if (u < 0.52) return { up: 2.3 + Math.sin(((u - 0.46) / 0.06) * Math.PI) * 0.08, drive: -1 };
-  if (u < STRIKE_AT) {
-    // the hips go first and the tool follows
-    const k = (u - 0.52) / (STRIKE_AT - 0.52);
-    return { up: mix(2.3, 0.15, k ** 1.9), drive: mix(-1, 1, k ** 1.3) };
-  }
-  const k = (u - STRIKE_AT) / (1 - STRIKE_AT);
-  const bounce = k < 0.4 ? Math.sin((k / 0.4) * Math.PI) * 0.32 * (1 - k) : 0;
-  return { up: 0.15 + bounce, drive: mix(1, 0.35, smooth(k)) };
-}
-
-interface Blow {
-  x: number;
-  y: number;
-  /** the way the body faces */
-  face: number;
-  u: number;
-  /** 0 to 1, taking a breather */
-  rest?: number;
-  /** where the tool's head should come down */
-  at: Pt;
-  /** draws the tool from its grip at 0,0 along +x */
-  tool: () => void;
-  /** both hands on the handle, this far apart; otherwise `left` is where the other hand is */
-  grip?: number;
-  left?: Pt;
-  scale?: number;
-}
-
-/** A blow from over the head: hammers and hoes. The tool looks short as it rises toward us. */
-export function overheadBlow(ctx: CanvasRenderingContext2D, atlas: Atlas, who: string, b: Blow): void {
-  const rest = b.rest ?? 0;
-  const { up, drive } = heave(b.u);
-  const lift = mix(up, 0.7, rest);
-  const push = mix(drive, 0, rest);
-  const c = Math.cos(b.face);
-  const n = Math.sin(b.face);
-  const reach = Math.cos(lift);
-  const high = Math.sin(lift);
-  const ahead = 7 + push * 2.4 - high * 2.2;
-  const aside = b.grip ? 2.6 : 5.4 - high * 0.8;
-  const gx = b.x + c * ahead - n * aside;
-  const gy = b.y + n * ahead + c * aside;
-  const aim = Math.atan2(b.at.y - gy, b.at.x - gx);
-  const second = b.grip ? { x: gx + Math.cos(aim) * reach * b.grip, y: gy + Math.sin(aim) * reach * b.grip } : b.left;
-  drawBody(
-    ctx, atlas, who, b.x, b.y,
-    {
-      face: b.face,
-      // the working shoulder goes back with the tool and comes through with the blow
-      twist: -push * (b.grip ? 0.16 : 0.27),
-      lean: push * 2,
-      look: push * 0.05,
-      crouch: Math.max(0, push) * 0.5,
-      right: { x: gx, y: gy },
-      left: second,
-      feet: braced(3.6),
-      scale: (b.scale ?? 1) * (1 + Math.sin(b.u * 6.28) * 0.004),
-    },
-    () => {
-      ctx.save();
-      ctx.translate(gx, gy);
-      ctx.rotate(aim);
-      ctx.scale(Math.abs(reach) < 0.08 ? 0.08 : reach, 1);
-      b.tool();
-      ctx.restore();
-    },
-    reach < 0.25,
-  );
-}
-
-/**
- * A flat swing from over the shoulder: axes and picks. `head` is where the tool bites, measured
- * from its grip along and across the handle. Whoever swings stands side-on and turns through it.
- */
-export function sideSwing(ctx: CanvasRenderingContext2D, atlas: Atlas, who: string, at: Pt, into: number, u: number, rest: number, head: Pt, tool: () => void): void {
-  const { up, drive } = heave(u);
-  const wound = mix((up - 0.15) / 2.15, 0.2, rest);
-  const push = mix(drive, 0, rest);
-  const body = into + 0.8;
-  const grip = (w: number): Pt => {
-    const a = body + 0.46 + w * 0.7;
-    const r = 7.6 - w * 0.8;
-    return { x: Math.cos(a) * r, y: Math.sin(a) * r };
-  };
-  // stand where the head lands exactly on its mark
-  const hc = Math.cos(into + Math.PI / 2);
-  const hn = Math.sin(into + Math.PI / 2);
-  const g0 = grip(0);
-  const x = at.x - (hc * head.x - hn * head.y) - g0.x;
-  const y = at.y - (hn * head.x + hc * head.y) - g0.y;
-  const g = grip(wound);
-  const turn = into + Math.PI / 2 + wound * 1.75;
-  const short = 1 - 0.38 * Math.sin(Math.min(1, Math.max(0, wound)) * 1.7);
-  const gx = x + g.x;
-  const gy = y + g.y;
-  // the top hand slides down the handle as the blow comes through
-  const slide = 5 + wound * 5;
-  drawBody(
-    ctx, atlas, who, x, y,
-    {
-      face: body,
-      twist: mix(-0.25, 0.7, Math.max(0, wound)),
-      look: -0.45,
-      lean: push * 1.7,
-      crouch: Math.max(0, push) * 0.35,
-      left: { x: gx, y: gy },
-      right: { x: gx + Math.cos(turn) * slide * short, y: gy + Math.sin(turn) * slide * short },
-      feet: braced(4.4, 5.6),
-    },
-    () => {
-      ctx.save();
-      ctx.translate(gx, gy);
-      ctx.rotate(turn);
-      ctx.scale(short, 1);
-      tool();
-      ctx.restore();
-    },
-    wound > 0.55,
-  );
 }
 
 /** Standing about: shifting weight, looking round, arms loose. */

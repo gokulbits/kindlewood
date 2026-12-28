@@ -1,13 +1,13 @@
 import { items, skills } from "../engine/content";
 import { WEAR_SIZE, wearFrames } from "./wear";
-import { RES } from "./carve";
+import { RES, SWORD_H, SWORD_W } from "./carve";
 import type { Carved, Job, Pixels } from "./carve";
 import { carveAll } from "./carving";
 import { grain, light, rnd, shade } from "./paint";
 import { enemyFrames } from "./beasts";
 import type { EnemyLook } from "./beasts";
 import { bakeCtx } from "./bake";
-import { PART_RES, blade, creatureParts } from "./creatures";
+import { PART_RES, creatureParts } from "./creatures";
 import type { Part } from "./creatures";
 import { CONIFERS, TREE_SIZE, leafy } from "./foliage";
 import { Relief, fbm, noise, inflate } from "./relief";
@@ -42,6 +42,16 @@ const sculpted = (units: number, sculpt: Sculpt, finish?: Finish): Painter => (g
   t.paint(g, finish);
 };
 
+/** Sculpted at three times the size and shrunk, for thin things whose slanting edges would show as steps. */
+const fine = (units: number, sculpt: Sculpt, finish?: Finish): Painter => (g, w, h) => {
+  const big = document.createElement("canvas");
+  big.width = w * 3;
+  big.height = h * 3;
+  sculpted(units, sculpt, finish)(big.getContext("2d")!, big.width, big.height);
+  g.imageSmoothingQuality = "high";
+  g.drawImage(big, 0, 0, w, h);
+};
+
 /** A flat painting given some body. */
 const raised = (units: number, paint: Painter, fat = 5): Painter => (g, w, h) => {
   paint(g, w, h);
@@ -54,6 +64,10 @@ export const METALS = [...new Set(items.filter((i) => i.category === "tools").ma
 
 /** Swords by the metal they were forged from, as `sword@<colour>`. */
 export const SWORDS = [...new Set(items.filter((i) => i.equip?.slot === "weapon").map((i) => i.color))];
+
+/** Fine enough that the long slant of the edge doesn't show as steps. */
+const SWORD_RES = 8;
+const swords = ["", ...SWORDS].map((c) => ({ name: c ? `sword@${c}` : "sword", color: c || "#8d949c" }));
 
 const TOOL_INK = "rgba(30,18,8,0.45)";
 
@@ -507,6 +521,7 @@ function bigJobs(): Job[] {
     jobs.push({ kind: "tree", name: `canopy_${n.id}`, w: TREE_SIZE * RES, h: TREE_SIZE * RES, seed, id: n.id, color: n.color }));
   WILD.forEach((p, i) => jobs.push({ kind: "tree", name: p.name, w: CELL * p.size, h: CELL * p.size, seed: 40 + i, id: p.id, color: p.color }));
   for (const { name, seed, look, part } of enemyParts()) jobs.push({ kind: "part", name, w: part.w * PART_RES, h: part.h * PART_RES, seed, look, part: part.id });
+  for (const { name, color } of swords) jobs.push({ kind: "sword", name, w: SWORD_W * SWORD_RES, h: SWORD_H * SWORD_RES, seed: 0, color });
   return jobs;
 }
 
@@ -558,7 +573,7 @@ export class Atlas {
     const BODY_RES = 4;
     defs.push(["axe", 26, 12, paintAxe, TOOL_RES]);
     defs.push(["hammer", 20, 10, sculpted(20, hammer("#8f979e"), { turns: true }), TOOL_RES]);
-    for (const [name, w, h, sculpt] of bodyFrames()) defs.push([name, w, h, sculpted(w, sculpt, { turns: true }), BODY_RES]);
+    for (const [name, w, h, sculpt] of bodyFrames()) defs.push([name, w, h, (name.startsWith("boot") || name.startsWith("hand") ? fine : sculpted)(w, sculpt, { turns: true }), BODY_RES]);
     defs.push(["bench", 176, 96, sculpted(176, bench), 3]);
     defs.push(["tent", 70, 56, sculpted(70, tent), 3]);
     defs.push(["logpile", 50, 40, sculpted(50, logpile), 3]);
@@ -585,9 +600,9 @@ export class Atlas {
       defs.push([name, part.w, part.h, null, PART_RES]);
       joints.set(name, part);
     }
-    for (const [name, paint] of wearFrames()) defs.push([name, WEAR_SIZE, WEAR_SIZE, raised(WEAR_SIZE, paint, 1.6), 4]);
-    // a sword is held up close, so it gets the same extra pixels as the tools
-    for (const c of ["", ...SWORDS]) defs.push([c ? `sword@${c}` : "sword", 38, 12, sculpted(38, (t) => blade(t, 6, 4, 37.4, 1.55, c || "#8d949c"), { turns: true }), TOOL_RES]);
+    // boots and gloves are worn on the feet and hands themselves (see body.ts)
+    for (const [name, paint] of wearFrames()) if (!/boots$|gloves$/.test(name)) defs.push([name, WEAR_SIZE, WEAR_SIZE, raised(WEAR_SIZE, paint, 1.6), 4]);
+    for (const { name } of swords) defs.push([name, SWORD_W, SWORD_H, null, SWORD_RES]);
     defs.push(["pick", 24, 14, paintPick, TOOL_RES]);
     for (const c of METALS) {
       defs.push([`axe@${c}`, 26, 12, tintAxe(c), TOOL_RES]);
@@ -606,7 +621,8 @@ export class Atlas {
     defs.push(["softshadow", 100, 100, paintSoftShadow]);
     for (const [name, paint] of MARKS) defs.push([name, MARK, MARK, paint]);
 
-    // shelf packing
+    // shelf packing, tallest first so the shelves fill up: plenty of phones stop at 4096 pixels
+    defs.sort((a, b) => b[2] * (b[4] ?? RES) - a[2] * (a[4] ?? RES));
     const W = 2048;
     const pad = 2;
     let x = 0;
@@ -648,7 +664,7 @@ export class Atlas {
       const c = document.createElement("canvas");
       c.width = w;
       c.height = h;
-      const g = c.getContext("2d", { willReadFrequently: finish })!;
+      const g = c.getContext("2d", { willReadFrequently: finish || base.startsWith("wear_") })!;
       paint(g, w, h);
       // bigger props get the same light and grain so everything sits in one painted world
       if (finish) {

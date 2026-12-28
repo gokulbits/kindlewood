@@ -15,7 +15,8 @@ import { WEAR_GLOW, WEAR_UNDER } from "./wear";
 import { grain, rnd, shade } from "./paint";
 import { fbm, noise, rgb } from "./relief";
 import { fishBody, lily, mendProps, prop, propImage, reeds, shoreStone, wagon } from "./props";
-import { STRIKE_AT, beside, between, braced, drawBody, labour, onTour, overheadBlow, sideSwing, standing, tour, walking } from "./body";
+import { beside, between, drawBody, onTour, standing, tour } from "./body";
+import { FISHING, LOADING, STRIKE_AT, angling, breather, hotBar, pace, planing, porter, sawing, shift, strike, swingIn, timber, tongs, weight, workpiece } from "./crew";
 import type { Pt } from "./body";
 import { enemyFrame, enemyLook } from "./beasts";
 import { FLOOR_PAD, bakeArenaFloor, drawFloorGlow, drawWeather, themeFor } from "./arenaFloor";
@@ -141,6 +142,8 @@ const POND_RY = 100;
 const BENCH_W = 150;
 const BENCH_H = 68;
 const ARENA_R = 120;
+/** the furthest a big enemy stands back from its mark, to leave the fighter room */
+const STEP_BACK = 26;
 
 /**
  * Metal colour a skill's workers carry: the best tool owned if the skill has tools, otherwise
@@ -274,6 +277,8 @@ export class Scene {
   private foeSize = 1;
   /** how far it comes for its blow */
   private foeReach = 20;
+  /** how far back from its mark it stands */
+  private foeBack = 0;
   private fallen: Puppet | null = null;
   private fallenSize = 1;
   /** campfire grows a little with every doubling of embers earned */
@@ -669,46 +674,37 @@ export class Scene {
       ];
       routes.push({ from, to, item: currentNode(s, from)?.item, path });
     };
-    add("forestry", "joinery", [{ x: 600, y: 300 }], TREE_R + 20, 90);
-    add("mining", "smithing", [{ x: 600, y: 600 }], ROCK_R + 30, 120);
+    // between the fire and the tent, then up the trail
+    add("forestry", "joinery", [{ x: 540, y: 284 }, { x: 604, y: 370 }, { x: 692, y: 385 }, { x: 746, y: 336 }, { x: 774, y: 321 }], TREE_R + 20, 88);
+    add("mining", "smithing", [{ x: 600, y: 600 }], ROCK_R + 30, 142);
     // round the campfire, not through it
-    add("fishing", "combat", [{ x: 720, y: 640 }, { x: 720, y: 300 }], 110, ARENA_R + 16);
+    add("fishing", "combat", [{ x: 720, y: 640 }, { x: 741, y: 400 }, { x: 741, y: 240 }], 110, ARENA_R + 16);
     for (const [ri, r] of routes.entries()) {
       const count = Math.min(3, 1 + Math.floor(helperCount(s, r.from) / 4));
       const a = st(r.from);
       const b = st(r.to);
+      const kind = r.from === "forestry" ? "log" : "basket";
       const round = tour(`porter|${r.from}|${r.to}`, () => {
         const [first, last] = [r.path[0], r.path[r.path.length - 1]];
         const via = r.path.slice(1, -1);
         return {
           stops: [
-            { ...first, face: Math.atan2(a.y - first.y, a.x - first.x), work: 2 },
-            { ...last, face: Math.atan2(b.y - last.y, b.x - last.x), work: 1.8 },
+            { ...first, face: Math.atan2(a.y - first.y, a.x - first.x), work: LOADING[kind].pick },
+            { ...last, face: Math.atan2(b.y - last.y, b.x - last.x), work: LOADING[kind].drop },
           ],
           via: (from) => (from.x === first.x && from.y === first.y ? via : [...via].reverse()),
         };
       });
       const frame = r.from === "fishing" ? `fish_${currentNode(s, "fishing")?.id}` : `chip_${r.item}`;
-      const load = (at: Pt, face: number) => {
-        if (r.item) this.atlas.draw(ctx, frame, at.x, at.y, r.from === "fishing" ? 0.8 : 1.9, face + Math.PI / 2);
+      const bark = itemById.get(r.item ?? "")?.color ?? "#8a6238";
+      const goods = (at: Pt, rot: number, scale: number) => {
+        if (kind === "log") timber(ctx, bark, at, rot, scale);
+        else if (r.item) this.atlas.draw(ctx, frame, at.x, at.y, (r.from === "fishing" ? 0.72 : 1.05) * scale, rot);
       };
       for (let k = 0; k < count; k++) {
         const w = onTour(round, this.time + (k / count + ri * 0.13) * round.total);
         // keep to the right, so those going and coming back pass each other
-        const lane = w.walking ? 6 * w.ease : 0;
-        const p = beside(w.x, w.y, w.face, 0, lane);
-        if (w.walking) {
-          // out loaded, back empty
-          const loaded = w.k === 0;
-          const stance = walking(p.x, p.y, w.face, w.phase, w.ease, loaded ? "both" : undefined);
-          drawBody(ctx, this.atlas, "porter", stance.x, stance.y, { ...stance, scale: 0.95 }, loaded ? () => load(beside(stance.x, stance.y, w.face, 9.5, 0), w.face) : undefined);
-          continue;
-        }
-        // stooping to pick it up or set it down
-        const bend = Math.sin(Math.min(1, w.work / 1.7) * Math.PI);
-        const hands = beside(p.x, p.y, w.face, 8.5 + bend * 4, 0);
-        const holding = w.k === 0 ? w.work > 0.85 : w.work < 0.85;
-        drawBody(ctx, this.atlas, "porter", p.x, p.y, { face: w.face, crouch: bend, scale: 0.95, left: beside(hands.x, hands.y, w.face, 0, -3.4), right: beside(hands.x, hands.y, w.face, 0, 3.4) }, holding ? () => load(hands, w.face) : undefined);
+        porter(ctx, this.atlas, w, beside(w.x, w.y, w.face, 0, w.walking ? 6 * w.ease : 0), kind, goods);
       }
     }
   }
@@ -1727,6 +1723,9 @@ export class Scene {
       }
     }
     if (sealLevel(s, "lanterns") > 0) for (const p of this.lanternSpots(s)) L(p.x + 8, p.y, 95 * flick, 0xffc878, 0.9, { h: 28, skip: 6 });
+    const spell = this.spellLight;
+    if (spell) L(spell.x, spell.y, spell.r, spell.color, spell.a, { h: 14, skip: 20 });
+    this.spellLight = null;
     if (sealLevel(s, "statue") > 0) L(STATUE.x + 12, STATUE.y, 80, 0xd8e8ff, 0.7, { h: 62, skip: 18 });
   }
 
@@ -2007,11 +2006,12 @@ export class Scene {
     const last = (this.lastSwing[sk.id] ??= []);
     for (let i = 0; i < shown; i++) {
       const at = Math.PI / 2 + RING_SPOTS[i];
-      const { u, rest } = labour(this.time, i, 1.55);
-      const R = (this.atlas.edge(`canopy_${nodeId}`, at) ?? TREE_R * 0.8) * canopyScale - 9;
+      const w = shift(this.time, i, 1.9);
+      const u = w.u;
+      const R = (this.atlas.edge(`canopy_${nodeId}`, at) ?? TREE_R * 0.8) * canopyScale - 4;
       const tipX = cx + Math.cos(at) * R;
       const tipY = cy + Math.sin(at) * R;
-      sideSwing(ctx, this.atlas, "worker", { x: tipX, y: tipY }, at + Math.PI, u, rest, AXE_HEAD, () => this.atlas.draw(ctx, axe, 0, 0, 1.1));
+      swingIn(ctx, this.atlas, "worker", "axe", w, { x: tipX, y: tipY }, at + Math.PI, AXE_HEAD, () => this.atlas.draw(ctx, axe, 0, 0, 1.1));
       const prev = last[i] ?? u;
       if (prev < STRIKE_AT && u >= STRIKE_AT && s.settings.particles && this.particles.length < MAX_PARTICLES - 50) {
         for (let c = 0; c < 3; c++) {
@@ -2473,126 +2473,19 @@ export class Scene {
     });
   }
 
-  /**
-   * One angler working a full cycle: cast back over the shoulder and forward, the float lands
-   * with a splash, a long wait with the odd twitch, a bite pulls it under, the rod jerks up to
-   * set the hook, the line comes in, and now and then a fish comes out with it.
-   */
   private angler(s: GameState, i: number, ax: number, ay: number, face: number, fishId: string | undefined): void {
-    const ctx = this.ctx;
-    const fx = Math.cos(face);
-    const fy = Math.sin(face);
-    const rx = -fy;
-    const ry = fx;
-    const period = 9;
-    const u = (this.time / period + i * 0.41) % 1;
-    const castOut = 52 + (i % 3) * 6;
-    // rod: angle off straight ahead, and visible length (raised rods look shorter)
-    let rodSide = 0.35;
-    let rodReach = 0.85;
-    let dist = castOut;
-    let under = false;
-    if (u < 0.06) {
-      // swing back over the shoulder
-      const k = u / 0.06;
-      rodReach = Math.cos(lerp(0.5, 2.6, k));
-      dist = lerp(10, 4, k);
-    } else if (u < 0.1) {
-      // and whip it forward; the float flies out
-      const k = (u - 0.06) / 0.04;
-      rodReach = Math.cos(lerp(2.6, 0.5, k));
-      dist = lerp(4, castOut, k);
-    } else if (u < 0.72) {
-      dist = castOut;
-    } else if (u < 0.76) {
-      under = true;
-    } else if (u < 0.8) {
-      // strike: rod snaps up
-      const k = (u - 0.76) / 0.04;
-      rodReach = lerp(0.85, 0.45, k);
-      rodSide = lerp(0.35, 0.1, k);
-    } else if (u < 0.95) {
-      const k = (u - 0.8) / 0.15;
-      rodReach = 0.45;
-      rodSide = 0.1;
-      dist = lerp(castOut, 10, k);
-    } else {
-      dist = 10;
-    }
-    const hx = ax + fx * 6 + rx * 3;
-    const hy = ay + fy * 6 + ry * 3;
-    const rodLen = 30;
-    const rodA = face + rodSide;
-    const tipX = hx + Math.cos(rodA) * rodLen * rodReach;
-    const tipY = hy + Math.sin(rodA) * rodLen * rodReach;
-    const bob = u > 0.1 && u < 0.72 ? Math.sin(this.time * 2 + i) * 1.2 + (Math.sin(this.time * 9 + i * 3) > 0.97 ? 1.5 : 0) : 0;
-    const fX = ax + fx * dist + rx * 4;
-    const fY = ay + fy * dist + ry * 4 + bob;
-    // line: slack while waiting, tight while reeling
-    const sag = u > 0.1 && u < 0.76 ? 6 : 1;
-    ctx.strokeStyle = "rgba(255,255,255,0.65)";
-    ctx.lineWidth = 0.8;
-    ctx.beginPath();
-    ctx.moveTo(tipX, tipY);
-    ctx.quadraticCurveTo((tipX + fX) / 2, (tipY + fY) / 2 + sag, fX, fY);
-    ctx.stroke();
-    // float: red and white, half under when it's been taken
-    if (dist > 8) {
-      ctx.fillStyle = under ? "rgba(232,74,58,0.5)" : "#e84a3a";
-      ctx.beginPath();
-      ctx.arc(fX, fY, under ? 1.6 : 2.4, 0, Math.PI * 2);
-      ctx.fill();
-      if (!under) {
-        ctx.fillStyle = "#fff";
-        ctx.beginPath();
-        ctx.arc(fX - 0.6, fY - 0.6, 1, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-    // the body goes back with the cast, leans on the strike and winds the line in
-    const winding = u >= 0.8 && u < 0.95;
-    const back = u < 0.06 ? u / 0.06 : u < 0.1 ? 1 - ((u - 0.06) / 0.04) * 1.8 : u < 0.16 ? -0.8 * (1 - (u - 0.1) / 0.06) : u >= 0.76 && u < 0.95 ? 0.8 * Math.min(1, (u - 0.76) / 0.03) : u >= 0.95 ? 0.8 * (1 - (u - 0.95) / 0.05) : 0;
-    const wind = this.time * 9;
-    const calm = u > 0.16 && u < 0.72 ? 1 : 0;
-    const left = winding
-      ? { x: hx + (tipX - hx) * 0.12 - rx * 2 + Math.cos(wind) * 1.8, y: hy + (tipY - hy) * 0.12 - ry * 2 + Math.sin(wind) * 1.8 }
-      : { x: hx + (tipX - hx) * 0.2, y: hy + (tipY - hy) * 0.2 };
-    drawBody(ctx, this.atlas, "angler", ax, ay, {
-      face, lean: -back * 2, twist: back * 0.3, look: calm * Math.sin(this.time * 0.4 + i * 2) * 0.35, scale: 1 + Math.sin(this.time * 1.5 + i) * 0.006,
-      left, right: { x: hx, y: hy }, feet: braced(2.6),
-    }, () => {
-    ctx.lineCap = "round";
-    ctx.strokeStyle = "#4a3220";
-    ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    ctx.moveTo(hx, hy);
-    ctx.lineTo(hx + (tipX - hx) * 0.4, hy + (tipY - hy) * 0.4);
-    ctx.stroke();
-    ctx.strokeStyle = "#8a6a44";
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.moveTo(hx + (tipX - hx) * 0.4, hy + (tipY - hy) * 0.4);
-    ctx.lineTo(tipX, tipY);
-    ctx.stroke();
-    // the reel shows the rod's metal
-    const reel = tierColor(s, "fishing");
-    if (reel) {
-      ctx.fillStyle = reel;
-      ctx.beginPath();
-      ctx.arc(hx + (tipX - hx) * 0.12, hy + (tipY - hy) * 0.12, 2.6, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = "rgba(20,14,8,0.7)";
-      ctx.lineWidth = 0.8;
-      ctx.stroke();
-    }
-    });
-    // splashes and the catch
+    const { u, float, caught } = angling({ ctx: this.ctx, atlas: this.atlas, time: this.time, i, x: ax, y: ay, face, fish: fishId, reel: tierColor(s, "fishing") });
     const last = (this.lastSwing[`angler${i}`] ??= [u]);
-    const prev = last[0];
-    const crossed = (at: number) => prev < at && u >= at;
-    if (crossed(0.1) || crossed(0.72)) this.rings.push({ x: fX, y: fY, life: 0, max: 0.8, color: "rgba(220,245,255,0.8)", radius: crossed(0.72) ? 10 : 14, ripple: true });
-    if (crossed(0.95) && fishId && s.settings.particles && Math.random() < 0.6)
-      this.spawn({ x: ax + fx * 14, y: ay + fy * 14, z: 4, vx: -fx * 30, vy: -fy * 30, vz: 140, g: 380, max: 0.75, frame: `fish_${fishId}`, vr: 9, scale: 1 });
+    const crossed = (at: number) => last[0] < at && u >= at;
+    const ripple = (radius: number) => this.rings.push({ x: float.x, y: float.y, life: 0, max: 0.8, color: "rgba(220,245,255,0.8)", radius, ripple: true });
+    // the float lands, a fish takes it, and it comes up out of the water
+    if (crossed(FISHING.lands)) ripple(14);
+    if (crossed(FISHING.bite)) ripple(10);
+    if (crossed(FISHING.strike) || (caught && crossed(FISHING.out))) {
+      ripple(18);
+      if (s.settings.particles && this.particles.length < MAX_PARTICLES - 50)
+        for (let c = 0; c < 6; c++) this.spawn({ x: float.x, y: float.y, z: 1, vx: (Math.random() - 0.5) * 60, vy: (Math.random() - 0.5) * 45, vz: 70 + Math.random() * 60, max: 0.45, frame: "drop", scale: 0.5 + Math.random() * 0.4 });
+    }
     last[0] = u;
   }
 
@@ -2601,7 +2494,7 @@ export class Scene {
     const k = 1 + (this.shake[sk.id] ?? 0) * 0.04;
     // the sprite carries its own shadow and shavings
     this.layer(`${sk.id}:bench`, x - BENCH_W, y - BENCH_H, x + BENCH_W, y + BENCH_H, "still", ({ ctx }) => this.atlas.draw(ctx, "bench", x, y, k), String(k));
-    this.layer(`${sk.id}:crew`, x - BENCH_W / 2 - 90, y - BENCH_H / 2 - 90, x + BENCH_W / 2 + 90, y + BENCH_H / 2 + 90, "crew", () => this.lineHelpers(s, sk, BENCH_W, BENCH_H, "apprentice", "hammer"));
+    this.layer(`${sk.id}:crew`, x - BENCH_W / 2 - 90, y - BENCH_H / 2 - 90, x + BENCH_W / 2 + 90, y + BENCH_H / 2 + 90, "crew", () => this.benchHelpers(s, sk));
   }
 
   private drawForge(s: GameState, sk: SkillDef): void {
@@ -2710,8 +2603,9 @@ export class Scene {
       const lookName = hp.look ?? foe.look;
       const look = enemyLook(lookName);
       const boss = hp.boss;
-      const size = look.size * 1.1 * (elite ? 1.75 : boss ? 1.5 : 1);
-      const gap = ex - px;
+      let size = look.size * 1.1 * (elite ? 1.75 : boss ? 1.5 : 1);
+      // the longest elites are held to a size that leaves their breath somewhere to go
+      if (elite && this.foe) size = Math.min(size, Math.max(look.size * 1.5, (ex - px + STEP_BACK - 34) / this.foe.front(1)));
       // fighter's swing
       if (fighting && phase < 0.42 && hp.dying <= 0) {
         move = FIGHTER_MOVES[round % FIGHTER_MOVES.length];
@@ -2725,19 +2619,19 @@ export class Scene {
       this.arenaPhase = phase;
       const passed = (at: number) => fighting && was < at && phase >= at;
       if (passed(0.42 * 0.5) && !dying) {
-        this.landPlayerHit(s, move, ex - 16 * size, ey);
+        this.landPlayerHit(s, move, ex + this.foeBack - 16 * size, ey);
         // the engine already counted the kill: this is the blow that finishes it
         if (hp.pendingKill) this.startDeath();
         else hp.enemy = 1 - prog();
       }
       const impactAt = 0.5 + 0.42 * (look.attack === "cast" ? 0.62 : 0.55);
       if (!dying && (passed(impactAt) || (look.attack === "bite" && passed(0.5 + 0.42 * 0.3)))) {
-        this.landEnemyHit(s, look, px, py, ex - this.foeReach, ey);
+        this.landEnemyHit(s, look, px, py, ex + this.foeBack - this.foeReach, ey);
         hp.player = playerFrac;
       }
       // the last one lies where it fell for a moment, then fades
       if (this.fallen) {
-        this.fallen.update(dt, ex, ey, this.fallenSize, attackAct("bite", -1, 0));
+        this.fallen.update(dt, ex + clamp(this.fallen.front(this.fallenSize) + 34 - (ex - px), 0, STEP_BACK), ey, this.fallenSize, attackAct("bite", -1, 0));
         if (this.fallen.gone) this.fallen = null;
         else this.fallen.draw(ctx, this.atlas, this.fallen.fade);
       }
@@ -2748,12 +2642,15 @@ export class Scene {
       // it comes in from the edge of the ring
       const pop = easeOut(this.enemyPop);
       const front = beast.front(size);
+      // big ones stand further back, so there's ground between them to cross
+      const back = (this.foeBack = clamp(front + 34 - (ex - px), 0, STEP_BACK));
+      const gap = ex + back - px;
       const reach = this.foeReach = Math.max(6, gap - 14 - front);
       // near enough for the last third of the blade to bite
       lunge = clamp(gap - front - 32, 8, 46);
-      beast.update(dt, ex + (1 - pop) * 46, ey, size, attackAct(look.attack, fighting && !dying ? v : -1, reach), boss && !elite && fighting && !dying ? this.bossRear() : 0);
+      beast.update(dt, ex + back + (1 - pop) * 46, ey, size, attackAct(look.attack, fighting && !dying ? v : -1, reach), boss && !elite && fighting && !dying ? this.bossRear() : 0);
       const { x: elx, y: ely } = beast.mouth();
-      if (boss && !dying) this.bossAura(ctx, ex, ey, size);
+      if (boss && !dying) this.bossAura(ctx, ex + back, ey, size);
       beast.draw(ctx, this.atlas, Math.min(1, this.enemyPop * 3) * (look.plan === "spirit" ? 0.92 : 1) * beast.fade);
       // spells and breath travel between them
       if (fighting && v >= 0 && !dying) this.drawEnemyEffect(ctx, look, v, elx, ely, px + 4, py);
@@ -2765,7 +2662,7 @@ export class Scene {
         this.outlined(elite ? `Elite: ${name}` : boss ? `Boss: ${name}` : name, ex, top - 12, elite ? "#ff9a6a" : boss ? "#ffd24a" : "#ffffff", boss ? 13 : 11);
         ctx.globalAlpha = 1;
       }
-      if (boss && !elite && fighting && !dying) this.bossSwing(s, px, py, ex, ey, size);
+      if (boss && !elite && fighting && !dying) this.bossSwing(s, px, py, ex + back, ey, size);
       else this.bossWarn = false;
       const msg = status === "outmatched" ? "Too strong! Level up or forge better gear" : status === "resting" ? "Out of food: resting between fights" : "";
       if (status === "tired") {
@@ -3079,16 +2976,24 @@ export class Scene {
     this.float(`${name} falls!`, ex, ey - 60, "#ffd24a", 22, 2.4);
   }
 
+  /** What the spell in the air throws on the ground at night, this frame. */
+  private spellLight: { x: number; y: number; r: number; a: number; color: number } | null = null;
+
   /** Fireballs, frost and shadow bolts, and breath, from the enemy toward the fighter. */
   private drawEnemyEffect(ctx: CanvasRenderingContext2D, look: EnemyLook, v: number, sx: number, sy: number, tx: number, ty: number): void {
     const col = look.magic ?? "#ffd080";
-    ctx.globalCompositeOperation = "lighter";
+    // added light can't show on snow that's already white, so there it's painted on in a deeper colour
+    const snow = this.floorCur === "frost";
+    if (!snow) ctx.globalCompositeOperation = "lighter";
+    const lit = (x: number, y: number, r: number, a: number) => (this.spellLight = { x, y, r, a, color: parseInt(col.slice(1), 16) });
     if (look.attack === "cast") {
       if (v < 0.4) {
         // gathering power in its hands
+        lit(sx, sy, 40 + v * 90, 0.15 + v * 0.65);
         this.orb(ctx, sx, sy, 3 + (v / 0.4) * 7, col, 0.5 + v);
       } else if (v < 0.62) {
         const k = (v - 0.4) / 0.22;
+        lit(lerp(sx, tx, k), lerp(sy, ty, k) - Math.sin(k * Math.PI) * 14, 80, 0.42);
         for (let i = 4; i >= 0; i--) {
           const kk = Math.max(0, k - i * 0.05);
           this.orb(ctx, lerp(sx, tx, kk), lerp(sy, ty, kk) - Math.sin(kk * Math.PI) * 14, 8 - i * 1.3, col, 0.9 - i * 0.16);
@@ -3096,11 +3001,13 @@ export class Scene {
       }
     } else if (look.attack === "breath" && v > 0.3 && v < 0.78) {
       const k = (v - 0.3) / 0.48;
+      const mid = Math.min(1, k * 3) * 0.6;
+      lit(lerp(sx, tx, mid), lerp(sy, ty, mid), 95, 0.42 * Math.min(1, (0.78 - v) * 8));
       // a cone of overlapping puffs that billows wider as it travels
       for (let i = 0; i < 20; i++) {
         const t = ((i / 20 + k * 2.2) % 1) * Math.min(1, k * 3);
         const wob = Math.sin(i * 2.3 + this.time * 20) * t * 16;
-        this.orb(ctx, lerp(sx, tx, t), lerp(sy, ty, t) + wob, 3.5 + t * 12, col, (1 - t * 0.75) * 0.44 * Math.min(1, (0.78 - v) * 8), false);
+        this.orb(ctx, lerp(sx, tx, t), lerp(sy, ty, t) + wob, 3.5 + t * 12, col, (1 - t * 0.75) * 0.3 * Math.min(1, (0.78 - v) * 8), false);
       }
     }
     ctx.globalCompositeOperation = "source-over";
@@ -3109,7 +3016,9 @@ export class Scene {
   private orb(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, col: string, alpha: number, hot = true): void {
     if (alpha <= 0) return;
     const grd = ctx.createRadialGradient(x, y, 0, x, y, r * 2);
-    const [cr, cg, cb] = rgbOf(col);
+    const c = rgbOf(col);
+    const snow = this.floorCur === "frost";
+    const [cr, cg, cb] = snow ? [Math.round(c[0] * 0.32), Math.round(c[1] * 0.68), Math.round(c[2] * 0.9)] : c;
     if (hot) grd.addColorStop(0, "rgba(255,255,240,1)");
     grd.addColorStop(hot ? 0.24 : 0, `rgba(${cr},${cg},${cb},0.9)`);
     grd.addColorStop(0.5, `rgba(${cr},${Math.round(cg * 0.8)},${Math.round(cb * 0.8)},0.35)`);
@@ -3158,7 +3067,8 @@ export class Scene {
       this.rings.push({ x: px, y: py, life: 0, max: 0.4, color: look.magic ?? "#ffd080", radius: 26 });
     }
     if (look.features.includes("armor") || look.plan === "golem") this.sparks(px + 8, py, 7, 150, Math.PI, 0.7);
-    else if (look.attack === "breath" || look.attack === "cast") this.motes(px, py, 9, 12);
+    // fire spits sparks; colder magic only leaves its wash of light
+    else if (far && look.magic?.startsWith("#ff")) this.sparks(px + 6, py, 7, 130, Math.PI, 0.6);
   }
 
   private bar(cx: number, y: number, w: number, frac: number, color: string, before = 0): void {
@@ -3254,8 +3164,9 @@ export class Scene {
       const edge = (this.atlas.edge(rock, at) ?? ROCK_R * 0.75) * rockScale;
       const tipX = cx + Math.cos(at) * (edge - 5);
       const tipY = cy + Math.sin(at) * (edge - 5);
-      const { u: t, rest } = labour(this.time, i, 1.45);
-      sideSwing(ctx, this.atlas, "miner", { x: tipX, y: tipY }, at + Math.PI, t, rest, PICK_HEAD, () => this.atlas.draw(ctx, pick, 0, 0, PICK_SCALE));
+      const w = shift(this.time, i, 1.7);
+      const t = w.u;
+      swingIn(ctx, this.atlas, "miner", "pick", w, { x: tipX, y: tipY }, at + Math.PI, PICK_HEAD, () => this.atlas.draw(ctx, pick, 0, 0, PICK_SCALE));
       const prev = last[i] ?? t;
       if (prev < STRIKE_AT && t >= STRIKE_AT) {
         if (s.settings.particles && this.particles.length < MAX_PARTICLES - 50) {
@@ -3271,27 +3182,31 @@ export class Scene {
     }
   }
 
-  /** Helpers along the long sides of the bench, one hand steadying the work, hammering with the other. */
-  private lineHelpers(s: GameState, sk: SkillDef, w: number, h: number, who: string, tool: string): void {
+  /** Apprentices along the long sides of the bench: sawing, planing and hammering, each at their own place. */
+  private benchHelpers(s: GameState, sk: SkillDef): void {
     const ctx = this.ctx;
-    const n = helperCount(s, sk.id);
-    const shown = Math.min(n, MAX_VISIBLE_HELPERS);
+    const shown = Math.min(helperCount(s, sk.id), MAX_VISIBLE_HELPERS);
     const { x: cx, y: cy } = sk.station;
     const last = (this.lastSwing[sk.id] ??= []);
+    const hammer = toolFrame(s, sk.id, "hammer");
+    const metal = toolColor(s, sk.id, "#8f979e");
+    const spots: [number, number, "saw" | "plane" | "hammer"][] = [[-1, 1, "saw"], [1, -1, "plane"], [0, 1, "hammer"], [-1, -1, "hammer"], [1, 1, "plane"], [0, -1, "saw"]];
     for (let i = 0; i < shown; i++) {
-      const below = i % 2 === 0;
-      const col = Math.floor(i / 2);
-      const face = below ? -Math.PI / 2 : Math.PI / 2;
-      const { u: t, rest } = labour(this.time, i, 1.05);
-      const x = cx + (col - 1) * w * 0.3;
-      const y = cy + (below ? 1 : -1) * (h / 2 + 11);
-      const mark = beside(x, y, face, 27, 3);
-      const frame = toolFrame(s, sk.id, tool);
-      overheadBlow(ctx, this.atlas, who, { x, y, face, u: t, rest, at: mark, left: beside(x, y, face, 12.5, -4), tool: () => this.atlas.draw(ctx, frame, 0, 0, 1) });
-      const prev = last[i] ?? t;
-      if (prev < STRIKE_AT && t >= STRIKE_AT && s.settings.particles && this.particles.length < MAX_PARTICLES - 50)
-        this.spawn({ x: mark.x, y: mark.y, z: 4, vx: (Math.random() - 0.5) * 60, vy: (Math.random() - 0.5) * 60, vz: 60, max: 0.4, frame: "poof", scale: 0.25 });
-      last[i] = t;
+      const [col, below, job] = spots[i];
+      const face = (-below * Math.PI) / 2;
+      const x = cx + col * BENCH_W * 0.3;
+      const y = cy + below * (BENCH_H / 2 + (job === "plane" ? 8 : 11));
+      const w = shift(this.time, i, job === "hammer" ? 1.15 : job === "saw" ? 1.05 : 1.9);
+      if (job === "saw") sawing(ctx, this.atlas, "apprentice", x, y, face, w, metal);
+      else if (job === "plane") planing(ctx, this.atlas, "apprentice", x, y, face, below > 0 ? 1 : -1, w, metal);
+      else {
+        const mark = beside(x, y, face, 25, 3);
+        workpiece(ctx, beside(x, y, face, 23, 0), face + Math.PI / 2 + 0.03);
+        strike(ctx, this.atlas, "apprentice", "hammer", w, { x, y, face, at: mark, left: beside(x, y, face, 13.5, -5), tool: () => this.atlas.draw(ctx, hammer, 0, 0, 1) });
+        if ((last[i] ?? w.u) < STRIKE_AT && w.u >= STRIKE_AT && s.settings.particles && this.particles.length < MAX_PARTICLES - 50)
+          this.spawn({ x: mark.x, y: mark.y, z: 4, vx: (Math.random() - 0.5) * 60, vy: (Math.random() - 0.5) * 60, vz: 60, max: 0.4, frame: "poof", scale: 0.25 });
+      }
+      last[i] = w.u;
     }
   }
 
@@ -3315,10 +3230,10 @@ export class Scene {
       [x - 111, y + 4, 0.05],
       [x + 88, y + 6, Math.PI],
     ];
+    // two at one anvil take turns, half a beat apart
+    const beat = pace(0, 1.3);
     if (shown > 0) {
-      // the bar glows hot while there's someone working it
-      ctx.fillStyle = "#ff9a40";
-      ctx.fillRect(wx - 8, wy - 2, 16, 4);
+      hotBar(ctx, wx, wy, shift(this.time, 0, 1.3));
       ctx.globalAlpha = 0.5;
       this.glow(ctx, wx, wy, 0.12);
       ctx.globalAlpha = 1;
@@ -3332,28 +3247,25 @@ export class Scene {
         const k = (this.time / 1.9) % 1;
         const pump = k < 0.6 ? Math.sin((k / 0.6) * Math.PI - Math.PI / 2) : -Math.sin(((k - 0.6) / 0.4) * Math.PI - Math.PI / 2);
         const grip = { x: x - 99 + pump * 2.2, y: by + 2 };
-        drawBody(ctx, this.atlas, "smith", bx, by, { face, lean: pump * 2.6, crouch: Math.max(0, pump) * 0.4, left: { x: grip.x, y: grip.y - 2.4 }, right: { x: grip.x, y: grip.y + 2.4 }, feet: braced(4.2) });
+        const body = weight(bx, by, face, pump * 2.4, 0, 4.6, 5);
+        drawBody(ctx, this.atlas, "smith", body.x, body.y, { face, lean: pump * 2.8, crouch: Math.max(0, pump) * 0.6, twist: pump * 0.06, left: { x: grip.x, y: grip.y - 2.4 }, right: { x: grip.x, y: grip.y + 2.4 }, feet: body.feet });
         this.bellowsPump = Math.max(0, pump);
         continue;
       }
       if (i === 3) {
         // waiting a turn, watching the work
         const idle = standing(bx, by, face, this.time, 3);
+        const since = (this.time % 7.3) - 4;
+        breather(idle, idle.x, idle.y, { rest: clamp(Math.min(since, 2.6 - since) / 0.5, 0, 1), since, n: Math.floor(this.time / 7.3) }, "left");
         drawBody(ctx, this.atlas, "smith", idle.x, idle.y, idle);
         continue;
       }
-      const { u: t, rest } = labour(this.time + (i % 2) * 0.546, 0, 1.2); // two at one anvil take turns
-      const hold = beside(bx, by, face, 10, -5);
-      // tongs from the left hand to the bar
-      ctx.strokeStyle = "#2f2c2a";
-      ctx.lineWidth = 1.1;
-      ctx.beginPath();
-      for (const o of [-0.8, 0.8]) {
-        ctx.moveTo(hold.x + o, hold.y);
-        ctx.lineTo(wx + fy * 5 - o * 0.6, wy - fx * 5 - fy * 1.5);
-      }
-      ctx.stroke();
-      overheadBlow(ctx, this.atlas, "smith", { x: bx, y: by, face, u: t, rest, at: { x: wx, y: wy }, left: hold, tool: () => this.atlas.draw(ctx, hammer, 0, 0, 1.1) });
+      const w = shift(this.time + (i % 2) * beat * 0.5, 0, 1.3);
+      const t = w.u;
+      const hold = beside(bx, by, face, 10 - w.rest * (i ? 2 : 0), -5);
+      // one holds the bar, and rolls it over while the hammers rest
+      if (i === 0 || w.rest < 0.4) tongs(ctx, hold, { x: wx + fy * 6, y: wy - fx * 5 - fy * 1.2 });
+      strike(ctx, this.atlas, "smith", "sledge", i ? w : { ...w, rest: 0 }, { x: bx, y: by, face, at: { x: wx, y: wy }, left: hold, idle: i ? 0 : w.rest, tool: () => this.atlas.draw(ctx, hammer, 0, 0, 1.1) });
       const prev = last[i] ?? t;
       if (prev < STRIKE_AT && t >= STRIKE_AT && s.settings.particles && this.particles.length < MAX_PARTICLES - 50) {
         for (let c = 0; c < 6; c++) {
