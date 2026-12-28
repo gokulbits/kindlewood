@@ -519,8 +519,8 @@ function bigJobs(): Job[] {
     if (sk.station.kind === "rock") (sk.nodes ?? []).forEach((n, seed) => jobs.push({ kind: "rock", name: `rock_${n.id}`, w: ROCK_W * RES, h: ROCK_H * RES, seed, color: n.color }));
   (skills.find((s) => s.kind === "gathering")?.nodes ?? []).forEach((n, seed) =>
     jobs.push({ kind: "tree", name: `canopy_${n.id}`, w: TREE_SIZE * RES, h: TREE_SIZE * RES, seed, id: n.id, color: n.color }));
-  for (const { name, color } of swords) jobs.push({ kind: "sword", name, w: SWORD_W * SWORD_RES, h: SWORD_H * SWORD_RES, seed: 0, color });
   for (const { name, seed, look, part } of enemyParts()) jobs.push({ kind: "part", name, w: part.w * PART_RES, h: part.h * PART_RES, seed, look, part: part.id });
+  for (const { name, color } of swords) jobs.push({ kind: "sword", name, w: SWORD_W * SWORD_RES, h: SWORD_H * SWORD_RES, seed: 0, color });
   return jobs;
 }
 
