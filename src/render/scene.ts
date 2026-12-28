@@ -1706,8 +1706,10 @@ export class Scene {
     this.gpu.lightSteps = this.lowFx ? 0 : this.quality >= 2 ? 24 : 16;
     this.placeOccluders(s);
     if (this.fireLit > 0) {
-      L(CAMPFIRE.x, CAMPFIRE.y, 330 * this.fireBoost * flick, 0xff9f58, this.fireLit * 0.9, { h: 26, skip: 16 });
-      L(CAMPFIRE.x, CAMPFIRE.y, 110 * flick, 0xffa058, this.fireLit * 0.1, { h: 26, skip: 16 });
+      // the camp brightens and dims with the flames themselves
+      const burn = 0.7 + 0.3 * (this.gpu.nature?.fire.strength ?? flick);
+      L(CAMPFIRE.x, CAMPFIRE.y, 350 * this.fireBoost * burn, 0xff9f58, this.fireLit * 0.66 * burn, { h: 26, skip: 16 });
+      L(CAMPFIRE.x, CAMPFIRE.y, 110 * burn, 0xffa058, this.fireLit * 0.1, { h: 26, skip: 16 });
     }
     for (const sk of skills) {
       if (!skillUnlocked(s, sk.id)) continue;
@@ -1792,7 +1794,7 @@ export class Scene {
     const t = this.time;
     if (glowOnly) {
       if (this.fireLit > 0) {
-        ctx.globalAlpha = this.fireLit;
+        ctx.globalAlpha = this.fireLit * 0.5;
         this.glow(ctx, x, y, (1.5 + this.dark) * this.fireBoost);
         ctx.globalAlpha = 1;
       }
@@ -1803,7 +1805,7 @@ export class Scene {
     this.fireLit = clamp(this.fireLit + (this.dark > 0 ? 1 : -1) * Math.min(0.05, this.fireDt) * 0.4, 0, 1);
     const lit = this.fireLit;
     if (hearth) {
-      hearth.burn(0.62 + 0.38 * lit, Math.sqrt(this.fireBoost) * (0.8 + 0.2 * lit));
+      hearth.burn(0.62 + 0.38 * lit, Math.sqrt(this.fireBoost) * (0.8 + 0.2 * lit), Math.min(0.1, this.fireDt));
     }
     if (lit < 1 && !hearth) {
       // by day it's banked: grey ash over the coals and a thin curl of smoke
@@ -1843,7 +1845,7 @@ export class Scene {
     // smoke drifting off on the breeze, and the odd spark
     if (t - this.smokeAt >= 0.35) {
       this.smokeAt = t;
-      this.smoke.push({ x: x + (Math.random() - 0.5) * 6, y: y - 10, life: 0 });
+      this.smoke.push({ x: x + (Math.random() - 0.5) * 6, y: y - (hearth ? 38 * boost : 10), life: 0 });
       if (this.smoke.length > 14) this.smoke.shift();
       if (Math.random() < 0.5 * lit) {
         this.spawn({ x: x + (Math.random() - 0.5) * 10, y, z: 14, vx: (Math.random() - 0.7) * 20, vy: -12 - Math.random() * 14, vz: 70 + Math.random() * 60, g: 30, max: 1 + Math.random(), frame: "spark", scale: 0.2 + Math.random() * 0.15 });

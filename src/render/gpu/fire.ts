@@ -20,26 +20,38 @@ const FRAG = `${HEAD}
 in vec2 vC;
 out vec4 fragColor;
 uniform vec4 uFire;
+uniform vec4 uWhim;
 ${COMMON}
-float n(vec2 p) { return texture(uNoise, p).r; }
-float soften(float a, float b, float k) {
-  float h = clamp(0.5 + 0.5 * (a - b) / k, 0.0, 1.0);
-  return mix(b, a, h) + k * h * (1.0 - h);
-}
+float n(vec2 p) { return textureLod(uNoise, p, 0.0).r; }
 
-/** One flame, above zero inside it. Everything that shapes it travels up it, so it flows instead of boiling on the spot. */
-float tongue(vec2 q, float tall, float wide, float seed, float t, float blow) {
-  float y = -q.y / tall;
-  float up = clamp(y, 0.0, 1.4);
-  float x = q.x / wide - (blow * 0.75 + 0.12 + 0.16 * sin(t * 0.9 + seed * 9.0)) * up * up;
-  // slow bends climbing the flame, wider the higher they get
-  x += (n(vec2(seed, y * 0.13 - t * 0.3)) - 0.5) * 3.4 * smoothstep(0.0, 1.0, up);
-  // round where it sits on the wood, drawn out to a point
-  float body = sqrt(clamp((y + 0.3) / 0.55, 0.0, 1.0)) * pow(max(0.0, 1.0 - y), 0.85);
-  // gaps rising through it split the top into licks that tear free
-  float gap = n(vec2(x * 0.1 + seed * 1.7, y * 0.17 - t * 0.44));
-  // rounded off in the middle, or a bright seam runs up it
-  return body - (sqrt(x * x + 0.03) - 0.17) * 1.08 - (gap - 0.34) * 2.3 * smoothstep(0.05, 0.9, up) - smoothstep(0.85, 1.25, y);
+/** Noise read along a slant that never lands on the same line of the tile twice, so nothing climbing repeats. */
+float wild(float x, float climb) { return n(vec2(x * 0.851 - climb * 0.525, x * 0.525 + climb * 0.851)); }
+
+/** One curtain of flame seen from the front: x across, up from the wood, both in world units. Gives how much it glows. */
+float curtain(float x, float up, float wide, float tall, float seed, float t, float blow) {
+  // it has moods of its own: taller, lower, leaning, nearly out
+  float mood = wild(seed * 7.0, t * 0.13);
+  tall *= 0.55 + 0.95 * mood;
+  float h = up / tall;
+  if (h < -0.1 || h > 1.5) return 0.0;
+  float k = max(h, 0.0);
+  // the pattern is carried upward, faster the higher it gets
+  float climb = up / 95.0 * (1.0 - 0.18 * k) - t * 0.52;
+  x -= (blow * 16.0 + 3.0 + (wild(seed * 3.0, t * 0.09 + 0.5) - 0.5) * 46.0) * k * k;
+  // big slow swings, then the small curls that ride on them
+  x += (wild(x / 260.0 + seed, climb * 0.4) - 0.5) * wide * 3.0 * smoothstep(0.0, 1.1, k);
+  x += (wild(x / 74.0 + seed * 2.3, climb) - 0.5) * wide * 1.5 * smoothstep(0.05, 0.8, k);
+  float side = abs(x) / wide;
+  // each spot along the wood sends up its own tongue, and they rise and drop
+  float fuel = wild(x / 80.0 + seed * 3.7, t * 0.17) * 2.1 - 0.2;
+  float f = (1.0 - side * side) * smoothstep(-0.1, 0.16, h) - k / max(fuel, 0.08) * 0.95;
+  // holes and threads: gas burns only where it meets the air
+  float thread = wild(x / 40.0 + seed * 5.1, climb * 1.4);
+  f += (thread - 0.5) * 1.5 * smoothstep(0.0, 0.6, k);
+  float fine = wild(x / 21.0 + seed * 1.3, climb * 2.1);
+  float skin = smoothstep(0.0, 0.3, f) * (1.0 - 0.45 * k);
+  float vein = smoothstep(0.4, 0.6, thread) * 0.55 + smoothstep(0.42, 0.62, fine) * 0.45;
+  return skin * (0.16 + 0.5 * vein) * (0.45 + 0.55 * smoothstep(0.0, 0.2, h)) + smoothstep(0.3, 0.95, f) * 0.22;
 }
 
 void main() {
@@ -50,58 +62,94 @@ void main() {
   // coals: a crust with the glow coming and going in its cracks
   float r = length(p);
   float coal = smoothstep(21.0, 5.0, r);
-  float crust = texture(uNoise, p / 58.0 + 0.4).b;
+  float crust = textureLod(uNoise, p / 58.0 + 0.4, 0.0).b;
   float breath = 0.6 + 0.4 * sin(t * 1.3 + n(p / 90.0) * 14.0);
   float hot = coal * smoothstep(0.56, 0.36, crust) * (0.45 + 0.55 * breath) * (0.55 + 0.45 * heat);
   vec3 col = mix(vec3(0.62, 0.1, 0.02), vec3(1.0, 0.55, 0.16), hot) * hot;
   float cover = hot * 0.7;
 
-  // Looking down, a flame rises toward you, so it's drawn leaning up the picture and downwind.
-  // One big flame with smaller ones round it, melted together so there are no seams.
+  // Flames are thin sheets of burning gas you can see through. Five curtains stand one behind
+  // another across the wood, and a pixel adds up the glow of all the ones in front of it.
   float reach = size * (0.55 + 0.45 * heat);
-  float blow = gust(uFire.xy);
-  float f = -1.0;
-  for (int i = 0; i < 5; i++) {
-    float k = float(i);
-    float seed = 0.13 + k * 0.217;
-    float swell = n(vec2(seed * 3.1, t * 0.11 + k * 0.3));
-    vec2 root = i == 0 ? vec2(0.0, 6.0) : vec2(k * 7.4 - 18.5, 2.0 + 6.0 * sin(k * 2.6)) * reach;
-    float tall = (i == 0 ? 58.0 : 14.0 + 46.0 * swell) * reach * (0.8 + 0.4 * swell);
-    f = soften(f, tongue(p - root, tall, (i == 0 ? 14.0 : 6.5 + 4.0 * swell) * reach, seed, t, blow), 0.1);
+  float glow = 0.0;
+  if (abs(p.x) < 60.0 && p.y < 24.0) {
+    float blow = gust(uFire.xy) + uWhim.y;
+    for (int i = 0; i < 5; i++) {
+      float k = float(i) - 2.0;
+      float mid = 1.0 - 0.13 * k * k;
+      // the middle ones are widest and tallest
+      glow += curtain(p.x - (sin(k * 2.2) * 4.0 + uWhim.w * (1.0 - 0.3 * k)) * reach, 5.0 + k * 4.0 * reach - p.y, 17.0 * uWhim.z * reach * mid, 50.0 * uWhim.x * reach * mid, 0.17 + 0.23 * float(i), t, blow);
+    }
   }
-  float high = clamp((6.0 - p.y) / (58.0 * reach), 0.0, 1.0);
-  // see-through at the rim and down by the wood, solid in the middle
-  float a = smoothstep(0.0, 0.3, f) * smoothstep(20.0, 5.0, p.y);
-  // hottest low in the middle, with darker folds drifting up through it
-  float fold = n(vec2(p.x / 60.0 + 0.3, p.y / 130.0 + t * 0.4)) - 0.5;
-  float glow = clamp(f, 0.0, 1.0) * (1.05 - 0.7 * high) + fold * 0.9 * smoothstep(0.1, 0.5, f);
-  vec3 flame = mix(vec3(0.78, 0.13, 0.02), vec3(1.0, 0.38, 0.05), smoothstep(0.0, 0.2, glow));
-  flame = mix(flame, vec3(1.0, 0.58, 0.13), smoothstep(0.16, 0.48, glow));
-  flame = mix(flame, vec3(1.0, 0.82, 0.42), smoothstep(0.48, 0.95, glow));
-  col = mix(col, flame, a);
-  cover = max(cover, a * 0.8);
+  // never cut off by the edge of the picture
+  glow *= smoothstep(84.0, 66.0, -p.y);
+  // thin gas shows red, deep gas runs through orange to yellow
+  vec3 flame = 1.0 - exp(-glow * vec3(3.0, 1.12, 0.24));
+  float a = 1.0 - exp(-glow * 2.2);
+  col = col * (1.0 - a) + flame;
+  cover = max(cover, a * 0.92);
 
   // warm light on what's around it, dying away before the edge of the picture
   float d = length(vC);
-  float halo = pow(max(0.0, 1.0 - d), 2.4) * (0.15 + 0.1 * heat) * (0.9 + 0.2 * n(vec2(0.7, t * 0.35)));
+  float halo = pow(max(0.0, 1.0 - d), 2.4) * (0.15 + 0.1 * heat) * uWhim.x;
   col += vec3(1.0, 0.42, 0.12) * halo * (1.0 - a);
   fragColor = vec4(col, cover);
 }`;
 
+/** Something that wanders: it picks a new place at odd moments and drifts there. */
+class Whim {
+  at: number;
+  private to: number;
+  private left = 0;
+  constructor(
+    private pick: () => number,
+    private wait: [number, number],
+    /** share of the way it goes in a second */
+    private quick: number,
+  ) {
+    this.at = this.to = pick();
+  }
+  step(dt: number): number {
+    this.left -= dt;
+    if (this.left <= 0) {
+      this.to = this.pick();
+      this.left = this.wait[0] + Math.random() * (this.wait[1] - this.wait[0]);
+    }
+    return (this.at += (this.to - this.at) * (1 - Math.exp(-this.quick * dt)));
+  }
+}
+
+const about = (mid: number, by: number) => () => mid + (Math.random() + Math.random() - 1) * by;
+
 export class Fire {
   readonly mesh: Mesh<Geometry, Shader>;
   private set_: UniformGroup;
+  // mostly it just varies; now and then a log catches and it flares, or it sinks for a moment
+  private surge = new Whim(() => (Math.random() < 0.14 ? 1.3 + Math.random() * 0.15 : Math.random() < 0.14 ? 0.68 : about(0.98, 0.2)()), [0.35, 2.2], 3.2);
+  private lean = new Whim(about(0, 0.7), [0.8, 3.5], 1.4);
+  private spread = new Whim(about(1, 0.22), [0.7, 3], 1.8);
+  private shift = new Whim(about(0, 6), [0.6, 2.8], 1.6);
 
   constructor(weather: Weather, x: number, y: number) {
-    this.set_ = new UniformGroup({ uFire: { value: new Float32Array([x, y, 1, 1]), type: "vec4<f32>" } });
+    this.set_ = new UniformGroup({
+      uFire: { value: new Float32Array([x, y, 1, 1]), type: "vec4<f32>" },
+      /** how strong it is this moment, how far it leans, how broad, and which side burns best */
+      uWhim: { value: new Float32Array([1, 0, 1, 0]), type: "vec4<f32>" },
+    });
     const geometry = new Geometry({ attributes: { aPosition: new Float32Array([-1, -1, 1, -1, 1, 1, -1, -1, 1, 1, -1, 1]) } });
     this.mesh = weatherMesh(weather, geometry, VERT, FRAG, { fire: this.set_ });
   }
 
+  /** How strong it is at the moment, about 1. The light it throws goes by this too. */
+  get strength(): number {
+    return this.surge.at;
+  }
+
   /** How fiercely it burns, 0 to 1, and how big it's grown. */
-  burn(heat: number, size: number): void {
+  burn(heat: number, size: number, dt: number): void {
     const u = this.set_.uniforms.uFire as Float32Array;
     u[2] = heat;
     u[3] = size;
+    (this.set_.uniforms.uWhim as Float32Array).set([this.surge.step(dt), this.lean.step(dt), this.spread.step(dt), this.shift.step(dt)]);
   }
 }
