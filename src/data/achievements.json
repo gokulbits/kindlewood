@@ -508,9 +508,9 @@
     {
       "id": "trials_4",
       "name": "Nothing Left to Prove",
-      "desc": "Complete 150 trials",
+      "desc": "Complete 100 trials",
       "stat": "trialsWon",
-      "value": 150
+      "value": 100
     },
     {
       "id": "depth_1",

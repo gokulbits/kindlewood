@@ -147,7 +147,7 @@ for v, n in [(2, "Blue Glint"), (3, "Violet Hum"), (4, "Golden Whisper")]:
     add(f"rarity_{v}", n, f"Own {['', '', 'a rare', 'an epic', 'a legendary'][v]} relic", "bestRarity", v)
 add("relic_max", "Polished to a Shine", "Upgrade a relic to level 10", "relicMaxLevel", 10)
 
-for i, (v, n) in enumerate([(1, "Up for It"), (10, "Trial Hardened"), (50, "Glutton for Trouble"), (150, "Nothing Left to Prove")]):
+for i, (v, n) in enumerate([(1, "Up for It"), (10, "Trial Hardened"), (50, "Glutton for Trouble"), (100, "Nothing Left to Prove")]):
     add(f"trials_{i+1}", n, f"Complete {v} trial{'s' if v > 1 else ''}", "trialsWon", v)
 
 for i, (v, n) in enumerate([(7, "Into the Deepwild"), (11, "Deep Footing"), (21, "Lost to the Map"), (41, "Where Maps End")]):
