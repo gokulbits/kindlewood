@@ -2,11 +2,12 @@
 import { rnd } from "./paint";
 import { Relief, fbm, noise, rgb } from "./relief";
 import type { Rgb } from "./relief";
+import { growLow } from "./undergrowth";
 
 /** Trees are grown on this many units square; the crown reaches about 88 from the middle. */
 export const TREE_SIZE = 200;
 
-export const CONIFERS = new Set(["pine", "frostpine"]);
+export const CONIFERS = new Set(["pine", "frostpine", "fir"]);
 
 /** Game colours are bright so skills tell apart; real leaves are duller and yellower. */
 export function leafy(color: string): Rgb {
@@ -22,6 +23,7 @@ export function leafy(color: string): Rgb {
 
 export function growTree(id: string, color: string, seed: number, res: number): Relief {
   const t = new Relief(TREE_SIZE * res, TREE_SIZE * res, res);
+  if (growLow(t, id, seed)) return t;
   if (CONIFERS.has(id)) conifer(t, leafy(color), seed, id === "frostpine");
   else broadleaf(t, leafy(color), seed, id);
   return t;

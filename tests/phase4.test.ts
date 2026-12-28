@@ -87,9 +87,10 @@ describe("relics", () => {
   it("drop from kills through an accumulator and fill free slots", () => {
     const s = newGame(0);
     const zone = zoneAt(2)!;
-    relicDrops(s, zone, 1 / relicConfig.dropChance / 2, 0);
+    const fights = 1 / (relicConfig.dropChance * (1 + relicConfig.tierChance * zone.index));
+    relicDrops(s, zone, fights / 2, 0);
     expect(s.relics.owned.length).toBe(0);
-    relicDrops(s, zone, 1 / relicConfig.dropChance, 0);
+    relicDrops(s, zone, fights, 0);
     expect(s.relics.owned.length).toBe(1);
     expect(s.relics.owned[0].tier).toBe(3);
     expect(equippedRelics(s).length).toBe(1);

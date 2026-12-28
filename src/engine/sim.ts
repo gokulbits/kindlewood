@@ -119,6 +119,10 @@ export interface PlanEntry {
   building: string;
 }
 
+/** Can be crafted or gathered. The rest only drops from fights, so it can't be made to order. */
+const makeable = (id: string) => itemById.get(id)?.category !== "rare";
+const usesDrops = (r: RecipeDef) => Object.keys(r.inputs).some((k) => k !== FUEL && !makeable(k));
+
 /**
  * What the next unbuilt skill building still needs, including the chain behind it
  * (a sword needs bars, bars need ore). Auto modes make these first and auto-sell keeps them.
@@ -146,7 +150,6 @@ export function buildPlan(s: GameState): Map<string, PlanEntry> {
   // auto stops making once better tiers open, so without this the upgrades stall for days
   else {
     // drops can't be made to order, so an upgrade short on one would hold the slot forever
-    const makeable = (id: string) => !!recipeFor.get(id) || skills.some((k) => k.nodes?.some((n) => n.item === id));
     let up: { name: string; gold: Decimal; items: Record<string, number> } | null = null;
     for (const b of buildings) {
       if (b.maxLevel === 1 || buildingMaxed(s, b)) continue;
@@ -157,12 +160,27 @@ export function buildPlan(s: GameState): Map<string, PlanEntry> {
     if (up) for (const [id, q] of Object.entries(up.items)) want(id, q, up.name, 0);
   }
   // counter gear for the zones the fighter has reached, once its recipe is open
+  const forCounters = new Map<string, number>();
   for (let i = 0; i <= Math.min(s.stats.bestZone + 1, handmadeZoneCount); i++) {
     const it = wards.find((w) => w.ward === zoneAt(i)?.hazard);
     const r = it && recipeFor.get(it.id);
-    if (!it || !r || have(it.id) >= 1 || (s.skills[r.skill]?.level ?? 1) < r.level) continue;
+    if (!it || !r || have(it.id) >= 1) continue;
+    for (const [k, q] of Object.entries(r.inputs)) forCounters.set(k, (forCounters.get(k) ?? 0) + q);
+    if ((s.skills[r.skill]?.level ?? 1) < r.level) continue;
     want(it.id, 1, it.name, 0);
   }
+  // then one better weapon and one better set of armour, if the drops for it are in hand
+  if (skillUnlocked(s, "combat"))
+    for (const list of [weapons, armors]) {
+      const owned = bestOwned(s, list);
+      for (let i = list.length - 1; i >= 0 && list[i] !== owned; i--) {
+        const r = recipeFor.get(list[i].id);
+        if (!r || !skillUnlocked(s, r.skill) || (s.skills[r.skill]?.level ?? 1) < r.level) continue;
+        if (!Object.entries(r.inputs).every(([k, q]) => k === FUEL || makeable(k) || have(k) - (forCounters.get(k) ?? 0) >= q)) continue;
+        want(list[i].id, 1, list[i].name, 0);
+        break;
+      }
+    }
   // then whatever visitors are waiting on
   for (const o of s.orders.open) want(o.item, o.qty, `${o.who}'s order`, 0);
   // and the patrons' commissions
@@ -198,7 +216,8 @@ function autoNode(s: GameState, open: NodeDef[], plan?: Map<string, PlanEntry>):
   // don't starve the crafters: silver ore is no good to a smith who can't smelt it yet,
   // so top up the best ore they can use before going back to the best node
   // a kitchen wants wheat and carrots long after better crops open, so check every one in use
-  const best = open[open.length - 1];
+  // coal comes up with every ore anyway, so only dig for it alone when asked to
+  const best = [...open].reverse().find((n) => !open.some((o) => o.byproduct?.item === n.item)) ?? open[open.length - 1];
   const used = craftInputs(s, p);
   // crops already in the ground count too. The kitchen empties its crop just before each harvest, so
   // by stock alone the farm replanted that one forever and the brewery never got its own
@@ -306,9 +325,19 @@ export function currentRecipe(s: GameState, skillId: string, plan?: Map<string, 
   const held = s.autoHold[skillId];
   if (held?.left > 0) {
     const r = open.find((x) => x.id === held.id);
-    if (r && maxCraftable(s, r).gte(1)) return r;
+    if (r && maxCraftable(s, r).gte(1) && gearLeft(s, r, plan) > 0) return r;
   }
   return autoRecipe(s, open, plan);
+}
+
+/**
+ * How many more of a recipe auto should make. Counter gear and anything made from drops stops at what's
+ * needed: holding the pick for 20 s turned every frost shard in camp into nineteen of the same mail.
+ */
+function gearLeft(s: GameState, r: RecipeDef, plan?: Map<string, PlanEntry>): number {
+  const id = r.output.item;
+  if (!usesDrops(r) && !itemById.get(id)?.ward) return Infinity;
+  return Math.max(1, (plan ?? buildPlan(s)).get(id)?.qty ?? 0) - (s.inventory[id]?.toNumber() ?? 0);
 }
 
 function autoRecipe(s: GameState, open: RecipeDef[], plan?: Map<string, PlanEntry>): RecipeDef | undefined {
@@ -319,6 +348,8 @@ function autoRecipe(s: GameState, open: RecipeDef[], plan?: Map<string, PlanEntr
   open = open.filter((r) => !isWard(r));
   const p = plan ?? buildPlan(s);
   for (let i = open.length - 1; i >= 0; i--) if (planWants(s, p, open[i].output.item) && maxCraftable(s, open[i]).gte(1)) return open[i];
+  // filler never burns rare drops: twenty spare mails in a row left no frost shards for the next sword
+  open = open.filter((r) => !usesDrops(r));
   // filler crafting only uses what's left over after the plan, or joinery turned the planks a
   // building was waiting on into crates as fast as they were made
   // wait for a few crafts' worth before moving up, or a smith flips bar, mail, bar, mail as each bar lands
@@ -433,7 +464,7 @@ export function clickCraft(s: GameState, skillId: string): CraftResult | { error
   const recipe =
     currentRecipe(s, skillId) ??
     (s.selection[skillId] === "auto"
-      ? unlockedRecipes(s, skillId).filter((r) => !itemById.get(r.output.item)?.ward && maxCraftable(s, r).gte(1)).at(-1)
+      ? unlockedRecipes(s, skillId).filter((r) => !itemById.get(r.output.item)?.ward && !usesDrops(r) && maxCraftable(s, r).gte(1)).at(-1)
       : undefined);
   if (!recipe) return { error: "Nothing to craft: gather more materials." };
   const m = computeMods(s);
@@ -441,7 +472,9 @@ export function clickCraft(s: GameState, skillId: string): CraftResult | { error
   const can = maxCraftable(s, recipe).floor();
   const n = Math.min(Math.floor(clickPower(m, skillId) * globalMult(m)), can.toNumber());
   if (n < 1) return { error: `Need ${describeInputs(recipe)}` };
-  const xp = craft(s, recipe, n, xpMult(m, skillId) * craftXpBoost(m));
+  // one craft's XP a tap, like a swing of the axe: a better ladle makes more stew, not more practice.
+  // Paying for the whole batch gave cooks hundreds of times their helpers' XP
+  const xp = craft(s, recipe, n, xpMult(m, skillId) * craftXpBoost(m), Math.min(1, globalMult(m) / n));
   s.stats.clicks++;
   return { recipe, crafts: n, xp };
 }
@@ -668,6 +701,7 @@ export function advance(s: GameState, dt: number): void {
     const r = currentRecipe(s, sk.id, plan);
     if (!r) continue;
     let n = Decimal.min(D(rate * dt), maxCraftable(s, r));
+    if (s.selection[sk.id] === "auto") n = Decimal.min(n, D(Math.max(0, gearLeft(s, r, plan))));
     // auto filler stops at the plan's share, even partway through a tick
     if (s.selection[sk.id] === "auto" && !planWants(s, plan, r.output.item)) n = Decimal.min(n, D(Math.max(0, Math.floor(spareCrafts(s, r, plan)))));
     if (n.lte(0)) continue;

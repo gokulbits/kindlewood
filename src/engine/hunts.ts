@@ -9,6 +9,7 @@ import type { Mods } from "./modifiers";
 import { computeMods, globalMult, xpMult } from "./modifiers";
 import { COMBAT, combatStats, eat, enemyDps, foodHealAvailable } from "./combat";
 import { buffEffects } from "./buffs";
+import { bestCraftWorth } from "./commissions";
 import { addRelic, rollRelic } from "./relics";
 import { hashInt } from "./rng";
 import type { GameState } from "./state";
@@ -23,10 +24,14 @@ export const HUNTS = {
   /** the first one shows up soon after Combat 60 */
   first: 120,
   /** an elite is its zone's usual beast, only much tougher */
-  hpMult: 45,
-  attackMult: 1.4,
+  hpMult: 300,
+  attackMult: 1.5,
   goldMult: 150,
-  xpMult: 60,
+  xpMult: 300,
+  /** the bounty is at least this many seconds of what the camp's best craft would sell for */
+  bountySeconds: 600,
+  /** mid-fight there's only time to snatch bites: food heals up to this share of max HP a second */
+  eatRate: 0.05,
 };
 
 export interface TraitDef {
@@ -128,6 +133,8 @@ export interface HuntOdds {
   killTime: number;
   /** HP lost per second after regen */
   bleed: number;
+  /** HP per second food makes up while it lasts */
+  eats: number;
   /** HP all the food on hand would heal */
   food: number;
   /** seconds the fighter lasts with the food on hand */
@@ -141,13 +148,18 @@ export function huntOdds(s: GameState, e: Elite, m: Mods = computeMods(s)): Hunt
   const t = countered(s, e) ? null : e.trait;
   const attack = st.attack * (t === "ironhide" ? 0.5 : 1);
   const maxHp = st.maxHp * (t === "crushing" ? 0.5 : 1);
-  const regen = t === "venom" ? 0 : st.regen;
+  const regen = t === "venom" ? 0 : st.regen * (maxHp / st.maxHp);
   const hit = enemyDps(foe, st.defense) * (t === "savage" ? 2 : 1);
   const killTime = (foe.hp * (1 - e.done)) / Math.max(1e-9, attack);
   const bleed = Math.max(0, hit - regen);
   const food = foodHealAvailable(s, m);
-  const lasts = bleed > 0 ? (food + maxHp * s.hunts.hp) / bleed : Infinity;
-  return { attack, maxHp, killTime, bleed, food, lasts, ready: lasts >= killTime };
+  const eats = Math.min(bleed, maxHp * HUNTS.eatRate);
+  const hp = maxHp * s.hunts.hp;
+  // eating slows the bleeding until the food runs out, then it's down to what HP is left
+  const fed = eats > 0 ? food / eats : 0;
+  const net = bleed - eats;
+  const lasts = bleed <= 0 ? Infinity : net * fed >= hp ? hp / net : fed + (hp - net * fed) / bleed;
+  return { attack, maxHp, killTime, bleed, eats, food, lasts, ready: lasts >= killTime };
 }
 
 export function startHunt(s: GameState): string | null {
@@ -164,6 +176,11 @@ export function stopHunt(s: GameState): void {
   s.hunts.hunting = false;
 }
 
+/** Gold for beating the elite: its own purse, or a bounty worth a while of the camp's work. */
+export function eliteGold(s: GameState, e: Elite, m: Mods): number {
+  return Math.max(eliteFoe(e).gold * globalMult(m), bestCraftWorth(s, m) * HUNTS.bountySeconds);
+}
+
 function slay(s: GameState, e: Elite, m: Mods): void {
   const h = s.hunts;
   const foe = eliteFoe(e);
@@ -173,7 +190,7 @@ function slay(s: GameState, e: Elite, m: Mods): void {
   h.hunting = false;
   h.hp = 1;
   h.next = HUNTS.every;
-  addGold(s, D(foe.gold * globalMult(m)));
+  addGold(s, D(eliteGold(s, e, m)));
   addXp(s, COMBAT, foe.xp * xpMult(m, COMBAT));
   addRelic(s, rollRelic(s, e.zone + 1), e.name);
   events.push({ type: "eliteSlain", name: e.name });
@@ -182,15 +199,15 @@ function slay(s: GameState, e: Elite, m: Mods): void {
 function fight(s: GameState, e: Elite, dt: number, m: Mods): void {
   const h = s.hunts;
   const o = huntOdds(s, e, m);
-  const step = Math.min(dt, o.killTime);
+  const step = Math.min(dt, o.killTime, o.lasts);
   e.done = Math.min(1, e.done + (step * o.attack) / eliteFoe(e).hp);
   const hurt = o.bleed * step;
   if (hurt > 0) {
-    const fed = Math.min(hurt, o.food);
+    const fed = Math.min(o.eats * step, o.food);
     if (fed > 0) eat(s, fed, m, 1);
     h.hp -= (hurt - fed) / o.maxHp;
   }
-  if (h.hp <= 1e-9) {
+  if (h.hp <= 1e-6) {
     // beaten back: the fighter limps home to rest, and the elite keeps its wounds
     h.hp = 1;
     h.hunting = false;

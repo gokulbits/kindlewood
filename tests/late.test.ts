@@ -7,7 +7,7 @@ import { computeMods, yieldMult } from "../src/engine/modifiers";
 import { MAX_LEVEL, levelForXp, levelProgress, xpForLevel, xpTable } from "../src/engine/xp";
 import { masteryOf, masteryRank, rankCost } from "../src/engine/mastery";
 import { HUNTS, countered, huntOdds, startHunt } from "../src/engine/hunts";
-import { WORKS, canRaise, contribute, raiseStage, workById, workItemErrors } from "../src/engine/works";
+import { WORKS, canRaise, contribute, raiseStage, workById, workItemErrors, workLoad } from "../src/engine/works";
 import { COMMISSIONS, SEAL_SHOP, buySeal, chainRate, fulfil, sealLevel } from "../src/engine/commissions";
 import { useItem } from "../src/engine/buffs";
 import { rekindle } from "../src/engine/prestige";
@@ -61,8 +61,8 @@ describe("mastery", () => {
     expect(levelForXp(sk.forestry.xp)).toBe(40);
     expect(levelProgress(sk.forestry.xp)).toBeCloseTo(0.5, 1);
     expect(sk.mining.xp).toBe(xpForLevel(MAX_LEVEL));
-    // 0.1 + 0.115 of the XP for 99 buys two ranks on either curve
-    expect(masteryOf((save.mastery as Record<string, number>).mining).rank).toBe(2);
+    // 0.05 + 0.055 + 0.0605 + 0.0666 of the XP for 99 buys four ranks on either curve
+    expect(masteryOf((save.mastery as Record<string, number>).mining).rank).toBe(4);
   });
 });
 
@@ -71,8 +71,8 @@ describe("elite hunts", () => {
     const s = camp();
     setLevel(s, "combat", HUNTS.needLevel);
     s.stats.bestZone = 3;
-    s.inventory.steel_sword = D(1);
-    s.inventory.steel_mail = D(1);
+    s.inventory.glimmer_sword = D(1);
+    s.inventory.glimmer_mail = D(1);
     s.inventory.salmon = D(1e6);
     return s;
   }
@@ -89,6 +89,7 @@ describe("elite hunts", () => {
     advanceBulk(s, HUNTS.first + 1);
     const e = s.hunts.elite!;
     expect(e).toBeTruthy();
+    e.trait = "ironhide"; // slower without a boost, but no deadlier
     expect(startHunt(s)).toBeNull();
     const gold = s.gold;
     advanceBulk(s, 3600);
@@ -115,8 +116,8 @@ describe("elite hunts", () => {
     const e = s.hunts.elite!;
     // a fighter far too weak for it
     setLevel(s, "combat", 60);
-    delete s.inventory.steel_sword;
-    delete s.inventory.steel_mail;
+    delete s.inventory.glimmer_sword;
+    delete s.inventory.glimmer_mail;
     e.zone = 5;
     expect(huntOdds(s, e).ready).toBe(false);
     startHunt(s);
@@ -154,13 +155,16 @@ describe("great works", () => {
     const w = workById.get("lighthouse")!;
     const st = w.stages[0];
     const [a, b] = Object.keys(st.items);
-    s.inventory[a] = D(st.items[a] / 2);
-    expect(contribute(s, "lighthouse")).toBe(st.items[a] / 2);
+    // goods go by the cartload
+    const la = workLoad(computeMods(s), a);
+    const lb = workLoad(computeMods(s), b);
+    s.inventory[a] = D((st.items[a] / 2) * la);
+    expect(contribute(s, "lighthouse")).toBe((st.items[a] / 2) * la);
     expect(canRaise(s, "lighthouse")).toMatch(/goods/);
-    s.inventory[a] = D(st.items[a]);
-    s.inventory[b] = D(st.items[b]);
+    s.inventory[a] = D(st.items[a] * la);
+    s.inventory[b] = D(st.items[b] * lb);
     contribute(s, "lighthouse");
-    expect(s.inventory[a].toNumber()).toBe(st.items[a] / 2);
+    expect(s.inventory[a].toNumber()).toBe((st.items[a] / 2) * la);
     expect(canRaise(s, "lighthouse")).toMatch(/gold/);
     s.gold = D(st.gold);
     expect(canRaise(s, "lighthouse")).toMatch(/troph/);

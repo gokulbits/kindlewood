@@ -57,7 +57,7 @@
       "from": "mining",
       "inputQty": 2,
       "fuel": 5,
-      "fuelStep": 1,
+      "fuelStep": 0,
       "valueMult": 2.8
     }
   }

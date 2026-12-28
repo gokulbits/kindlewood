@@ -1,7 +1,7 @@
 // Master commissions: once a crafting skill reaches 60, patrons send big contracts for the camp's
 // best work, several items at once, with a day to deliver. They pay in seals, kept through
 // rekindling and replanting, which buy master tools and decorations from the seal shop.
-import { FUEL, itemById, recipeFor, skillById, skills } from "./content";
+import { FUEL, deepNode, itemById, parseDeep, recipeFor, skillById, skills } from "./content";
 import type { Effect } from "./content";
 import { D } from "./num";
 import type { Decimal } from "./num";
@@ -10,7 +10,7 @@ import type { Mods } from "./modifiers";
 import { growSpeed, plotCount } from "./farm";
 import { hashInt } from "./rng";
 import type { GameState } from "./state";
-import { addGold, events, itemPrice, skillUnlocked, unlockedRecipes } from "./sim";
+import { addGold, deepTiersOpen, events, itemPrice, skillUnlocked, unlockedRecipes } from "./sim";
 
 export const COMMISSIONS = {
   needLevel: 60,
@@ -24,6 +24,8 @@ export const COMMISSIONS = {
   workSeconds: 15 * 60,
   /** gold on top: market price × this */
   priceMult: 4,
+  /** most of one item a line can ask for; saves don't hold more */
+  maxQty: 1e15,
 };
 
 const CRAFTS = ["joinery", "smithing", "cooking", "brewing"];
@@ -85,8 +87,9 @@ export function chainRate(s: GameState, m: Mods, item: string, depth = 0): numbe
     }
     return rate;
   }
+  const d = parseDeep(item);
   for (const sk of skills) {
-    const node = sk.nodes?.find((n) => n.item === item);
+    const node = d ? (d.skill === sk.id && d.tier <= deepTiersOpen(s, sk.id) ? deepNode(sk.id, d.tier) : undefined) : sk.nodes?.find((n) => n.item === item);
     if (!node) continue;
     if (!skillUnlocked(s, sk.id) || (s.skills[sk.id]?.level ?? 1) < node.level) return 0;
     if (sk.station.kind === "field") return autoRate(m, sk.id) > 0 && node.grow ? (plotCount(m) * (node.yield ?? 6) * yieldMult(m, sk.id) * growSpeed(m)) / node.grow : 0;
@@ -98,11 +101,19 @@ export function chainRate(s: GameState, m: Mods, item: string, depth = 0): numbe
 /** The best few recipes a skill can make and keep supplied (tools aside), with how fast. */
 function makeable(s: GameState, m: Mods, skill: string) {
   return unlockedRecipes(s, skill)
-    .filter((r) => itemById.get(r.output.item)?.category !== "tools" && !r.id.startsWith("deep_"))
+    .filter((r) => itemById.get(r.output.item)?.category !== "tools")
     .map((r) => ({ r, rate: chainRate(s, m, r.output.item) }))
     .filter((x) => x.rate > 0)
-    .sort((a, b) => b.r.level - a.r.level)
+    .sort((a, b) => b.r.level - a.r.level || itemById.get(b.r.output.item)!.value - itemById.get(a.r.output.item)!.value)
     .slice(0, 4);
+}
+
+/** Market gold per second from the crafting line worth the most right now, helpers only. */
+export function bestCraftWorth(s: GameState, m: Mods): number {
+  let best = 0;
+  for (const k of CRAFTS)
+    if (skillUnlocked(s, k)) for (const x of makeable(s, m, k)) best = Math.max(best, x.rate * itemPrice(s, m, x.r.output.item).toNumber());
+  return best;
 }
 
 function makeCommission(s: GameState): Commission | null {
@@ -116,7 +127,7 @@ function makeCommission(s: GameState): Commission | null {
   for (let i = 0; i < count; i++) {
     const list = makeable(s, m, crafts[(start + i) % crafts.length]);
     const { r, rate } = list[Math.floor(roll(s, 3 + i) * list.length)];
-    const qty = Math.round(Math.min(1e6, Math.max(10, rate * COMMISSIONS.workSeconds * (0.8 + roll(s, 9 + i) * 0.4))));
+    const qty = Math.round(Math.min(COMMISSIONS.maxQty, Math.max(10, rate * COMMISSIONS.workSeconds * (0.8 + roll(s, 9 + i) * 0.4))));
     items.push({ item: r.output.item, qty });
   }
   const p = PATRONS[Math.floor(roll(s, 20) * PATRONS.length)];

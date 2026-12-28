@@ -151,9 +151,9 @@
     {
       "id": "levels_9",
       "name": "Every Skill, Every Level",
-      "desc": "Total level 594 in one camp",
+      "desc": "Total level 990 in one camp",
       "stat": "totalLevel",
-      "value": 594
+      "value": 990
     },
     {
       "id": "maxed_1",
@@ -171,7 +171,7 @@
     },
     {
       "id": "maxed_3",
-      "name": "The Full Six",
+      "name": "Six of the Best",
       "desc": "6 skills at level 99 at once",
       "stat": "maxedSkills",
       "value": 6
@@ -270,9 +270,9 @@
     {
       "id": "skills_2",
       "name": "Whole Camp",
-      "desc": "Unlock all six skills",
+      "desc": "Unlock all ten skills",
       "stat": "skillsUnlocked",
-      "value": 6
+      "value": 10
     },
     {
       "id": "rekindles_1",
@@ -466,7 +466,7 @@
     {
       "id": "rarity_3",
       "name": "Violet Hum",
-      "desc": "Own a epic relic",
+      "desc": "Own an epic relic",
       "stat": "bestRarity",
       "value": 3
     },
@@ -508,9 +508,9 @@
     {
       "id": "trials_4",
       "name": "Nothing Left to Prove",
-      "desc": "Complete 150 trials",
+      "desc": "Complete 100 trials",
       "stat": "trialsWon",
-      "value": 150
+      "value": 100
     },
     {
       "id": "depth_1",

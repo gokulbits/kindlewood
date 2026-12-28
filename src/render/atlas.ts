@@ -1,11 +1,14 @@
 import { items, skills } from "../engine/content";
 import { WEAR_SIZE, wearFrames } from "./wear";
-import { RES } from "./carve";
+import { RES, SWORD_H, SWORD_W } from "./carve";
 import type { Carved, Job, Pixels } from "./carve";
 import { carveAll } from "./carving";
 import { grain, light, rnd, shade } from "./paint";
 import { enemyFrames } from "./beasts";
+import type { EnemyLook } from "./beasts";
 import { bakeCtx } from "./bake";
+import { PART_RES, creatureParts } from "./creatures";
+import type { Part } from "./creatures";
 import { CONIFERS, TREE_SIZE, leafy } from "./foliage";
 import { Relief, fbm, noise, inflate } from "./relief";
 import type { Finish } from "./relief";
@@ -13,9 +16,6 @@ import { bodyFrames } from "./body";
 import { anvil, bench, bucket, firepit, fishBody, furnace, hammer, jetty, logpile, stake, tent } from "./props";
 import { oreChip } from "./ore";
 import type { Sculpt } from "./props";
-
-/** Enemy sprites are painted on this many world units square. */
-export const ENEMY_SIZE = 64;
 
 /**
  * Every sprite is drawn once at boot into a single atlas canvas and blitted with drawImage.
@@ -42,6 +42,16 @@ const sculpted = (units: number, sculpt: Sculpt, finish?: Finish): Painter => (g
   t.paint(g, finish);
 };
 
+/** Sculpted at three times the size and shrunk, for thin things whose slanting edges would show as steps. */
+const fine = (units: number, sculpt: Sculpt, finish?: Finish): Painter => (g, w, h) => {
+  const big = document.createElement("canvas");
+  big.width = w * 3;
+  big.height = h * 3;
+  sculpted(units, sculpt, finish)(big.getContext("2d")!, big.width, big.height);
+  g.imageSmoothingQuality = "high";
+  g.drawImage(big, 0, 0, w, h);
+};
+
 /** A flat painting given some body. */
 const raised = (units: number, paint: Painter, fat = 5): Painter => (g, w, h) => {
   paint(g, w, h);
@@ -51,6 +61,13 @@ const raised = (units: number, paint: Painter, fat = 5): Painter => (g, w, h) =>
 /** Axe lying along +x from its grip. */
 /** Metal colours tools come in, one per smithing tier. Tinted tool frames are named `axe@<colour>`. */
 export const METALS = [...new Set(items.filter((i) => i.category === "tools").map((i) => i.color))];
+
+/** Swords by the metal they were forged from, as `sword@<colour>`. */
+export const SWORDS = [...new Set(items.filter((i) => i.equip?.slot === "weapon").map((i) => i.color))];
+
+/** Fine enough that the long slant of the edge doesn't show as steps. */
+const SWORD_RES = 8;
+const swords = ["", ...SWORDS].map((c) => ({ name: c ? `sword@${c}` : "sword", color: c || "#8d949c" }));
 
 const TOOL_INK = "rgba(30,18,8,0.45)";
 
@@ -309,21 +326,6 @@ const paintSoftShadow: Painter = (g, w, h) => {
   g.fillRect(0, 0, w, h);
 };
 
-const paintSword: Painter = (g, w, h) => {
-  g.fillStyle = "#6b4a2e";
-  g.fillRect(0, h * 0.4, w * 0.22, h * 0.2);
-  g.fillStyle = "#c9a04a";
-  g.fillRect(w * 0.2, h * 0.15, w * 0.06, h * 0.7);
-  g.fillStyle = "#dfe6ec";
-  g.beginPath();
-  g.moveTo(w * 0.26, h * 0.36);
-  g.lineTo(w * 0.9, h * 0.36);
-  g.lineTo(w, h * 0.5);
-  g.lineTo(w * 0.9, h * 0.64);
-  g.lineTo(w * 0.26, h * 0.64);
-  g.fill();
-};
-
 const paintPick: Painter = (g, w, h) => tintPick("#9aa1a8")(g, w, h);
 /** Where the pick's point ends, as a fraction of the frame from the grip and from the middle. */
 export const PICK_TIP_X = 0.68;
@@ -387,11 +389,37 @@ const paintSign: Painter = (g, w, h) => {
   g.fillRect(w * 0.15, h * 0.35, w * 0.5, RES * 2);
 };
 
+/** A drop of water: see-through, darker at the rim, with the sky in it. */
 const paintDrop: Painter = (g, w, h) => {
-  g.fillStyle = "rgba(200,235,255,0.9)";
+  const r = w / 2;
+  const grd = g.createRadialGradient(r * 0.9, r * 0.9, 0, r, r, r);
+  grd.addColorStop(0, "rgba(176,204,212,0.35)");
+  grd.addColorStop(0.7, "rgba(126,162,176,0.6)");
+  grd.addColorStop(0.92, "rgba(66,100,116,0.75)");
+  grd.addColorStop(1, "rgba(50,84,100,0)");
+  g.fillStyle = grd;
+  g.fillRect(0, 0, w, h);
+  g.fillStyle = "rgba(246,252,255,0.95)";
   g.beginPath();
-  g.arc(w / 2, h / 2, w / 2, 0, Math.PI * 2);
+  g.ellipse(w * 0.36, h * 0.34, w * 0.13, h * 0.09, -0.7, 0, Math.PI * 2);
   g.fill();
+};
+
+/** A flying spark: a white-hot head on the +x end, cooling back along its tail. */
+const paintStreak: Painter = (g, w, h) => {
+  const body = (thick: number, stops: [number, string][]) => {
+    const grd = g.createLinearGradient(0, 0, w, 0);
+    for (const [o, c] of stops) grd.addColorStop(o, c);
+    g.fillStyle = grd;
+    g.beginPath();
+    g.moveTo(0, h / 2);
+    g.quadraticCurveTo(w * 0.7, h / 2 - thick, w - thick, h / 2 - thick);
+    g.arc(w - thick, h / 2, thick, -Math.PI / 2, Math.PI / 2);
+    g.quadraticCurveTo(w * 0.7, h / 2 + thick, 0, h / 2);
+    g.fill();
+  };
+  body(h * 0.46, [[0, "rgba(180,50,10,0)"], [0.6, "rgba(230,100,24,0.4)"], [1, "rgba(255,170,70,0.65)"]]);
+  body(h * 0.22, [[0.2, "rgba(255,170,80,0)"], [0.75, "rgba(255,214,140,0.9)"], [1, "rgba(255,250,232,1)"]]);
 };
 
 /** A puff of dry dust. */
@@ -467,7 +495,7 @@ const MARKS: [string, Painter][] = [
 ];
 
 /** Sculpted sprites come out already lit. */
-const SCULPTED = /^(wear_|bench$|tent$|logpile$|firepit$|dock$|anvil$|furnace$|bucket$|stake$|chip_\w+_ore$|chip_coal$|fish_|leaf_|chest_|head_|arm_|hand$|boot$|hammer)/;
+const SCULPTED = /^(wear_|bench$|tent$|logpile$|firepit$|dock$|anvil$|furnace$|bucket$|stake$|chip_\w+_ore$|chip_coal$|fish_|leaf_|chest_|head_|arm_|hand|boot|hammer|sword|spark$|drop$)/;
 
 /** Trees to a row in the pictures the forest shader reads. */
 const TREES_ACROSS = 5;
@@ -477,7 +505,12 @@ const NO_FINISH = new Set(["glow", "cloudshadow", "softshadow", "poof", "flame",
 
 const ROCK_W = 180;
 const ROCK_H = 150;
-const ENEMY_RES = 4;
+
+/** Every piece of every enemy, by the name its frame goes under. */
+const enemyParts = (() => {
+  let made: { name: string; seed: number; look: EnemyLook; part: Part }[] | null = null;
+  return () => (made ??= enemyFrames().flatMap(([name, look], i) => creatureParts(look, 100 + i).map((part) => ({ name: `${name}.${part.id}`, seed: 100 + i, look, part }))));
+})();
 
 /** The sculptures slow enough to be worth a background thread, slowest first. */
 function bigJobs(): Job[] {
@@ -486,9 +519,27 @@ function bigJobs(): Job[] {
     if (sk.station.kind === "rock") (sk.nodes ?? []).forEach((n, seed) => jobs.push({ kind: "rock", name: `rock_${n.id}`, w: ROCK_W * RES, h: ROCK_H * RES, seed, color: n.color }));
   (skills.find((s) => s.kind === "gathering")?.nodes ?? []).forEach((n, seed) =>
     jobs.push({ kind: "tree", name: `canopy_${n.id}`, w: TREE_SIZE * RES, h: TREE_SIZE * RES, seed, id: n.id, color: n.color }));
-  enemyFrames().forEach(([name, look], i) => jobs.push({ kind: "enemy", name, w: ENEMY_SIZE * ENEMY_RES, h: ENEMY_SIZE * ENEMY_RES, seed: 100 + i, look, units: ENEMY_SIZE }));
+  WILD.forEach((p, i) => jobs.push({ kind: "tree", name: p.name, w: CELL * p.size, h: CELL * p.size, seed: 40 + i, id: p.id, color: p.color }));
+  for (const { name, seed, look, part } of enemyParts()) jobs.push({ kind: "part", name, w: part.w * PART_RES, h: part.h * PART_RES, seed, look, part: part.id });
+  for (const { name, color } of swords) jobs.push({ kind: "sword", name, w: SWORD_W * SWORD_RES, h: SWORD_H * SWORD_RES, seed: 0, color });
   return jobs;
 }
+
+/**
+ * The wild wood round the camp: trees nobody fells and the plants under them, for the forest
+ * shader only. Each has its place in the tree sheets: column, row, and how much of a cell it takes.
+ */
+const WILD: { name: string; id: string; color: string; at: [number, number]; size: number }[] = [
+  { name: "canopy_wild_fir", id: "fir", color: "#4c7350", at: [4, 1], size: 1 },
+  { name: "canopy_wild_oak", id: "wild_oak", color: "#5d7f36", at: [0, 2], size: 1 },
+  { name: "under_fern", id: "fern", color: "#5d7f36", at: [1, 2], size: 0.5 },
+  { name: "under_shrub", id: "shrub", color: "#5d7f36", at: [1.5, 2], size: 0.5 },
+  { name: "under_bramble", id: "bramble", color: "#5d7f36", at: [1, 2.5], size: 0.5 },
+  { name: "under_bracken", id: "bracken", color: "#5d7f36", at: [1.5, 2.5], size: 0.5 },
+];
+const CELL = TREE_SIZE * RES;
+/** Rows in the tree sheets. */
+const TREES_DOWN = 3;
 
 let started: Promise<Carved[]> | null = null;
 
@@ -513,7 +564,7 @@ export class Atlas {
     const forestry = skills.find((s) => s.kind === "gathering");
     for (const c of [this.leaves, this.form]) {
       c.width = TREE_SIZE * RES * TREES_ACROSS;
-      c.height = TREE_SIZE * RES * Math.ceil((forestry?.nodes ?? []).length / TREES_ACROSS);
+      c.height = CELL * TREES_DOWN;
     }
     (forestry?.nodes ?? []).forEach((n) =>
       defs.push([`canopy_${n.id}`, TREE_SIZE, TREE_SIZE, null]));
@@ -522,7 +573,7 @@ export class Atlas {
     const BODY_RES = 4;
     defs.push(["axe", 26, 12, paintAxe, TOOL_RES]);
     defs.push(["hammer", 20, 10, sculpted(20, hammer("#8f979e"), { turns: true }), TOOL_RES]);
-    for (const [name, w, h, sculpt] of bodyFrames()) defs.push([name, w, h, sculpted(w, sculpt, { turns: true }), BODY_RES]);
+    for (const [name, w, h, sculpt] of bodyFrames()) defs.push([name, w, h, (name.startsWith("boot") || name.startsWith("hand") ? fine : sculpted)(w, sculpt, { turns: true }), BODY_RES]);
     defs.push(["bench", 176, 96, sculpted(176, bench), 3]);
     defs.push(["tent", 70, 56, sculpted(70, tent), 3]);
     defs.push(["logpile", 50, 40, sculpted(50, logpile), 3]);
@@ -544,9 +595,14 @@ export class Atlas {
       if (sk.station.kind === "rock") for (const n of sk.nodes ?? []) defs.push([`rock_${n.id}`, ROCK_W, ROCK_H, null]);
       if (sk.station.kind === "pond") for (const n of sk.nodes ?? []) defs.push([`fish_${n.id}`, 30, 14, sculpted(30, fishBody(n.color), { turns: true }), 3]);
     }
-    for (const [name] of enemyFrames()) defs.push([name, ENEMY_SIZE, ENEMY_SIZE, null, ENEMY_RES]);
-    for (const [name, paint] of wearFrames()) defs.push([name, WEAR_SIZE, WEAR_SIZE, raised(WEAR_SIZE, paint, 1.6), 4]);
-    defs.push(["sword", 30, 10, paintSword]);
+    const joints = new Map<string, Part>();
+    for (const { name, part } of enemyParts()) {
+      defs.push([name, part.w, part.h, null, PART_RES]);
+      joints.set(name, part);
+    }
+    // boots and gloves are worn on the feet and hands themselves (see body.ts)
+    for (const [name, paint] of wearFrames()) if (!/boots$|gloves$/.test(name)) defs.push([name, WEAR_SIZE, WEAR_SIZE, raised(WEAR_SIZE, paint, 1.6), 4]);
+    for (const { name } of swords) defs.push([name, SWORD_W, SWORD_H, null, SWORD_RES]);
     defs.push(["pick", 24, 14, paintPick, TOOL_RES]);
     for (const c of METALS) {
       defs.push([`axe@${c}`, 26, 12, tintAxe(c), TOOL_RES]);
@@ -559,12 +615,14 @@ export class Atlas {
     defs.push(["bucket", 26, 26, sculpted(26, bucket), 4]);
     defs.push(["stake", 16, 16, sculpted(16, stake), 5]);
     defs.push(["sign", 40, 30, paintSign]);
-    defs.push(["drop", 5, 5, paintDrop]);
+    defs.push(["drop", 5, 5, paintDrop, 5]);
+    defs.push(["streak", 14, 4, paintStreak, 5]);
     defs.push(["poof", 40, 40, paintPoof]);
     defs.push(["softshadow", 100, 100, paintSoftShadow]);
     for (const [name, paint] of MARKS) defs.push([name, MARK, MARK, paint]);
 
-    // shelf packing
+    // shelf packing, tallest first so the shelves fill up: plenty of phones stop at 4096 pixels
+    defs.sort((a, b) => b[2] * (b[4] ?? RES) - a[2] * (a[4] ?? RES));
     const W = 2048;
     const pad = 2;
     let x = 0;
@@ -592,14 +650,21 @@ export class Atlas {
       // GPU-backed atlas for the grain pass was the slow part of boot
       // tools pivot at their grip, everything else at the centre
       const base = name.split("@")[0];
-      const grip = base === "axe" || base === "hammer" || base === "sword" || base === "pick";
+      const grip = base === "axe" || base === "hammer" || base === "pick";
       this.frames.set(name, { x: fx, y: fy, w, h, ax: grip ? 0 : w / 2, ay: h / 2, ...(res !== RES ? { res } : {}) });
+      const joint = joints.get(name);
+      if (joint) {
+        const f = this.frames.get(name)!;
+        f.ax = (joint.turns ? joint.ax : joint.w - joint.ax) * res;
+        f.ay = joint.ay * res;
+      }
+      if (base === "sword") this.frames.get(name)!.ax = 5.6 * res;
       if (!paint) continue;
       const finish = w0 >= 40 && h0 >= 24 && !NO_FINISH.has(name) && !SCULPTED.test(name);
       const c = document.createElement("canvas");
       c.width = w;
       c.height = h;
-      const g = c.getContext("2d", { willReadFrequently: finish })!;
+      const g = c.getContext("2d", { willReadFrequently: finish || base.startsWith("wear_") })!;
       paint(g, w, h);
       // bigger props get the same light and grain so everything sits in one painted world
       if (finish) {
@@ -617,6 +682,15 @@ export class Atlas {
     const put = (c: HTMLCanvasElement, p: Pixels, x: number, y: number) => bakeCtx(c).putImageData(new ImageData(p.data, p.w, p.h), x, y);
     const order = bigJobs().map((j) => j.name);
     for (const { name, pic, edge, leaves, form } of all) {
+      const wild = WILD.find((p) => p.name === name);
+      if (wild && leaves && form) {
+        const x = wild.at[0] * CELL;
+        const y = wild.at[1] * CELL;
+        put(this.leaves, leaves, x, y);
+        put(this.form, form, x, y);
+        this.trees.set(name, { x, y, w: pic.w, h: pic.h, ax: pic.w / 2, ay: pic.h / 2, res: pic.w / TREE_SIZE });
+        continue;
+      }
       const f = this.frames.get(name)!;
       put(this.canvas, pic, f.x, f.y);
       if (edge) this.edges.set(name, edge);

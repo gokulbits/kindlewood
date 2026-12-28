@@ -4,7 +4,9 @@ import { itemIcon } from "../render/icons";
 import { fmt, fmtInt, fmtTime } from "../engine/num";
 import { itemById } from "../engine/content";
 import { computeMods } from "../engine/modifiers";
-import { EXPEDITIONS, TRIPS, collectExpedition, crewSlots, destOpen, expeditionById, expeditionsOpen, haulOf, sendExpedition } from "../engine/expeditions";
+import { campIncome } from "../engine/income";
+import { EXPEDITIONS, TRIPS, collectExpedition, crewSlots, destOpen, expeditionById, expeditionsOpen, haulOf, sendExpedition, tripGold } from "../engine/expeditions";
+import type { ExpeditionDef } from "../engine/expeditions";
 import { toast } from "./toast";
 
 interface TripRow {
@@ -12,11 +14,14 @@ interface TripRow {
   fill: HTMLElement;
   left: HTMLElement;
   btn: HTMLButtonElement;
+  /** item id -> its count in the haul */
+  loot: Map<string, HTMLElement>;
 }
 
 export class TripsPanel extends KeyedPanel {
   private rows: TripRow[] = [];
   private sendBtns: HTMLButtonElement[] = [];
+  private pays: { d: ExpeditionDef; el: HTMLElement }[] = [];
   private free = h("span", { class: "badge" });
 
   protected structureKey(): string {
@@ -28,12 +33,13 @@ export class TripsPanel extends KeyedPanel {
     const s = this.game.state;
     this.rows = [];
     this.sendBtns = [];
+    this.pays = [];
     if (!expeditionsOpen(s)) {
       this.el.append(h("p", { class: "small muted" }, "Once the Training Yard is up, you can send crews out on trips to far places. They come back hours later with materials, gold and sometimes a relic, even while you're away."));
       return;
     }
     this.el.append(
-      h("p", { class: "small" }, "Send a crew to a far place. They're gone for hours, offline included, and bring back that place's materials, gold and maybe a relic. Longer trips pay a little better for the time."),
+      h("p", { class: "small" }, "Send a crew to a far place. They're gone for hours, offline included, and bring back that place's materials, gold and maybe a relic. Longer trips bring a little more gold and goods for the time. The gold depends on how well the camp is doing when you collect."),
     );
 
     // out on the road
@@ -43,13 +49,11 @@ export class TripsPanel extends KeyedPanel {
       const fill = h("div", { class: "xpbar-fill" });
       const left = h("span", { class: "muted small" });
       const btn = h("button", { class: "btn btn-primary", onclick: () => this.collect(i) }, "Collect") as HTMLButtonElement;
-      const haul = haulOf(s, t);
+      const counts = new Map(d.loot.map((l) => [l.item, h("span")]));
       const loot = h(
         "div",
         { class: "trip-loot" },
-        ...Object.entries(haul.items).map(([id, q]) =>
-          h("span", { class: "trip-item", title: itemById.get(id)?.name ?? id }, h("img", { src: itemIcon(id), alt: "" }), fmtInt(q.toNumber(), s.settings.notation)),
-        ),
+        ...[...counts].map(([id, n]) => h("span", { class: "trip-item", title: itemById.get(id)?.name ?? id }, h("img", { src: itemIcon(id), alt: "" }), n)),
       );
       out.append(
         h(
@@ -60,7 +64,7 @@ export class TripsPanel extends KeyedPanel {
           h("div", { class: "row-between" }, loot, btn),
         ),
       );
-      this.rows.push({ i, fill, left, btn });
+      this.rows.push({ i, fill, left, btn, loot: counts });
     });
     if (!s.expeditions.trips.length) out.append(h("p", { class: "small muted" }, "Nobody's out right now."));
     this.el.append(out);
@@ -68,7 +72,9 @@ export class TripsPanel extends KeyedPanel {
     // places to go
     for (const d of EXPEDITIONS) {
       if (!destOpen(s, d)) continue;
-      const card = h("section", { class: "card" }, h("div", { class: "card-head" }, h("h3", {}, d.name), h("span", { class: "badge" }, `${fmt(d.gold, s.settings.notation)} gold/h`)));
+      const pay = h("span", { class: "badge" });
+      this.pays.push({ d, el: pay });
+      const card = h("section", { class: "card" }, h("div", { class: "card-head" }, h("h3", {}, d.name), pay));
       card.append(
         h("p", { class: "small" }, d.desc),
         h(
@@ -91,7 +97,9 @@ export class TripsPanel extends KeyedPanel {
 
   protected refresh(): void {
     const s = this.game.state;
-    const slots = crewSlots(computeMods(s));
+    const m = computeMods(s);
+    const income = campIncome(s);
+    const slots = crewSlots(m);
     const busy = s.expeditions.trips.length;
     setText(this.free, `${busy} of ${slots} out`);
     for (const r of this.rows) {
@@ -102,8 +110,11 @@ export class TripsPanel extends KeyedPanel {
       toggleClass(r.fill, "done", done);
       setText(r.left, done ? "back at camp" : `back in ${fmtTime(t.left)}`);
       setDisabled(r.btn, !done);
+      // the haul grows with the camp until it's collected
+      for (const [id, q] of Object.entries(haulOf(s, t, m, income).items)) setText(r.loot.get(id)!, fmtInt(q, s.settings.notation));
     }
     for (const b of this.sendBtns) setDisabled(b, busy >= slots);
+    for (const p of this.pays) setText(p.el, `${fmt(tripGold(p.d, m, income), s.settings.notation)} gold/h`);
   }
 
   private send(dest: string, hours: number): void {
@@ -116,7 +127,7 @@ export class TripsPanel extends KeyedPanel {
     const s = this.game.state;
     const name = expeditionById.get(s.expeditions.trips[i]?.dest ?? "")?.name;
     const haul = collectExpedition(s, i);
-    if (haul) toast(`Haul from ${name}: +${fmt(haul.gold, s.settings.notation)} gold and ${Object.keys(haul.items).length} kinds of goods${haul.relic ? ", and a relic!" : "."}`, "good", undefined, 5000);
+    if (haul) toast(`Haul from ${name}: +${fmt(haul.gold, s.settings.notation)} gold and ${Object.keys(haul.items).length} kinds of goods${haul.relics > 1 ? `, and ${haul.relics} relics!` : haul.relics ? ", and a relic!" : "."}`, "good", undefined, 5000);
     this.game.drainEvents();
     this.update();
   }

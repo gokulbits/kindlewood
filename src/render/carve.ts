@@ -1,22 +1,25 @@
 // The big sculptures: each a job that can run on any thread, with pixels as the answer.
-import { fur, paintEnemy } from "./beasts";
 import type { EnemyLook } from "./beasts";
 import { scratch } from "./bake";
+import { PART_RES, blade, creatureParts } from "./creatures";
 import { sculptFloor } from "./floors";
 import type { ArenaTheme } from "./floors";
 import { TREE_SIZE, growTree } from "./foliage";
 import { lode, packLode, veined } from "./ore";
 import { rnd } from "./paint";
-import { HIDES, Relief, inflate, stone } from "./relief";
+import { Relief, stone } from "./relief";
 
 /** atlas pixels per sprite unit, keeps things crisp on hi-dpi */
 export const RES = 2;
+export const SWORD_W = 38;
+export const SWORD_H = 12;
 
 /** `w` and `h` are in pixels. */
 export type Job = { name: string; w: number; h: number; seed: number } & (
   | { kind: "tree"; id: string; color: string }
   | { kind: "rock"; color: string }
-  | { kind: "enemy"; look: EnemyLook; units: number }
+  | { kind: "part"; look: EnemyLook; part: string }
+  | { kind: "sword"; color: string }
   | { kind: "floor"; theme: ArenaTheme; R: number }
 );
 
@@ -39,16 +42,21 @@ export interface Carved {
 type Ctx = CanvasRenderingContext2D;
 const pixels = (g: Ctx, w: number, h: number): Pixels => ({ w, h, data: g.getImageData(0, 0, w, h).data as Uint8ClampedArray<ArrayBuffer> });
 
-const HIDE_OF: Partial<Record<EnemyLook["plan"], keyof typeof HIDES>> = { lizard: "scales", wyrm: "scales", golem: "rock", crawler: "shell", humanoid: "cloth" };
-
 export function carve(job: Job): Carved {
   const { name, w, h, seed } = job;
   const g = scratch(w, h);
-  if (job.kind === "enemy") {
-    paintEnemy(job.look, seed)(g, w, h);
-    const { plan } = job.look;
-    if (plan === "beast") fur(g, w, h, seed);
-    inflate(g, w, h, w / job.units, 7, HIDE_OF[plan] && HIDES[HIDE_OF[plan]]);
+  if (job.kind === "part") {
+    const part = creatureParts(job.look, seed).find((p) => p.id === job.part)!;
+    const t = new Relief(w, h, PART_RES);
+    part.sculpt(t);
+    if (!part.turns) t.mirror();
+    t.paint(g, { turns: part.turns });
+    return { name, pic: pixels(g, w, h) };
+  }
+  if (job.kind === "sword") {
+    const t = new Relief(w, h, w / SWORD_W);
+    blade(t, SWORD_H / 2, 4, SWORD_W - 0.6, 1.55, job.color);
+    t.paint(g, { turns: true });
     return { name, pic: pixels(g, w, h) };
   }
   if (job.kind === "floor") {

@@ -242,7 +242,7 @@ export function sanitizeSave(raw: unknown, now: number, prev?: GameState): { sta
   s.stats = {
     lifetimeGold: f.dec("stats.lifetimeGold", st.lifetimeGold, D(0)),
     clicks: f.num("stats.clicks", st.clicks, 0, 0, Number.MAX_SAFE_INTEGER, true),
-    crafts: f.num("stats.crafts", st.crafts, 0, 0, Number.MAX_SAFE_INTEGER),
+    crafts: f.num("stats.crafts", st.crafts, 0, 0, 1e300),
     playSeconds: f.num("stats.playSeconds", st.playSeconds, 0, 0, 1e12),
     offlineSeconds: f.num("stats.offlineSeconds", st.offlineSeconds, 0, 0, 1e12),
     kills: f.num("stats.kills", st.kills, prev?.stats.kills ?? 0, 0, 1e15),
@@ -410,7 +410,7 @@ export function sanitizeSave(raw: unknown, now: number, prev?: GameState): { sta
         start: {
           gold: f.dec("trials.active.start.gold", st0.gold, s.stats.lifetimeGold),
           levels: f.num("trials.active.start.levels", st0.levels, 0, 0, 100_000, true),
-          crafts: f.num("trials.active.start.crafts", st0.crafts, s.stats.crafts, 0, Number.MAX_SAFE_INTEGER),
+          crafts: f.num("trials.active.start.crafts", st0.crafts, s.stats.crafts, 0, 1e300),
           kills: f.num("trials.active.start.kills", st0.kills, s.stats.kills, 0, 1e15),
         },
       };
@@ -439,7 +439,7 @@ export function sanitizeSave(raw: unknown, now: number, prev?: GameState): { sta
         who: f.field(`orders.open.${i}.who`, o.who, z.string().max(40), "A visitor"),
         why: f.field(`orders.open.${i}.why`, o.why, z.string().max(80), ""),
         item,
-        qty: f.num(`orders.open.${i}.qty`, o.qty, 1, 1, 1e6, true),
+        qty: f.num(`orders.open.${i}.qty`, o.qty, 1, 1, ORDERS.maxQty, true),
         left: f.num(`orders.open.${i}.left`, o.left, ORDERS.lasts, 0, ORDERS.lasts),
       });
     });
@@ -598,7 +598,7 @@ function readLateGame(f: Fixer, root: Record<string, unknown>, s: GameState): vo
       const lines = (Array.isArray(o.items) ? o.items : []).flatMap((x, j) => {
         const l = f.obj(`commissions.open.${i}.items.${j}`, x);
         if (typeof l.item !== "string" || !itemById.has(l.item)) return [];
-        return [{ item: l.item, qty: f.num(`commissions.open.${i}.items.${j}.qty`, l.qty, 10, 1, 1e9, true) }];
+        return [{ item: l.item, qty: f.num(`commissions.open.${i}.items.${j}.qty`, l.qty, 10, 1, COMMISSIONS.maxQty, true) }];
       });
       if (!lines.length) return f.note(`commissions.open.${i}`, "asks for nothing known; dropped");
       c.open.push({

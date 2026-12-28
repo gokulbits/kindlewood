@@ -31,7 +31,7 @@ import {
   upgradeLocked,
 } from "../engine/sim";
 import { openGuide } from "./guide";
-import { combatStats, combatStatus, counterItem, currentFoe, fightOdds, foeOf, foodHealAvailable, visibleZones, zoneHazard, zoneUnlocked } from "../engine/combat";
+import { bossTooStrong, combatStats, combatStatus, counterItem, currentFoe, fightOdds, foeOf, foodHealAvailable, visibleZones, zoneHazard, zoneUnlocked } from "../engine/combat";
 import { MAX_LEVEL, levelProgress, xpForLevel } from "../engine/xp";
 import { masteryOf, perRank } from "../engine/mastery";
 import { CollectionSection, HuntSection, WorksSection } from "./late";
@@ -45,7 +45,8 @@ export interface Panel {
 /** Panels rebuild their DOM only when their structure key changes; otherwise they patch text. */
 export abstract class KeyedPanel implements Panel {
   el = h("div", { class: "panel-body" });
-  private key = "";
+  /** null until first built, so a panel whose list starts out empty still gets drawn */
+  private key: string | null = null;
   constructor(protected game: Game) {}
   protected abstract structureKey(): string;
   protected abstract build(): void;
@@ -392,12 +393,13 @@ export class SkillsPanel extends KeyedPanel {
       const status = combatStatus(s, m);
       const foe = currentFoe(s, zone);
       const verdict =
-        status === "outmatched" ? (foe.boss ? `${foe.name} guards the way on and is too strong for you. Level up or get better gear.` : "Too strong for you: no progress. Level up or get better gear.") :
+        status === "outmatched" ? "Too strong for you: no progress. Level up or get better gear." :
         status === "resting" ? "Out of food: resting between fights (slow)." :
         status === "tired" ? `Worn out: resting for ${fmtTime(s.combat.rest)} before the next fight. Fighters need a break after every ${fmtTime(combatConfig.rest.fightSeconds)} of fighting.` :
         foe.boss ? `Boss fight: ${foe.name}, about ${odds.killTime.toFixed(0)}s. When it winds up a big swing, tap the arena to dodge and counter.` :
         `Fighting ${foe.name}: ${odds.killTime.toFixed(1)}s per fight, ${odds.net > 0 ? `${fmt(odds.net, n)} HP of food per fight` : "no food needed"}.`;
-      setText(c.fight, status === "fighting" ? `${verdict} Stamina: ${fmtTime(s.combat.stamina)} until a rest.` : verdict);
+      const guard = bossTooStrong(s, zone, m) ? ` ${zone.boss?.name} guards the way on and is too strong for you yet. Level up or get better gear.` : "";
+      setText(c.fight, (status === "fighting" ? `${verdict} Stamina: ${fmtTime(s.combat.stamina)} until a rest.` : verdict) + guard);
       toggleClass(c.fight, "warn", status !== "fighting");
     } else setText(c.fight, "Resting at camp. Press Start fighting, or tap a zone below.");
     c.start.hidden = !!zone;
@@ -408,7 +410,7 @@ export class SkillsPanel extends KeyedPanel {
       const zst = combatStats(s, m, zone);
       const odds = fightOdds(zst, foeOf(s, zone));
       const ratio = odds.damage / zst.maxHp;
-      const risk = !odds.canWin ? "too strong" : ratio < 0.2 ? "easy" : ratio < 0.5 ? "fair" : "hard";
+      const risk = !odds.canWin ? "too strong" : bossTooStrong(s, zone, m) ? "boss too strong" : ratio < 0.2 ? "easy" : ratio < 0.5 ? "fair" : "hard";
       setText(z.info, zoneUnlocked(s, zone) ? `${kills < combatConfig.unlockKills ? `${kills}/${combatConfig.unlockKills}` : fmtInt(kills, n)} · ${risk}` : "");
       toggleClass(z.el, "danger", !odds.canWin);
     }

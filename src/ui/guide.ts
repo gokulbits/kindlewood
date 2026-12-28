@@ -47,13 +47,17 @@ const SECTIONS: Section[] = [
     id: "embers",
     title: "Embers",
     later: (s) => !prestigeRevealed(s),
-    points: ["Rekindle to start the camp over for embers. Levels go back to 1, but each ember speeds the whole camp up for good."],
+    points: [
+      "Rekindle to start the camp over for embers. Levels go back to 1, but each ember speeds the whole camp up for good.",
+      "Rekindle when you have a few minutes to play, not on your way out. A new camp earns nothing while you're away until it has helpers.",
+    ],
   },
   {
     id: "relics",
     title: "Relics",
     later: (s) => !relicsRevealed(s),
-    points: ["Relics drop from fights. Equip them in Relics; they stay when you rekindle."],
+    points: ["Relics drop from fights, more often in deeper zones. Equip them in Relics; they stay when you rekindle.",
+      "When the bag is full, a rarer find takes the place of your weakest loose relic. Mark the ones you want with Keep."],
   },
   {
     id: "grove",

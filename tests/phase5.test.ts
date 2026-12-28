@@ -22,16 +22,17 @@ function withEmbers(earned: number) {
 }
 
 describe("replanting", () => {
-  it("shows up at the reveal line and pays sqrt(embers / base) seeds", () => {
+  it("shows up at the reveal line and pays seeds for the embers earned", () => {
     expect(groveRevealed(withEmbers(groveConfig.revealEmbers - 1))).toBe(false);
     expect(groveRevealed(withEmbers(groveConfig.revealEmbers))).toBe(true);
     expect(pendingSeeds(withEmbers(9_999)).toNumber()).toBe(0);
     expect(pendingSeeds(withEmbers(10_000)).toNumber()).toBe(1);
-    expect(pendingSeeds(withEmbers(160_000)).toNumber()).toBe(4);
+    expect(pendingSeeds(withEmbers(100_000)).toNumber()).toBe(1);
+    expect(pendingSeeds(withEmbers(102_000)).toNumber()).toBe(2);
   });
 
   it("resets embers and research but keeps relics, trials, rekindle count and lifetime stats", () => {
-    const s = withEmbers(40_000);
+    const s = withEmbers(120_000);
     s.research[research[0].id] = 3;
     s.gold = D(1e9);
     s.prestige.cycleGold = D(1e15);
@@ -52,7 +53,7 @@ describe("replanting", () => {
     expect(s.relics.dust).toBe(77);
     expect(s.trials.completed.bare_hands).toBe(2);
     expect(s.stats.lifetimeGold.toNumber()).toBe(1e15);
-    expect(s.stats.lifetimeEmbers.toNumber()).toBe(40_000);
+    expect(s.stats.lifetimeEmbers.toNumber()).toBe(120_000);
     expect(replant(s, 2000)).toBeNull();
   });
 

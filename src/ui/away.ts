@@ -20,7 +20,7 @@ export function awayReport(s: GameState, sum: OfflineSummary): HTMLElement {
   const counted = sum.simulatedSeconds;
   const capped = counted < sum.awaySeconds - sum.owedSeconds;
   const when = h("p", { class: "away-when" }, `Gone ${fmtTime(sum.awaySeconds)}`);
-  if (capped) when.append(h("span", { class: "away-cap", title: `Offline time is capped at ${sum.capHours}h. Grove perks raise it.` }, `${fmtTime(counted)} counted`));
+  if (capped) when.append(h("span", { class: "away-cap", title: `Offline time is capped at ${sum.capHours}h. Research, grove perks and some relics raise it.` }, `${fmtTime(counted)} counted`));
   root.append(when);
   if (sum.owedSeconds > 0)
     root.append(h("p", { class: "small muted" }, `${fmtTime(sum.owedSeconds)} of it was already counted earlier, when this device's clock was set ahead.`));

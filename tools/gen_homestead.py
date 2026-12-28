@@ -23,18 +23,20 @@ def save(name, data):
 
 LEVELS = [1, 6, 12, 20, 30, 42, 55, 70, 85]
 NODE_XP = [5, 7, 10, 13, 17, 21, 26, 32, 40]
+# a crop's XP over its growing time must rise with each crop, or wheat is the best XP at every level
+CROP_XP = [5, 7, 11, 16, 22, 28, 37, 47, 60]
 
 CROPS = [
     # id, name, colour, value, seconds to grow
     ("wheat", "Wheat", "#e4c25a", 1.5, 40),
-    ("carrot", "Carrot", "#ee8a2e", 4, 60),
-    ("potato", "Potato", "#b98d55", 10, 90),
-    ("pumpkin", "Pumpkin", "#e9762b", 28, 130),
-    ("sunberry", "Sunberry", "#f4d03f", 85, 180),
-    ("emberpepper", "Emberpepper", "#d8342a", 250, 240),
-    ("frostmelon", "Frostmelon", "#9fd8e8", 750, 320),
-    ("starbean", "Starbean", "#a58cf0", 2300, 420),
-    ("heartroot", "Heartroot", "#c93a5a", 6900, 540),
+    ("carrot", "Carrot", "#ee8a2e", 4, 55),
+    ("potato", "Potato", "#b98d55", 10, 86),
+    ("pumpkin", "Pumpkin", "#e9762b", 28, 124),
+    ("sunberry", "Sunberry", "#f4d03f", 85, 168),
+    ("emberpepper", "Emberpepper", "#d8342a", 250, 212),
+    ("frostmelon", "Frostmelon", "#9fd8e8", 750, 279),
+    ("starbean", "Starbean", "#a58cf0", 2300, 353),
+    ("heartroot", "Heartroot", "#c93a5a", 6900, 450),
 ]
 
 HERBS = [
@@ -60,11 +62,11 @@ MEALS = [
      [{"type": "maxHpAdd", "add": 30}]),
     ("potato_bake", "Potato Bake", 16, {"potato": 3, "salmon": 1}, 60, 80, 26, "#d8b06a", 5 * MIN,
      [{"type": "defenseAdd", "add": 4}]),
-    ("pumpkin_pie", "Pumpkin Pie", 24, {"pumpkin": 2, "wheat": 4}, 140, 140, 40, "#e58a3a", 5 * MIN,
+    ("pumpkin_pie", "Pumpkin Pie", 24, {"pumpkin": 3, "wheat": 4}, 140, 140, 40, "#e58a3a", 5 * MIN,
      [{"type": "xpMult", "add": 0.1}]),
     ("pike_skewers", "Pike Skewers", 33, {"pike": 2, "sunberry": 2}, 360, 260, 60, "#c8644a", 5 * MIN,
      [{"type": "attackMult", "add": 0.15}]),
-    ("eel_curry", "Eel Curry", 44, {"mud_eel": 2, "emberpepper": 1}, 950, 480, 90, "#d2552c", 5 * MIN,
+    ("eel_curry", "Eel Curry", 44, {"mud_eel": 2, "emberpepper": 2}, 950, 480, 90, "#d2552c", 5 * MIN,
      [{"type": "attackMult", "add": 0.25}, {"type": "dropMult", "add": 0.1}]),
     ("frost_feast", "Frost Feast", 58, {"silverfin": 2, "frostmelon": 2}, 2800, 900, 130, "#9cd6e6", 5 * MIN,
      [{"type": "maxHpAdd", "add": 300}, {"type": "regenMult", "add": 0.5}]),
@@ -170,9 +172,8 @@ def main():
         "station": {"kind": "field", "x": -30, "y": 520},
         "nodes": [], "unlocks": gather_unlocks("farming", "farmhand", "farmhands", "Crops grow"), "synergy": [],
     }
-    for lvl, xp, (cid, name, col, val, grow) in zip(LEVELS, NODE_XP, CROPS):
-        # crops make up for their growing time with a bit more XP a harvest
-        farming["nodes"].append({"id": cid, "name": name, "level": lvl, "item": cid, "xp": round(xp * 1.3), "color": col, "grow": grow, "yield": 6})
+    for lvl, xp, (cid, name, col, val, grow) in zip(LEVELS, CROP_XP, CROPS):
+        farming["nodes"].append({"id": cid, "name": name, "level": lvl, "item": cid, "xp": xp, "color": col, "grow": grow, "yield": 6})
         items.append({"id": cid, "name": name, "kind": "resource", "category": "crops", "value": val, "color": col})
 
     herbalism = {
@@ -226,21 +227,29 @@ def main():
     save("recipes.json", recipes)
 
     new_up = {
-        "sharp_hoe": {"name": "Sharp Hoe", "baseCost": 300, "costGrowth": 1.55, "requires": {"skill": "farming", "level": 1},
+        "sharp_hoe": {"name": "Sharp Hoe", "desc": "Each tap on the field brings the crops on faster.",
+                      "baseCost": 300, "costGrowth": 1.55, "requires": {"skill": "farming", "level": 1},
                       "effects": [{"type": "clickPower", "skill": "farming", "add": 1}]},
-        "farmhand": {"name": "Hire a Farmhand", "baseCost": 900, "costGrowth": 3.2, "slotSkill": "farming",
+        "farmhand": {"name": "Hire a Farmhand", "desc": "Harvests and replants the plots, even while you're away, and helps them grow faster. Farming levels open more slots.",
+                     "baseCost": 900, "costGrowth": 3.2, "slotSkill": "farming",
                      "requires": {"skill": "farming", "level": 1}, "effects": [{"type": "autoRate", "skill": "farming", "add": 0.2}]},
-        "iron_skillet": {"name": "Iron Skillet", "baseCost": 1500, "costGrowth": 1.55, "requires": {"skill": "cooking", "level": 1},
+        "iron_skillet": {"name": "Iron Skillet", "desc": "+1 dish per click, while ingredients last.",
+                         "baseCost": 1500, "costGrowth": 1.55, "requires": {"skill": "cooking", "level": 1},
                          "effects": [{"type": "clickPower", "skill": "cooking", "add": 1}]},
-        "kitchen_hand": {"name": "Hire a Cook", "baseCost": 3000, "costGrowth": 3.2, "slotSkill": "cooking",
+        "kitchen_hand": {"name": "Hire a Cook", "desc": "+0.2 dishes per second on the selected recipe, while ingredients last. Cooking levels open more slots.",
+                         "baseCost": 3000, "costGrowth": 3.2, "slotSkill": "cooking",
                          "requires": {"skill": "cooking", "level": 1}, "effects": [{"type": "autoRate", "skill": "cooking", "add": 0.2}]},
-        "gathering_basket": {"name": "Gathering Basket", "baseCost": 1200, "costGrowth": 1.55, "requires": {"skill": "herbalism", "level": 1},
+        "gathering_basket": {"name": "Gathering Basket", "desc": "+1 bunch of herbs per click.",
+                             "baseCost": 1200, "costGrowth": 1.55, "requires": {"skill": "herbalism", "level": 1},
                              "effects": [{"type": "clickPower", "skill": "herbalism", "add": 1}]},
-        "herbalist": {"name": "Hire a Herbalist", "baseCost": 3000, "costGrowth": 3.2, "slotSkill": "herbalism",
+        "herbalist": {"name": "Hire a Herbalist", "desc": "+0.2 picks per second in the herb garden. Herbalism levels open more slots.",
+                      "baseCost": 3000, "costGrowth": 3.2, "slotSkill": "herbalism",
                       "requires": {"skill": "herbalism", "level": 1}, "effects": [{"type": "autoRate", "skill": "herbalism", "add": 0.2}]},
-        "long_ladle": {"name": "Long Ladle", "baseCost": 6000, "costGrowth": 1.55, "requires": {"skill": "brewing", "level": 1},
+        "long_ladle": {"name": "Long Ladle", "desc": "+1 brew per click, while ingredients last.",
+                       "baseCost": 6000, "costGrowth": 1.55, "requires": {"skill": "brewing", "level": 1},
                        "effects": [{"type": "clickPower", "skill": "brewing", "add": 1}]},
-        "brewer": {"name": "Hire a Brewer", "baseCost": 12000, "costGrowth": 3.2, "slotSkill": "brewing",
+        "brewer": {"name": "Hire a Brewer", "desc": "+0.2 brews per second on the selected recipe, while ingredients last. Brewing levels open more slots.",
+                   "baseCost": 12000, "costGrowth": 3.2, "slotSkill": "brewing",
                    "requires": {"skill": "brewing", "level": 1}, "effects": [{"type": "autoRate", "skill": "brewing", "add": 0.2}]},
     }
     upgrades = [u for u in upgrades if u["id"] not in new_up]
@@ -249,18 +258,24 @@ def main():
     save("upgrades.json", upgrades)
 
     new_b = [
-        {"id": "farmstead", "name": "Farmstead", "gold": 800, "items": {"birch_plank": 6, "copper_ore": 15},
+        {"id": "farmstead", "name": "Farmstead", "desc": "A few plots by the camp. Unlocks Farming.",
+         "gold": 800, "items": {"birch_plank": 6, "copper_ore": 15},
          "unlocksSkill": "farming", "goldGrowth": 1, "itemGrowth": 1, "maxLevel": 1, "effects": []},
-        {"id": "kitchen", "name": "Camp Kitchen", "gold": 2000, "items": {"copper_bar": 6, "wheat": 20},
+        {"id": "kitchen", "name": "Camp Kitchen", "desc": "A stove and a long table. Unlocks Cooking: meals that give the camp a boost.",
+         "gold": 2000, "items": {"copper_bar": 6, "wheat": 20},
          "unlocksSkill": "cooking", "goldGrowth": 1, "itemGrowth": 1, "maxLevel": 1, "effects": []},
-        {"id": "herb_garden", "name": "Herb Garden", "gold": 5000, "items": {"oak_plank": 10, "carrot": 30},
+        {"id": "herb_garden", "name": "Herb Garden", "desc": "Beds of wild herbs. Unlocks Herbalism, the first step to potions.",
+         "gold": 4500, "items": {"birch_plank": 10, "wheat": 30},
          "unlocksSkill": "herbalism", "goldGrowth": 1, "itemGrowth": 1, "maxLevel": 1, "effects": []},
-        {"id": "brewhouse", "name": "Brewery", "gold": 9000, "items": {"iron_bar": 8, "mint": 30},
+        {"id": "brewhouse", "name": "Brewery", "desc": "Copper stills and shelves of bottles. Unlocks Brewing: potions that give the camp a boost.",
+         "gold": 6500, "items": {"copper_bar": 15, "mint": 30},
          "unlocksSkill": "brewing", "goldGrowth": 1, "itemGrowth": 1, "maxLevel": 1, "effects": []},
         # planks and bars rather than wheat: once better crops open nobody's growing wheat any more
-        {"id": "fields", "name": "More Fields", "gold": 1500, "items": {"pine_plank": 15, "copper_bar": 4},
+        {"id": "fields", "name": "More Fields", "desc": "+1 farm plot per level.",
+         "gold": 1500, "items": {"pine_plank": 15, "copper_bar": 4},
          "goldGrowth": 3, "itemGrowth": 1.8, "maxLevel": 8, "effects": [{"type": "farmPlots", "add": 1}]},
-        {"id": "trail_lodge", "name": "Trail Lodge", "gold": 6000, "items": {"oak_plank": 20, "iron_bar": 6},
+        {"id": "trail_lodge", "name": "Trail Lodge", "desc": "+1 crew for trips per level.",
+         "gold": 6000, "items": {"oak_plank": 20, "iron_bar": 6},
          "goldGrowth": 4, "itemGrowth": 2, "maxLevel": 2, "effects": [{"type": "expeditionSlots", "add": 1}]},
     ]
     ids = {b["id"] for b in new_b}

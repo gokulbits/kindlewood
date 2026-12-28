@@ -13,8 +13,8 @@ def dump(name, data):
 
 # ---------- relics ----------
 relics = {
-    "dropChance": 0.0025,
-    "tierChance": 0.04,
+    "dropChance": 0.0012,
+    "tierChance": 0.25,
     "maxOwned": 60,
     "baseSlots": 3,
     "achievementsPerSlot": 15,
@@ -66,23 +66,25 @@ relics = {
 dump("relics.json", relics)
 
 # ---------- trials ----------
+# levels and kills have a ceiling (99 a skill, a fight every second and a half), so those trials
+# have a last tier that still fits under it. Gold and crafts grow with the camp and never run out
 trials = {
     "unlockRekindles": 1,
     "trials": [
         {"id": "bare_hands", "name": "Bare Hands", "desc": "Your helpers take the day off. Every log and ore is yours to fetch.",
-         "rule": "noHelpers", "goal": "gold", "base": 20000, "growth": 12, "minutes": 30,
+         "rule": "noHelpers", "goal": "gold", "base": 300000, "growth": 12, "minutes": 30,
          "trophy": {"type": "clickPower", "add": 1, "label": "+1 per tap, every gathering skill"}},
         {"id": "still_hands", "name": "Still Hands", "desc": "No tapping at all. The camp has to run on its own.",
          "rule": "noClicks", "goal": "gold", "base": 300000, "growth": 12, "minutes": 60,
          "trophy": {"type": "autoRateMult", "add": 0.03, "label": "+3% helper speed"}},
         {"id": "lean_season", "name": "Lean Season", "desc": "Every haul comes up half empty.",
-         "rule": "halfYield", "goal": "levels", "base": 12, "growth": 1.35, "minutes": 60,
+         "rule": "halfYield", "goal": "levels", "base": 80, "growth": 1.2, "tiers": 14, "minutes": 60,
          "trophy": {"type": "xpMult", "add": 0.03, "label": "+3% XP"}},
         {"id": "full_larder", "name": "Full Larder", "desc": "The traders stay home, so nothing sells itself.",
-         "rule": "noAutoSell", "goal": "crafts", "base": 400, "growth": 5, "minutes": 30,
+         "rule": "noAutoSell", "goal": "crafts", "base": 4000, "growth": 5, "minutes": 30,
          "trophy": {"type": "qualityMult", "add": 0.03, "label": "+3% crafting quality"}},
         {"id": "iron_stomach", "name": "Iron Stomach", "desc": "No food in the field. Fight on your own regen.",
-         "rule": "noFood", "goal": "kills", "base": 150, "growth": 2.2, "minutes": 60,
+         "rule": "noFood", "goal": "kills", "base": 150, "growth": 1.75, "tiers": 5, "minutes": 60,
          "trophy": {"type": "attackMult", "add": 0.04, "label": "+4% attack"}},
         {"id": "tight_purse", "name": "Tight Purse", "desc": "No upgrades and no building until it's over.",
          "rule": "noShop", "goal": "gold", "base": 2000000, "growth": 15, "minutes": 120,
@@ -105,10 +107,10 @@ for i, (v, n, d) in enumerate(gold):
     add(f"gold_{i+1}", n, d + " (all time)", "lifetimeGold", v)
 
 for i, (v, n) in enumerate([(15, "Finding Your Feet"), (30, "Handy"), (60, "Jack of Trades"), (120, "Seasoned"), (200, "Master Hands"),
-                            (300, "Old Growth"), (400, "Wildwise"), (500, "Living Legend"), (594, "Every Skill, Every Level")]):
+                            (300, "Old Growth"), (400, "Wildwise"), (500, "Living Legend"), (990, "Every Skill, Every Level")]):
     add(f"levels_{i+1}", n, f"Total level {v} in one camp", "totalLevel", v)
 
-for i, (v, n) in enumerate([(1, "Ninety-Nine"), (3, "Triple Crown"), (6, "The Full Six")]):
+for i, (v, n) in enumerate([(1, "Ninety-Nine"), (3, "Triple Crown"), (6, "Six of the Best")]):
     add(f"maxed_{i+1}", n, f"{v} skill{'s' if v > 1 else ''} at level 99 at once", "maxedSkills", v)
 
 for i, (v, n) in enumerate([(100, "Tap Tap"), (1000, "Busy Fingers"), (10000, "Calloused"), (100000, "Woodpecker")]):
@@ -121,7 +123,7 @@ for i, (v, n) in enumerate([(10, "Blooded"), (500, "Thicket Warden"), (10000, "W
     add(f"kills_{i+1}", n, f"Win {v:,} fights (all time)", "kills", v)
 
 add("skills_1", "Breaking Ground", "Build your first skill building", "skillsUnlocked", 3)
-add("skills_2", "Whole Camp", "Unlock all six skills", "skillsUnlocked", 6)
+add("skills_2", "Whole Camp", "Unlock all ten skills", "skillsUnlocked", 10)
 
 for i, (v, n) in enumerate([(1, "Second Spark"), (5, "Keeper of Flames"), (20, "Phoenix Habit"), (50, "Ever-Burning"), (100, "Hundred Fires")]):
     add(f"rekindles_{i+1}", n, f"Rekindle {v} time{'s' if v > 1 else ''}", "rekindles", v)
@@ -142,10 +144,10 @@ for i, (v, n) in enumerate([(1, "Strange Find"), (25, "Collector"), (200, "Curat
     add(f"relics_{i+1}", n, f"Find {v} relic{'s' if v > 1 else ''}", "relicsFound", v)
 
 for v, n in [(2, "Blue Glint"), (3, "Violet Hum"), (4, "Golden Whisper")]:
-    add(f"rarity_{v}", n, f"Own a {['', '', 'rare', 'epic', 'legendary'][v]} relic", "bestRarity", v)
+    add(f"rarity_{v}", n, f"Own {['', '', 'a rare', 'an epic', 'a legendary'][v]} relic", "bestRarity", v)
 add("relic_max", "Polished to a Shine", "Upgrade a relic to level 10", "relicMaxLevel", 10)
 
-for i, (v, n) in enumerate([(1, "Up for It"), (10, "Trial Hardened"), (50, "Glutton for Trouble"), (150, "Nothing Left to Prove")]):
+for i, (v, n) in enumerate([(1, "Up for It"), (10, "Trial Hardened"), (50, "Glutton for Trouble"), (100, "Nothing Left to Prove")]):
     add(f"trials_{i+1}", n, f"Complete {v} trial{'s' if v > 1 else ''}", "trialsWon", v)
 
 for i, (v, n) in enumerate([(7, "Into the Deepwild"), (11, "Deep Footing"), (21, "Lost to the Map"), (41, "Where Maps End")]):
@@ -169,25 +171,25 @@ print(len(A), "achievements")
 # ---------- calendar ----------
 cal = {
     "boons": [
-        {"id": "sharp_axes", "name": "Sharp Axes", "desc": "+30% Forestry yield", "effects": [{"type": "yieldMult", "skill": "forestry", "add": 0.3}]},
-        {"id": "rich_seams", "name": "Rich Seams", "desc": "+30% Mining yield", "effects": [{"type": "yieldMult", "skill": "mining", "add": 0.3}]},
-        {"id": "fair_winds", "name": "Fair Winds", "desc": "+30% Fishing yield", "effects": [{"type": "yieldMult", "skill": "fishing", "add": 0.3}]},
+        {"id": "sharp_axes", "name": "Sharp Axes", "desc": "+50% Forestry yield and XP", "effects": [{"type": "yieldMult", "skill": "forestry", "add": 0.5}, {"type": "xpMult", "skill": "forestry", "add": 0.5}]},
+        {"id": "rich_seams", "name": "Rich Seams", "desc": "+50% Mining yield and XP", "effects": [{"type": "yieldMult", "skill": "mining", "add": 0.5}, {"type": "xpMult", "skill": "mining", "add": 0.5}]},
+        {"id": "fair_winds", "name": "Fair Winds", "desc": "+50% Fishing yield and XP", "effects": [{"type": "yieldMult", "skill": "fishing", "add": 0.5}, {"type": "xpMult", "skill": "fishing", "add": 0.5}]},
         {"id": "busy_hands", "name": "Busy Hands", "desc": "+20% helper speed", "effects": [{"type": "autoRateMult", "add": 0.2}]},
         {"id": "market_day", "name": "Market Day", "desc": "+15% sell prices", "effects": [{"type": "sellMult", "add": 0.15}]},
         {"id": "hunters_moon", "name": "Hunter's Moon", "desc": "+30% rare drops and relic find", "effects": [{"type": "dropMult", "add": 0.3}, {"type": "relicFind", "add": 0.3}]},
         {"id": "quick_study", "name": "Quick Study", "desc": "+20% XP", "effects": [{"type": "xpMult", "add": 0.2}]},
     ],
     "seasons": [
-        {"id": "long_night", "name": "Long Night", "desc": "Helpers +30% speed, but prices drop 10%",
-         "effects": [{"type": "autoRateMult", "add": 0.3}, {"type": "sellMult", "add": -0.1}]},
+        {"id": "long_night", "name": "Long Night", "desc": "Helpers +20% speed, but prices drop 10%",
+         "effects": [{"type": "autoRateMult", "add": 0.2}, {"type": "sellMult", "add": -0.1}]},
         {"id": "thaw", "name": "The Thaw", "desc": "Gathering yields +25%, crafting quality -15%",
          "effects": [{"type": "yieldMult", "add": 0.25}, {"type": "qualityMult", "add": -0.15}]},
         {"id": "forge_week", "name": "Forge Week", "desc": "Crafting quality +25%, gathering yields -10%",
          "effects": [{"type": "qualityMult", "add": 0.25}, {"type": "yieldMult", "add": -0.1}]},
         {"id": "war_drums", "name": "War Drums", "desc": "Attack +30% and drops +20%, but prices drop 10%",
          "effects": [{"type": "attackMult", "add": 0.3}, {"type": "dropMult", "add": 0.2}, {"type": "sellMult", "add": -0.1}]},
-        {"id": "still_waters", "name": "Still Waters", "desc": "XP +25%, helpers 15% slower",
-         "effects": [{"type": "xpMult", "add": 0.25}, {"type": "autoRateMult", "add": -0.15}]},
+        {"id": "still_waters", "name": "Still Waters", "desc": "XP +20%, but prices drop 10%",
+         "effects": [{"type": "xpMult", "add": 0.2}, {"type": "sellMult", "add": -0.1}]},
         {"id": "bountiful", "name": "Bountiful", "desc": "Prices +20%, XP -10%",
          "effects": [{"type": "sellMult", "add": 0.2}, {"type": "xpMult", "add": -0.1}]},
     ],
@@ -210,7 +212,7 @@ deep = {
     },
     "craft": {
         "joinery": {"noun": "Plank", "category": "planks", "from": "forestry", "inputQty": 2, "valueMult": 3},
-        "smithing": {"noun": "Bar", "category": "bars", "from": "mining", "inputQty": 2, "fuel": 5, "fuelStep": 1, "valueMult": 2.8},
+        "smithing": {"noun": "Bar", "category": "bars", "from": "mining", "inputQty": 2, "fuel": 5, "fuelStep": 0, "valueMult": 2.8},
     },
 }
 dump("deep.json", deep)

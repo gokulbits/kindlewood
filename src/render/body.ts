@@ -2,7 +2,8 @@
 // arms with elbows that reach for whatever the hands hold, and a head that watches it.
 import type { Atlas } from "./atlas";
 import type { Hat, Sculpt } from "./props";
-import { armSculpt, bootSculpt, chestSculpt, handSculpt, headSculpt } from "./props";
+import { clamp, mix, smooth } from "./poses";
+import { armSculpt, bootSculpt, chestSculpt, gloveSculpt, handSculpt, headSculpt } from "./props";
 
 export interface Pt {
   x: number;
@@ -38,7 +39,10 @@ export const LOOKS: Record<string, Look> = {
 export function bodyFrames(): [string, number, number, Sculpt][] {
   const out: [string, number, number, Sculpt][] = [
     ["hand", 12, 6, handSculpt],
-    ["boot", 12, 6, bootSculpt],
+    ["boot", 12, 6, bootSculpt()],
+    ["boot@thornproof_boots", 12, 6, bootSculpt("#6a4428", "#b07848")],
+    ["boot@wildwalker_boots", 12, 6, bootSculpt("#3c6a48", "#86b078")],
+    ["hand@fur_gloves", 12, 6, gloveSculpt],
   ];
   for (const [id, l] of Object.entries(LOOKS)) {
     out.push([`chest_${id}`, 28, 28, chestSculpt(l.tunic, l.apron)]);
@@ -67,16 +71,19 @@ export interface Stance {
   crouch?: number;
   /** off the ground, for leaps */
   up?: number;
+  /** below 1 while fading in or out */
+  alpha?: number;
+  /** gloves or boots worn instead of their own */
+  gear?: { hand?: string; boot?: string };
 }
 
 const SHOULDER = 7.6;
 const UPPER = 6.4;
 const FORE = 6.8;
 
-const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
 /** Stretch a limb's sprite from one joint to the next. */
-function limb(ctx: CanvasRenderingContext2D, atlas: Atlas, frame: string, ax: number, ay: number, bx: number, by: number, natural: number, k: number): void {
+function limb(ctx: CanvasRenderingContext2D, atlas: Atlas, frame: string, ax: number, ay: number, bx: number, by: number, natural: number, k: number, alpha: number): void {
   const len = Math.hypot(bx - ax, by - ay);
   if (len < 0.4) return;
   ctx.save();
@@ -84,9 +91,15 @@ function limb(ctx: CanvasRenderingContext2D, atlas: Atlas, frame: string, ax: nu
   ctx.rotate(Math.atan2(by - ay, bx - ax));
   // an arm pointing up at us looks short, so it squashes along its length only
   ctx.scale(len / natural, k);
-  atlas.draw(ctx, frame, natural / 2, 0, 1);
+  atlas.draw(ctx, frame, natural / 2, 0, 1, 0, alpha);
   ctx.restore();
 }
+
+/** The sprites someone is drawn from. Foes that walk upright bring their own hands and feet. */
+const dress = (who: string) =>
+  who.startsWith("enemy_")
+    ? { chest: `${who}.chest`, head: `${who}.head`, arm: `${who}.arm`, hand: `${who}.hand`, boot: `${who}.boot` }
+    : { chest: `chest_${who}`, head: `head_${who}`, arm: `arm_${who}`, hand: "hand", boot: "boot" };
 
 /**
  * Draw someone at x,y. `tool` is drawn in their grip, under the hands; with `high` it's over
@@ -97,12 +110,14 @@ export function drawBody(ctx: CanvasRenderingContext2D, atlas: Atlas, who: strin
   const c = Math.cos(s.face);
   const n = Math.sin(s.face);
   const up = s.up ?? 0;
-  atlas.draw(ctx, "softshadow", x + 3 + up * 0.2, y + 4.5 + up * 0.35, 0.34 * k * (1 - Math.min(0.4, up * 0.015)));
+  const alpha = s.alpha ?? 1;
+  const wears = { ...dress(who), ...s.gear };
+  atlas.draw(ctx, "softshadow", x + 3 + up * 0.2, y + 4.5 + up * 0.35, 0.34 * k * (1 - Math.min(0.4, up * 0.015)), 0, alpha);
   const gy = y - up;
   if (s.feet)
     for (const f of [s.feet.left, s.feet.right]) {
       // the toes point where the hips do
-      atlas.draw(ctx, "boot", x + (c * f.x - n * f.y) * k, gy + (n * f.x + c * f.y) * k, k, s.face);
+      atlas.draw(ctx, wears.boot, x + (c * f.x - n * f.y) * k, gy + (n * f.x + c * f.y) * k, k, s.face, alpha);
     }
   const lean = (s.lean ?? 0) + (s.crouch ?? 0) * 2;
   const turn = s.face + (s.twist ?? 0);
@@ -110,7 +125,7 @@ export function drawBody(ctx: CanvasRenderingContext2D, atlas: Atlas, who: strin
   const tn = Math.sin(turn);
   const bx = x + c * lean * k;
   const by = gy + n * lean * k;
-  atlas.draw(ctx, `chest_${who}`, bx, by, k, turn);
+  atlas.draw(ctx, wears.chest, bx, by, k, turn, alpha);
   if (tool && !high) tool();
   for (const side of [-1, 1]) {
     // shoulders sit a touch behind the middle of the chest
@@ -134,12 +149,12 @@ export function drawBody(ctx: CanvasRenderingContext2D, atlas: Atlas, who: strin
     const uy = d > 0.01 ? (hy - sy) / d : tn;
     const ex = sx + ux * along - uy * side * out;
     const ey = sy + uy * along + ux * side * out;
-    limb(ctx, atlas, "hand", ex, ey, hx, hy, 8, k);
-    limb(ctx, atlas, `arm_${who}`, sx, sy, ex, ey, 7, k);
+    limb(ctx, atlas, wears.hand, ex, ey, hx, hy, 8, k, alpha);
+    limb(ctx, atlas, wears.arm, sx, sy, ex, ey, 7, k, alpha);
   }
   const look = s.face + (s.look ?? (s.twist ?? 0) * 0.35);
   // the head leads the lean
-  atlas.draw(ctx, `head_${who}`, bx + c * (lean * 0.35 + 0.2) * k, by + n * (lean * 0.35 + 0.2) * k, k, look);
+  atlas.draw(ctx, wears.head, bx + c * (lean * 0.35 + 0.2) * k, by + n * (lean * 0.35 + 0.2) * k, k, look, alpha);
   if (tool && high) tool();
 }
 
@@ -201,157 +216,6 @@ export const braced = (front: number, wide = 5): Stance["feet"] => ({ left: { x:
 export function turnTo(a: number, b: number, k: number): number {
   const d = ((((b - a) % (Math.PI * 2)) + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
   return a + d * k;
-}
-
-/**
- * Repeated blows with a breather now and then, everyone at their own pace. `u` runs 0 to 1 over
- * one blow; `rest` rises from 0 and falls back during a breather.
- */
-export function labour(time: number, i: number, period: number): { u: number; rest: number } {
-  const own = period * (1 + (((i * 37) % 11) / 10 - 0.5) * 0.18);
-  const blows = 6 + ((i * 5) % 4);
-  const breather = 1.9 / own;
-  const t = (time / own + i * 2.37) % (blows + breather);
-  if (t < blows) return { u: t % 1, rest: 0 };
-  return { u: 0, rest: Math.sin(((t - blows) / breather) * Math.PI) };
-}
-
-const smooth = (k: number) => k * k * (3 - 2 * k);
-const mix = (a: number, b: number, k: number) => a + (b - a) * k;
-
-/** When a swung tool lands, as a fraction of its cycle. */
-export const STRIKE_AT = 0.62;
-
-/**
- * One heavy blow, u running 0 to 1: a slow heave up, a hang at the top, a fast fall that lands at
- * STRIKE_AT, a small bounce, then gathering for the next. `up` is the tool's angle above level;
- * `drive` is where the weight is, -1 rocked back to 1 thrown into the blow.
- */
-export function heave(u: number): { up: number; drive: number } {
-  if (u < 0.46) {
-    const k = smooth(u / 0.46);
-    return { up: mix(0.15, 2.3, k), drive: mix(0.35, -1, k) };
-  }
-  if (u < 0.52) return { up: 2.3 + Math.sin(((u - 0.46) / 0.06) * Math.PI) * 0.08, drive: -1 };
-  if (u < STRIKE_AT) {
-    // the hips go first and the tool follows
-    const k = (u - 0.52) / (STRIKE_AT - 0.52);
-    return { up: mix(2.3, 0.15, k ** 1.9), drive: mix(-1, 1, k ** 1.3) };
-  }
-  const k = (u - STRIKE_AT) / (1 - STRIKE_AT);
-  const bounce = k < 0.4 ? Math.sin((k / 0.4) * Math.PI) * 0.32 * (1 - k) : 0;
-  return { up: 0.15 + bounce, drive: mix(1, 0.35, smooth(k)) };
-}
-
-interface Blow {
-  x: number;
-  y: number;
-  /** the way the body faces */
-  face: number;
-  u: number;
-  /** 0 to 1, taking a breather */
-  rest?: number;
-  /** where the tool's head should come down */
-  at: Pt;
-  /** draws the tool from its grip at 0,0 along +x */
-  tool: () => void;
-  /** both hands on the handle, this far apart; otherwise `left` is where the other hand is */
-  grip?: number;
-  left?: Pt;
-  scale?: number;
-}
-
-/** A blow from over the head: hammers and hoes. The tool looks short as it rises toward us. */
-export function overheadBlow(ctx: CanvasRenderingContext2D, atlas: Atlas, who: string, b: Blow): void {
-  const rest = b.rest ?? 0;
-  const { up, drive } = heave(b.u);
-  const lift = mix(up, 0.7, rest);
-  const push = mix(drive, 0, rest);
-  const c = Math.cos(b.face);
-  const n = Math.sin(b.face);
-  const reach = Math.cos(lift);
-  const high = Math.sin(lift);
-  const ahead = 7 + push * 2.4 - high * 2.2;
-  const aside = b.grip ? 2.6 : 5.4 - high * 0.8;
-  const gx = b.x + c * ahead - n * aside;
-  const gy = b.y + n * ahead + c * aside;
-  const aim = Math.atan2(b.at.y - gy, b.at.x - gx);
-  const second = b.grip ? { x: gx + Math.cos(aim) * reach * b.grip, y: gy + Math.sin(aim) * reach * b.grip } : b.left;
-  drawBody(
-    ctx, atlas, who, b.x, b.y,
-    {
-      face: b.face,
-      // the working shoulder goes back with the tool and comes through with the blow
-      twist: -push * (b.grip ? 0.16 : 0.27),
-      lean: push * 2,
-      look: push * 0.05,
-      crouch: Math.max(0, push) * 0.5,
-      right: { x: gx, y: gy },
-      left: second,
-      feet: braced(3.6),
-      scale: (b.scale ?? 1) * (1 + Math.sin(b.u * 6.28) * 0.004),
-    },
-    () => {
-      ctx.save();
-      ctx.translate(gx, gy);
-      ctx.rotate(aim);
-      ctx.scale(Math.abs(reach) < 0.08 ? 0.08 : reach, 1);
-      b.tool();
-      ctx.restore();
-    },
-    reach < 0.25,
-  );
-}
-
-/**
- * A flat swing from over the shoulder: axes and picks. `head` is where the tool bites, measured
- * from its grip along and across the handle. Whoever swings stands side-on and turns through it.
- */
-export function sideSwing(ctx: CanvasRenderingContext2D, atlas: Atlas, who: string, at: Pt, into: number, u: number, rest: number, head: Pt, tool: () => void): void {
-  const { up, drive } = heave(u);
-  const wound = mix((up - 0.15) / 2.15, 0.2, rest);
-  const push = mix(drive, 0, rest);
-  const body = into + 0.8;
-  const grip = (w: number): Pt => {
-    const a = body + 0.46 + w * 0.7;
-    const r = 7.6 - w * 0.8;
-    return { x: Math.cos(a) * r, y: Math.sin(a) * r };
-  };
-  // stand where the head lands exactly on its mark
-  const hc = Math.cos(into + Math.PI / 2);
-  const hn = Math.sin(into + Math.PI / 2);
-  const g0 = grip(0);
-  const x = at.x - (hc * head.x - hn * head.y) - g0.x;
-  const y = at.y - (hn * head.x + hc * head.y) - g0.y;
-  const g = grip(wound);
-  const turn = into + Math.PI / 2 + wound * 1.75;
-  const short = 1 - 0.38 * Math.sin(Math.min(1, Math.max(0, wound)) * 1.7);
-  const gx = x + g.x;
-  const gy = y + g.y;
-  // the top hand slides down the handle as the blow comes through
-  const slide = 5 + wound * 5;
-  drawBody(
-    ctx, atlas, who, x, y,
-    {
-      face: body,
-      twist: mix(-0.25, 0.7, Math.max(0, wound)),
-      look: -0.45,
-      lean: push * 1.7,
-      crouch: Math.max(0, push) * 0.35,
-      left: { x: gx, y: gy },
-      right: { x: gx + Math.cos(turn) * slide * short, y: gy + Math.sin(turn) * slide * short },
-      feet: braced(4.4, 5.6),
-    },
-    () => {
-      ctx.save();
-      ctx.translate(gx, gy);
-      ctx.rotate(turn);
-      ctx.scale(short, 1);
-      tool();
-      ctx.restore();
-    },
-    wound > 0.55,
-  );
 }
 
 /** Standing about: shifting weight, looking round, arms loose. */

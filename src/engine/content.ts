@@ -227,6 +227,10 @@ interface ProceduralZones {
   gold: number;
   hpGrowth: number;
   attackGrowth: number;
+  /** past this many depths, HP and attack grow at the late rates instead */
+  easeAfter: number;
+  lateHpGrowth: number;
+  lateAttackGrowth: number;
   xpGrowth: number;
   goldGrowth: number;
   enemies: string[];
@@ -320,7 +324,6 @@ export const fuels = items
   .sort((a, b) => Number(a.category === "logs") - Number(b.category === "logs") || a.value / a.fuel! - b.value / b.fuel!);
 /** Terrain counter gear. */
 export const wards = items.filter((i) => i.ward);
-export const foods = items.filter((i) => i.heal).sort((a, b) => a.heal! - b.heal!);
 
 /**
  * Zone ladder: hand-made zones first, then endless procedural "Deepwild N" zones
@@ -330,13 +333,16 @@ export function zoneAt(index: number): ZoneDef | undefined {
   if (!Number.isInteger(index) || index < 0) return undefined;
   if (index < handmadeZones.length) return handmadeZones[index];
   const d = index - handmadeZones.length; // depth 0 = Deepwild 1
+  // gear ends at aether, so the climb eases off there or the fighter would stop for good
+  const late = Math.max(0, d - proc.easeAfter);
+  const early = d - late;
   return {
     id: `${proc.idPrefix}_${d + 1}`,
     name: `${proc.name} ${d + 1}`,
     level: proc.level + d * proc.levelStep,
     color: proc.color,
-    hp: Math.round(proc.hp * Math.pow(proc.hpGrowth, d)),
-    attack: Math.round(proc.attack * Math.pow(proc.attackGrowth, d) * 10) / 10,
+    hp: Math.round(proc.hp * Math.pow(proc.hpGrowth, early) * Math.pow(proc.lateHpGrowth, late)),
+    attack: Math.round(proc.attack * Math.pow(proc.attackGrowth, early) * Math.pow(proc.lateAttackGrowth, late) * 10) / 10,
     xp: Math.round(proc.xp * Math.pow(proc.xpGrowth, d)),
     gold: Math.round(proc.gold * Math.pow(proc.goldGrowth, d)),
     enemies: proc.enemies,
@@ -457,6 +463,15 @@ export function deepItem(skill: string, t: number): ItemDef | undefined {
   });
 }
 
+/** Everything a fighter eats, weakest first. Deepwild eels count; no fighter gets past these tiers. */
+const EEL_TIERS = 40;
+export const foods = [
+  ...items,
+  ...Object.keys(deep.gather).flatMap((k) => (deep.gather[k].heal ? Array.from({ length: EEL_TIERS }, (_, i) => deepItem(k, i + 1)!) : [])),
+]
+  .filter((i) => i.heal)
+  .sort((a, b) => a.heal! - b.heal!);
+
 export function deepNode(skill: string, t: number): NodeDef | undefined {
   const g = deep.gather[skill];
   const last = lastNode(skill);
@@ -543,6 +558,8 @@ export interface TrialDef {
   goal: TrialGoal;
   base: number;
   growth: number;
+  /** how many times it can be cleared, for goals with a ceiling; no limit if left out */
+  tiers?: number;
   minutes: number;
   /** permanent bonus per completion */
   trophy: { type: EffectType; add: number; label: string };
@@ -591,6 +608,8 @@ export const groveConfig = groveJson as unknown as {
   seedBaseEmbers: number;
   seedExponent: number;
   perSeed: { globalMult: number; emberPower: number; emberGain: number };
+  /** seeds past this add ever less to embers (see emberSeeds) */
+  emberSoftSeeds: number;
   autoRekindleSteps: number[];
   perks: PerkDef[];
 };

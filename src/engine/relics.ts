@@ -79,9 +79,14 @@ export function rollRelic(s: GameState, tier: number, rarity?: number, kindId?: 
   return { id: s.relics.nextId++, kind: kind.id, rarity: rar, tier, level: 0, kept: false, stats };
 }
 
-/** Stash a new relic (equipping it if a slot is free); a full bag turns it into dust. */
+/** Stash a new relic (equipping it if a slot is free); a full bag turns it, or a loose one of a lower rarity, into dust. */
 export function addRelic(s: GameState, r: Relic, source: string): void {
   s.stats.relicsFound++;
+  if (s.relics.owned.length >= bagSize(s)) {
+    // a legendary shouldn't go to dust to save a common
+    const worst = s.relics.owned.filter((x) => !x.kept && !isEquipped(s, x.id)).sort((a, b) => relicScore(a) - relicScore(b))[0];
+    if (worst && worst.rarity < r.rarity) salvageRelic(s, worst.id);
+  }
   if (s.relics.owned.length >= bagSize(s)) {
     const dust = salvageValue(r);
     s.relics.dust += dust;
@@ -108,10 +113,15 @@ export function upgradeCost(r: Relic): number {
   return Math.ceil(C.upgradeDust * rarities[r.rarity].mult * Math.pow(C.upgradeGrowth, r.level));
 }
 
-export function salvageValue(r: Relic): number {
+/** Half the dust put into a relic's levels, given back when it's salvaged or fused. */
+function upgradeRefund(r: Relic): number {
   let spent = 0;
   for (let l = 0; l < r.level; l++) spent += Math.ceil(C.upgradeDust * rarities[r.rarity].mult * Math.pow(C.upgradeGrowth, l));
-  return Math.round(rarities[r.rarity].dust * (1 + 0.1 * (r.tier - 1))) + Math.floor(spent / 2);
+  return Math.floor(spent / 2);
+}
+
+export function salvageValue(r: Relic): number {
+  return Math.round(rarities[r.rarity].dust * (1 + 0.1 * (r.tier - 1))) + upgradeRefund(r);
 }
 
 const find = (s: GameState, id: number) => s.relics.owned.find((r) => r.id === id);
@@ -166,6 +176,7 @@ export function fuseRelics(s: GameState, rarity: number): Relic | null {
   if (use.length < C.fuseCount) return null;
   const ids = new Set(use.map((r) => r.id));
   s.relics.owned = s.relics.owned.filter((r) => !ids.has(r.id));
+  for (const r of use) s.relics.dust += upgradeRefund(r);
   const out = rollRelic(s, Math.max(...use.map((r) => r.tier)), rarity + 1);
   s.relics.owned.push(out);
   if (equippedRelics(s).length < relicSlots(s)) s.relics.equipped.push(out.id);

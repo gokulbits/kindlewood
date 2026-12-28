@@ -34,8 +34,12 @@ npm run preview    # check the build on :5231
 - **Don't** run `tools/archive/gen_phase2.py`. It was a one-time patch from phase 2, and running it again would undo later tuning and duplicate items. It refuses to run on its own.
 - **Do** run the tests after regenerating. A generator that has drifted from the data shows up as changed files and failing checks.
 - **Do** add new content at the end of a list, or with fresh ids. Never reuse an old id for something different.
-- **Do** give every zone a `hazard` from the `hazards` table in `zones.json`. Each hazard names a `counter` item: a `gear` item with a matching `ward`, made by some recipe. `checkContent()` fails if any link is missing. Counters should use the previous zone's rare drop, not one from far back, or a fighter who's moved on can't get them.
-- **Don't** let counter gear be eaten as filler. The auto crafter makes a missing counter first and won't spend rare drops a missing counter is waiting on. If you add another way to consume rares, keep that rule.
+- **Do** give every zone a `hazard` from the `hazards` table in `zones.json`. Each hazard names a `counter` item: a `gear` item with a matching `ward`, made by some recipe. `checkContent()` fails if any link is missing. Counters should use the previous zone's rare drop, not one from far back, or a fighter who's moved on can't get them. Their planks or bars must open before the counter does, or lowering its level does nothing.
+- **Don't** let counter gear be eaten as filler. The auto crafter makes a missing counter first and won't spend rare drops a missing counter is waiting on. If you add another way to consume rares, keep that rule. After counters it makes one of each better weapon and armour, and filler never burns rare drops.
+- **Do** make a new zone out-pay the older ones in XP and gold a minute, or fighters stay behind in an easy one. In the Deepwild, `easeAfter` sets the tier where enemies start growing more slowly.
+- **Do** size gold and XP rewards with `src/engine/income.ts`, which works out what the camp makes in a stretch of time. A fixed number is worth nothing a week later.
+- **Do** keep each new station's goods within five levels of what the earlier ones needed. A bigger jump leaves a new player with nothing to open.
+- **Do** give trials that count levels or kills their own `tiers`. Those don't grow with the camp the way gold does.
 
 ## Save format
 
@@ -67,6 +71,7 @@ The save is JSON, sealed (scrambled and signed) in localStorage. [SAVE_FORMAT.md
 
 - **Do** keep these targets: Forestry about 18 at 1 hour, about 42 after a day, about 68 after a week, about 78 after two weeks, and 99 in about two months. The top levels are stretched (`xpLateStretch` in config), so slowing the late game leaves the first hour alone. Every skill should reach 99 at about the same time: skills that earn XP faster get a `xpPace` in config, which eases in with level so the first hour stays the same. Re-tune it with `npm run balance:tune`. Players should have a prestige goal within the first hour. The first rekindle should come at about 1 hour, then one every 10 hours or so. The first replant should come at about a week, the next ones roughly 5–6 days apart.
 - **Do** remember that numbers changed in JSON apply to every existing player on their next load. If a change would take away something a player earned, refund it or protect it with a migration.
+- **Do** keep taps at one item's XP, whatever the tool. Better tools make a tap give more goods, not more XP, and arena taps find drops only as fast as the fighter's own wins do. The balance bot barely taps after the first hour and never in the arena, so it won't catch a tap that pays too much; `tests/balance-taps.test.ts` does. New things to tap go through `Game.act`, where `TapGate` (`src/engine/tapping.ts`) turns auto-clickers away.
 - **Don't** make a bonus feed itself (attack scaling attack, XP scaling XP). Those ran away in the sim. Embers are deliberately kept off attack and linear XP.
 - **Don't** remove the helper slot cap. Without it, helpers took a skill to 99 in minutes.
 
@@ -82,7 +87,8 @@ The targets above live as numbers in `tests/balance/targets.json`, and `npm run 
 
 - **Don't** edit game code or data while it runs. Each round loads the files again.
 - **Do** change `targets.json` when you mean to change the game's pace, in the same commit, along with the summary above.
-- The bot is in `tests/balance/bot.ts`. It doesn't take orders, trips, commissions or hunts, so a real player who does will be somewhat faster.
+- The bot is in `tests/balance/bot.ts`. It doesn't take orders, trips, commissions or hunts, so a real player who does will be somewhat faster. It does live through the weekly seasons, so its results depend a little on which week comes first.
+- **Do** simulate about 60 days after touching embers, heartseeds or Grove perks. `npm run balance` stops after the third replant, and replants that speed each other up only show after a month.
 
 ## Art and UI
 
@@ -91,6 +97,14 @@ The targets above live as numbers in `tests/balance/targets.json`, and `npm run 
 - **Do** keep the map top-down: canopies seen from above, an overhead bench, helpers turning to face their work.
 - **Do** keep the look realistic: real materials in muted colours, no outlines, warm light from the top-left. Props are sculpted, not drawn: build them from solid shapes in `src/render/props.ts` with a material from `relief.ts`, and the light, gaps and shadows come out by themselves.
 - **Do** move people with the shared body in `src/render/body.ts`. Walk them with `tour` and `walking`, so their feet stay planted, and give work a wind-up and a landing with `overheadBlow` or `sideSwing`. Don't slide a sprite about or spin it on the spot.
+- **Do** build new worker motion in `crew.ts` (or `homestead.ts` for the field, meadow, kitchen and brewery) from key poses with `keyed` in `poses.ts`. The fighter's strikes are in `fighter.ts` the same way. `STRIKE_AT` is the moment a blow lands: chips, sparks and sounds go on it.
+- **Do** sculpt an enemy's parts in `creatures.ts` and move them in `puppet.ts`; `beasts.ts` only says which look it has.
+- **Do** place things through `layout.ts`. A new station needs a `SITES` entry, a `LABELS` entry and a trail. Props stand in `furnish.ts`, small mess comes from `litter.ts`, and porters' routes are in `drawPorters` (`scene.ts`): check them when you put anything near the fire.
+- **Do** use `honed` for tools and blades, not `metal`, or the pale tiers burn out to white. Added light doesn't show on snow, so paint effects there in a deeper colour.
+- **Don't** let the sprite sheet pass 4096 pixels either way: many phones stop there.
+- **Don't** move a radial gradient's inner centre over time, as each new gradient makes a new image. Fade it with `globalAlpha`.
+- **Do** change the ground in `gpu/ground.ts`, which paints it from the wear maps in `layout.ts`. `bakeGround` is only what browsers without WebGL see. The light for each hour is in `sky.ts`.
+- **Do** keep the campfire (`gpu/fire.ts`) drawn after the night's light and tint, or they bleach it. Read its climbing noise through `wild()`, which never repeats; its random swells come from `Whim`, and the light it throws follows `strength`.
 - **Don't** copy another game's look or assets. Take inspiration from general qualities only.
 - **Do** paint expensive things once at boot (sprite atlas, baked ground) and only copy images each frame. Anything that takes more than about 10 ms to sculpt belongs in `carve.ts`, which runs on background threads. Arena floors live in `floors.ts`; lasting wear goes in `fought()` and `wreckage()`, and the marks live fights leave are the `mark_*` sprites. Check `?debug` and keep 60 fps with `?stress`.
 - **Do** put anything that moves all the time, everywhere (wind, grass, drifting specks) in a shader. The ground, forest and air live in `src/render/gpu/` (`terrain.ts`, `forest.ts`, `air.ts`) and share one wind and sun from `wind.ts`. The processor, not the graphics card, is what runs out first on a slow machine, so test with the CPU slowed 4× in devtools.

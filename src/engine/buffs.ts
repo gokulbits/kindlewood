@@ -21,9 +21,10 @@ export function useItem(s: GameState, id: string): string | null {
   if (!def?.buff) return "That can't be eaten or drunk.";
   const have = s.inventory[id];
   if (!have || have.lt(1)) return `You have no ${def.name}.`;
-  s.inventory[id] = have.sub(1).lt(1e-9) ? D(0) : have.sub(1);
   const cur = s.buffs.find((b) => b.item === id);
   const cap = def.buff.seconds * MAX_DOSES;
+  if (cur && cur.left > cap - 1) return `${def.name} is already at its longest. Save it for later.`;
+  s.inventory[id] = have.sub(1).lt(1e-9) ? D(0) : have.sub(1);
   if (cur) cur.left = Math.min(cap, cur.left + def.buff.seconds);
   else s.buffs.push({ item: id, left: def.buff.seconds });
   return null;

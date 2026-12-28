@@ -4,10 +4,13 @@ import type { Atlas } from "./atlas";
 import { shade } from "./paint";
 import type { Plot } from "../engine/farm";
 import { cropDef } from "../engine/farm";
-import { between, beside, drawBody, labour, onTour, overheadBlow, tour, walking } from "./body";
-import type { Pt } from "./body";
+import { STRIKE_AT, breather, fleck, shift, strike, weight } from "./crew";
+import { between, beside, drawBody, onTour, tour, walking } from "./body";
+import type { Going, Pt, Stance } from "./body";
+import { clamp, ring, seg } from "./poses";
 import { basket, bed, bottle, bottleRack, bundle, crossbar, fence, hoe, knife, morsel, paddle, pot, potRing, prepTable, prop, rosette, sack, sickle, vapour } from "./props";
-import { fbm, plain } from "./relief";
+import { cloth, fbm, plain, stone } from "./relief";
+import type { Sculpt } from "./props";
 import type { Skin } from "./relief";
 
 export interface Pen {
@@ -149,23 +152,27 @@ export function drawCrops(p: Pen, x: number, y: number, plots: Plot[]): void {
   }
 }
 
+/** What each farmhand settled on doing at their current stop, so it can't change halfway. */
+const chores = new Map<number, { stop: string; job: "hoe" | "pick" | "sow" | "weed" }>();
+
 /**
- * Farmhands work along the edge of a bed with a hoe, both hands on it, then shoulder it and walk
- * round by the lanes to another.
+ * Farmhands go bed to bed by the lanes, hoe on the shoulder. Ripe beds they pick, new ones they
+ * sow, and the rest get hoed between the rows or weeded by hand.
  */
 export function drawFarmhands(p: Pen, x: number, y: number, plots: Plot[], count: number, hoeColor: string): void {
   const { ctx, atlas } = p;
   const n = Math.max(4, plots.length);
   const blade = hoe(hoeColor);
-  const drawHoe = () => prop(ctx, `hoe|${hoeColor}`, 30, 12, 14, 0, blade, HELD, 4);
+  // held a little way up the handle, so the butt shows behind
+  const drawHoe = () => prop(ctx, `hoe|${hoeColor}`, 30, 12, 8, 0, blade, HELD, 4);
+  const spot = (k: number) => (k * (n % 3 ? 3 : 5)) % n;
   for (let i = 0; i < count; i++) {
     // everyone on the same round, spread out along it, so they don't end up in a heap
     const round = tour(`farm|${x},${y}|${n}`, () => ({
       stops: Array.from({ length: n }, (_, k) => {
-        const at = (k * (n % 3 ? 3 : 5)) % n;
-        const s = plotSpot(at, n, x, y);
+        const s = plotSpot(spot(k), n, x, y);
         const side = k % 2 ? 1 : -1;
-        return { x: s.x + side * (PLOT_W / 2 + 7), y: s.y + ((k * 7) % 3 - 1) * 9, face: side < 0 ? 0 : Math.PI, work: 8 };
+        return { x: s.x + side * (PLOT_W / 2 + 7), y: s.y + ((k * 7) % 3 - 1) * 9, face: side < 0 ? 0 : Math.PI, work: 8.4 };
       }),
       // up the lane, along between the rows, and down the next lane: never over the crops
       via: (a, b) => {
@@ -176,37 +183,131 @@ export function drawFarmhands(p: Pen, x: number, y: number, plots: Plot[], count
         return [{ x: a.x, y: between }, { x: b.x, y: between }];
       },
     }));
-    const w = onTour(round, p.time + (i / count) * round.total);
+    const own = p.time + (i / count) * round.total;
+    const w = onTour(round, own);
     if (w.walking) {
-      const s = walking(w.x, w.y, w.face, w.phase, w.ease, "right");
+      // keep to the right, so two in one lane can pass
+      const at = beside(w.x, w.y, w.face, 0, 4 * w.ease);
+      const s = walking(at.x, at.y, w.face, w.phase, w.ease, "right");
       const grip = s.right!;
+      const bob = Math.sin(w.phase * Math.PI * 4 - 0.9) * w.ease;
       drawBody(ctx, atlas, "farmhand", s.x, s.y, s, () => {
-        // over the shoulder, blade behind
+        // over the shoulder, blade behind and nodding with each step
         ctx.save();
         ctx.translate(grip.x, grip.y);
-        ctx.rotate(w.face + Math.PI + 0.16);
+        ctx.rotate(w.face + Math.PI + 0.16 + bob * 0.035);
         ctx.scale(0.86, 1);
         drawHoe();
         ctx.restore();
       });
       continue;
     }
-    const { u, rest } = labour(p.time, i, 1.5);
-    const mark = beside(w.x, w.y, w.face, 28 - (u > 0.64 ? Math.sin(Math.min(1, (u - 0.64) / 0.3) * Math.PI) * 4 : 0), 0.5);
-    overheadBlow(ctx, atlas, "farmhand", { x: w.x, y: w.y, face: w.face, u, rest: Math.max(rest, 1 - w.settled), at: mark, tool: drawHoe, grip: 9.5 });
-    // dirt kicked up where the blade lands
-    if (rest === 0 && w.settled > 0.9 && u > 0.62 && u < 0.92) {
-      const k = (u - 0.62) / 0.3;
-      ctx.fillStyle = `rgba(74,50,30,${0.85 * (1 - k)})`;
-      for (let c = 0; c < 5; c++) {
-        const a = c * 1.9 + i;
-        ctx.beginPath();
-        ctx.arc(mark.x + Math.cos(a) * 7 * k, mark.y + Math.sin(a) * 4 * k - Math.sin(k * Math.PI) * 5, 1.5 - k * 0.7 - (c % 2) * 0.4, 0, Math.PI * 2);
-        ctx.fill();
-      }
+    const plot = plots[spot(w.k)];
+    const stop = `${w.k}|${Math.floor(own / round.total)}|${n}`;
+    let chore = chores.get(i);
+    if (chore?.stop !== stop) chores.set(i, (chore = { stop, job: !plot?.crop ? "hoe" : plot.grown >= 0.8 ? "pick" : plot.grown < 0.12 ? "sow" : (w.k + i) % 3 === 1 ? "weed" : "hoe" }));
+    if (chore.job !== "hoe") {
+      // the hoe's laid down along the lane beside them
+      const lay = beside(w.x, w.y, w.face, 0, 24);
+      ctx.save();
+      ctx.translate(lay.x, lay.y);
+      ctx.rotate(w.face + Math.PI / 2 + 0.06);
+      ctx.globalAlpha = clamp(w.settled * 3, 0, 1);
+      prop(ctx, `hoe|${hoeColor}`, 30, 12, 0, 0, blade, HELD, 4);
+      ctx.restore();
+      ctx.globalAlpha = 1;
+      if (chore.job === "sow") sowing(p, w, i);
+      else picking(p, w, i, chore.job === "weed" ? "#567a34" : (cropDef(plot?.crop ?? null)?.color ?? "#c08a3a"));
+      continue;
+    }
+    const sh = shift(p.time, i, 1.9);
+    // each blow lands a little further along the row
+    const mark = beside(w.x, w.y, w.face, 29, (sh.blow % 4) * 2.4 - 3.6);
+    const pull = strike(ctx, atlas, "farmhand", "hoe", sh, { x: w.x, y: w.y, face: w.face, at: mark, tool: drawHoe, grip: 9.5, idle: 1 - w.settled });
+    if (sh.rest > 0 || w.settled < 0.9) continue;
+    // soil thrown up as the blade bites, then a ridge of it drawn along
+    clods(ctx, mark, (sh.u - STRIKE_AT) / 0.24, i + sh.blow);
+    if (sh.u > 0.68 && pull > 0.4) {
+      const at = beside(mark.x, mark.y, w.face, -pull - 1.4, 0);
+      ctx.fillStyle = `rgba(66,44,26,${0.8 * (1 - seg(sh.u, 0.9, 1))})`;
+      ctx.beginPath();
+      ctx.ellipse(at.x, at.y, 1.8, 4.6, 0, 0, Math.PI * 2);
+      ctx.fill();
     }
   }
 }
+
+/** Soil or seed scattered from a spot, k running 0 to 1. */
+function clods(ctx: CanvasRenderingContext2D, at: Pt, k: number, seed: number): void {
+  if (k <= 0 || k >= 1) return;
+  ctx.fillStyle = `rgba(74,50,30,${0.9 * (1 - k)})`;
+  for (let c = 0; c < 6; c++) {
+    const a = c * 1.9 + seed;
+    fleck(ctx, at.x + Math.cos(a) * 9 * k, at.y + Math.sin(a) * 5 * k - Math.sin(k * Math.PI) * 6, 1.5 - k * 0.6 - (c % 2) * 0.35);
+  }
+}
+
+/** Down among the plants: get hold of one, tug till it gives, and tuck it in the apron. */
+function picking(p: Pen, w: Going, i: number, color: string): void {
+  const { ctx, atlas } = p;
+  const all = w.work / 1.5;
+  const u = all % 1;
+  const turn = Math.floor(all);
+  const side = turn % 2 ? -1 : 1;
+  const near = side < 0 ? "left" : "right";
+  const from = beside(w.x, w.y, w.face, 14.5, side * (3 + (turn % 3) * 2));
+  const apron = beside(w.x, w.y, w.face, 5.4, side * 1.4);
+  // the plant holds, then lets go all at once
+  const tug = seg(u, 0.24, 0.44) * (1 - seg(u, 0.5, 0.56));
+  const free = seg(u, 0.46, 0.68);
+  const reach = seg(u, 0, 0.24) * (1 - free);
+  const back = beside(from.x, from.y, w.face, -tug * 1.6, 0);
+  const hand = between(apron, back, reach);
+  const jerk = ring((u - 0.48) * 1.5, 20, 7);
+  const down = w.settled;
+  const body = weight(w.x, w.y, w.face, (reach * 2.6 - tug * 1.8 - jerk * 1.4) * down, reach * side * 1.4 * down, 3.4, 5);
+  const s: Stance = {
+    face: w.face, crouch: down * (0.75 + reach * 0.25), lean: 1.4 * down + reach * 1.6, twist: -side * (reach * 0.3 - free * (1 - seg(u, 0.75, 1)) * 0.16) * down, look: side * reach * 0.12, feet: body.feet,
+    left: beside(w.x, w.y, w.face, 5.2, -3.4), right: beside(w.x, w.y, w.face, 5.2, 3.4),
+  };
+  s[near] = between(beside(w.x, w.y, w.face, 3, side * 9), hand, down);
+  drawBody(ctx, atlas, "farmhand", body.x, body.y, s, u > 0.24 && u < 0.86 && down > 0.8 ? () => {
+    prop(ctx, `morsel|${color}`, 10, 10, hand.x, hand.y, morsel(color), HELD, 4);
+  } : undefined);
+  if (down > 0.9) clods(ctx, from, (u - 0.47) / 0.3, i + turn);
+}
+
+/** A bag on the hip, and seed cast from it in a wide swing of the arm. */
+function sowing(p: Pen, w: Going, i: number): void {
+  const { ctx, atlas } = p;
+  const all = w.work / 1.7;
+  const u = all % 1;
+  // into the bag, out across the front, and back for more
+  const fling = u < 0.3 ? 0 : seg(u, 0.36, 0.62);
+  const home = seg(u, 0.78, 1);
+  const a = -0.7 + (fling - home) * 2.1;
+  const r = 8 + Math.sin(clamp((u - 0.3) / 0.5, 0, 1) * Math.PI) * 5.5;
+  const hand = { x: w.x + Math.cos(w.face + a) * r, y: w.y + Math.sin(w.face + a) * r };
+  const bag = beside(w.x, w.y, w.face, 5, -7);
+  const go = (fling - home) * 2 * w.settled;
+  const body = weight(w.x, w.y, w.face, go, go * 0.5, 3.6, 4.6);
+  drawBody(ctx, atlas, "farmhand", body.x, body.y, {
+    face: w.face, twist: (-0.2 + (fling - home) * 0.5) * w.settled, look: a * 0.2, lean: 0.8 + go * 0.4, feet: body.feet, left: bag, right: hand,
+  }, () => prop(ctx, "seedbag", 14, 14, bag.x, bag.y, seedbag, HELD, 4));
+  const k = (u - 0.42) / 0.5;
+  if (k <= 0 || k >= 1 || w.settled < 0.9) return;
+  ctx.fillStyle = `rgba(214,186,124,${1 - k * k})`;
+  for (let c = 0; c < 12; c++) {
+    const b = w.face - 0.6 + (c / 11) * 1.3;
+    const d = 12 + k * (9 + ((c * 5 + i) % 7) * 1.6);
+    fleck(ctx, w.x + Math.cos(b) * d, w.y + Math.sin(b) * d - Math.sin(k * Math.PI) * 5, 0.85);
+  }
+}
+
+const seedbag: Sculpt = (t) => {
+  t.ball(7, 7, 5, 4.6, 6, 0, cloth("#97815a", 1.3, 9));
+  t.ball(7, 7, 3, 2.6, 2, 4.6, plain("#c9ad6c", 0, 0.5));
+};
 
 // ---------- meadow ----------
 
@@ -284,28 +385,57 @@ export function drawHerbalists(p: Pen, x: number, y: number, count: number, blad
       continue;
     }
     const down = w.settled;
-    const basketAt = beside(w.x, w.y, w.face, lerp(9, 5, down), lerp(6, -14, down));
+    const f = w.face;
+    const basketAt = beside(w.x, w.y, f, lerp(9, 5, down), lerp(6, -14, down));
     if (down > 0.5) cane(basketAt);
-    // reach in and gather, draw the blade through, carry the stems across
-    const u = (w.work / 2.3) % 1;
-    const plantAt = beside(w.x, w.y, w.face, 12, -1.5);
-    const rest = beside(w.x, w.y, w.face, 8, 5);
-    const cut = u < 0.35 ? 0 : u < 0.55 ? (u - 0.35) / 0.2 : u < 0.7 ? 1 - (u - 0.55) / 0.15 : 0;
-    const bladeAt = between(rest, beside(w.x, w.y, w.face, 11.5, 0.5), cut);
-    const away = u < 0.55 ? 0 : u < 0.75 ? (u - 0.55) / 0.2 : u < 0.82 ? 1 : 1 - (u - 0.82) / 0.18;
-    const gather = u < 0.55 ? Math.sin(Math.min(1, u / 0.3) * 1.57) : 1;
-    const e = away * away * (3 - 2 * away);
-    const left = between(between(beside(w.x, w.y, w.face, 7, -5), plantAt, gather), basketAt, e);
-    const sway = Math.sin(u * Math.PI * 2) * 0.08;
-    const face = w.face;
-    drawBody(ctx, atlas, "herbalist", w.x, w.y, { face, crouch: down, twist: (sway - e * 0.4) * down, look: -e * 0.5, left: between(beside(w.x, w.y, face, 4, -9), left, down), right: bladeAt, lean: 1.5 * down }, () => {
+    const all = w.work / 2.4;
+    const u = all % 1;
+    const cuts = Math.floor(all);
+    // get hold of a handful and pull it taut, draw the blade through till it snaps free, look it
+    // over now and then, and lay it in the basket
+    const clump = beside(w.x, w.y, f, 13, -2.5 + (cuts % 3) * 1.5);
+    const take = seg(u, 0.02, 0.24);
+    const taut = seg(u, 0.24, 0.38) * (1 - seg(u, 0.55, 0.58));
+    const slice = seg(u, 0.38, 0.56) * (1 - seg(u, 0.62, 0.8));
+    const snap = ring((u - 0.55) * 2.4, 17, 6);
+    const smell = cuts % 3 === 1 ? seg(u, 0.6, 0.7) * (1 - seg(u, 0.8, 0.86)) : 0;
+    const away = seg(u, smell > 0 || cuts % 3 === 1 ? 0.8 : 0.62, 0.9) * (1 - seg(u, 0.95, 1));
+    const bladeAt = between(beside(w.x, w.y, f, 7, 7), beside(clump.x, clump.y, f, -2.6, 2.6 - slice * 1.5), Math.max(slice, seg(u, 0.28, 0.4) * (1 - seg(u, 0.62, 0.8))));
+    const held = beside(clump.x, clump.y, f, -taut * 2.4 - (u > 0.55 ? 3 : 0) - snap * 2, 0);
+    const start = beside(w.x, w.y, f, 7, -5);
+    let left = u < 0.9 ? between(start, held, take) : start;
+    left = between(left, beside(w.x, w.y, f, 7.2, -0.6), smell);
+    left = between(left, basketAt, away);
+    const body = weight(w.x, w.y, f, (take * 1.8 * (1 - seg(u, 0.56, 0.7)) - taut * 2 - snap * 1.6) * down, -away * 1.6 * down, 3, 4.6);
+    drawBody(ctx, atlas, "herbalist", body.x, body.y, {
+      face: f, crouch: down * (0.85 + take * 0.15 - smell * 0.4), twist: (slice * 0.22 - taut * 0.12 - away * 0.42) * down, look: -away * 0.55 + smell * 0.1, lean: (1.4 + taut * -1 + slice * 0.8 - smell * 1.2) * down,
+      left: between(beside(w.x, w.y, f, 4, -9), left, down), right: bladeAt, feet: body.feet,
+    }, () => {
       ctx.save();
       ctx.translate(bladeAt.x, bladeAt.y);
-      ctx.rotate(face - 0.35 - cut * 0.9);
+      ctx.rotate(f - 0.2 - slice * 1.15);
       prop(ctx, `sickle|${blade}`, 20, 14, 7, 0, sickle(blade), HELD, 4);
       ctx.restore();
-      if (u > 0.5 && u < 0.78 && down > 0.9) prop(ctx, `sprig|${color}`, 10, 18, left.x, left.y, bundle(color, 9), HELD, 4);
+      if (u > 0.55 && u < 0.92 && down > 0.9) {
+        ctx.save();
+        ctx.translate(left.x, left.y);
+        ctx.rotate(f - Math.PI / 2 + snap * 0.5 - away * 0.6);
+        prop(ctx, `sprig|${color}`, 10, 18, 0, 3, bundle(color, 9), HELD, 4);
+        ctx.restore();
+      }
     });
+    // clippings
+    if (down > 0.9) bits(ctx, clump, (u - 0.54) / 0.2, "88,128,58", cuts);
+  }
+}
+
+/** A few leaves or crumbs off whatever's just been cut, k running 0 to 1. */
+function bits(ctx: CanvasRenderingContext2D, at: Pt, k: number, rgb: string, seed: number): void {
+  if (k <= 0 || k >= 1) return;
+  ctx.fillStyle = `rgba(${rgb},${1 - k * k})`;
+  for (let c = 0; c < 5; c++) {
+    const a = c * 2.2 + seed;
+    fleck(ctx, at.x + Math.cos(a) * 8 * k, at.y + Math.sin(a) * 6 * k - Math.sin(k * Math.PI) * 5, 1.1);
   }
 }
 
@@ -439,119 +569,237 @@ const morselSkin = (color: string): Skin => {
   };
 };
 
+/** Where someone gathers what's needed, where they throw it in from, and the way between if it isn't straight. */
+interface Errand {
+  from: Pt;
+  /** what they're picking it up out of */
+  store: Pt;
+  to: Pt;
+  via?: Pt[];
+}
+
 /**
- * Someone fetching from one spot and tossing it in at another: picks the item up in both hands,
- * carries it over, flicks it into the pot, walks back empty-handed.
+ * Someone fetching from one spot and tossing it in at another: rummages, gathers it up in both
+ * hands, carries it over, swings back and lets go, and watches it splash in.
  */
-function fetcher(p: Pen, who: string, i: number, from: Pt, to: Pt, into: Pt, item: string): void {
+function fetcher(p: Pen, who: string, i: number, e: Errand, into: Pt, item: string): void {
   const { ctx, atlas } = p;
-  const round = tour(`${who}|fetch|${i}|${from.x},${from.y}`, () => ({
+  const round = tour(`${who}|fetch|${i}|${e.from.x},${e.from.y}`, () => ({
     stops: [
-      { ...from, face: Math.atan2(from.y - to.y, from.x - to.x), work: 2.2 },
-      { ...to, face: Math.atan2(into.y - to.y, into.x - to.x), work: 1.8 },
+      { ...e.from, face: Math.atan2(e.store.y - e.from.y, e.store.x - e.from.x), work: 2.4 + (i % 3) * 0.5 },
+      { ...e.to, face: Math.atan2(into.y - e.to.y, into.x - e.to.x), work: 2.3 },
     ],
+    via: (a) => (!e.via ? [] : a.x === e.from.x && a.y === e.from.y ? e.via : [...e.via].reverse()),
   }));
   const w = onTour(round, p.time + i * 2.7);
-  const blob = (at: Pt) => prop(ctx, `morsel|${item}`, 10, 10, at.x, at.y, morsel(item), HELD, 4);
+  // brewers carry sprigs, cooks whatever's going in the pot
+  const herbs = who === "brewer";
+  const blob = (at: Pt, size = 1) => (herbs ? prop(ctx, `sprig|${item}`, 6.6 * size, 12 * size, at.x, at.y, bundle(item, 9), HELD, 4) : prop(ctx, `morsel|${item}`, 10 * size, 10 * size, at.x, at.y, morsel(item), HELD, 4));
+  // an armful is three of them
+  const armful = (at: Pt, f: number, many = 3) => {
+    for (let k = 0; k < many; k++) blob(beside(at.x, at.y, f, k === 2 ? 2.4 : -0.8, k === 2 ? 0 : k ? 2.6 : -2.6));
+  };
+  const f = w.face;
   if (w.walking) {
     const loaded = w.k === 0;
-    const s = walking(w.x, w.y, w.face, w.phase, w.ease, loaded ? "both" : undefined);
-    drawBody(ctx, atlas, who, s.x, s.y, s, loaded ? () => blob(beside(s.x, s.y, w.face, 10, 0)) : undefined);
+    const s = walking(w.x, w.y, f, w.phase, w.ease, loaded ? "both" : undefined);
+    const bob = Math.sin(w.phase * Math.PI * 4 - 0.9) * w.ease * 0.5;
+    if (loaded) s.lean = -0.6;
+    drawBody(ctx, atlas, who, s.x, s.y, s, loaded ? () => armful(beside(s.x, s.y, f, 10.4 + bob, 0), f) : undefined);
     return;
   }
   if (w.k === 0) {
-    // bend down, take hold, straighten up
-    const bend = Math.sin(Math.min(1, w.work / 2) * Math.PI);
-    const hands = beside(w.x, w.y, w.face, 8 + bend * 5, 0);
-    drawBody(ctx, atlas, who, w.x, w.y, { face: w.face, crouch: bend, left: beside(hands.x, hands.y, w.face, 0, -3), right: beside(hands.x, hands.y, w.face, 0, 3) }, w.work > 1 ? () => blob(hands) : undefined);
+    // one hand then the other digs in and draws some back, then up with the lot
+    const last = 1.7 + (i % 3) * 0.5;
+    const bend = seg(w.work, 0.1, 0.5) * (1 - seg(w.work, last, last + 0.5));
+    const dig = w.work > 0.4 && w.work < last ? Math.sin(((w.work - 0.4) / (last - 0.4)) * Math.PI * 4) : 0;
+    const body = weight(w.x, w.y, f, bend * 2.2, dig * 0.9, 3, 4.6);
+    const got = Math.floor(clamp((w.work - 0.6) / (last - 0.6), 0, 1) * 3);
+    const lap = beside(body.x, body.y, f, 9.4 + bend, 0);
+    drawBody(ctx, atlas, who, body.x, body.y, {
+      face: f, crouch: bend * 0.8, lean: bend * 1.6 - seg(w.work, last, last + 0.25) * (1 - seg(w.work, last + 0.25, last + 0.6)) * 2.4, twist: dig * 0.22, look: -dig * 0.1, feet: body.feet,
+      left: beside(body.x, body.y, f, 8.6 + bend * 2 + Math.max(0, -dig) * 5, -3.2), right: beside(body.x, body.y, f, 8.6 + bend * 2 + Math.max(0, dig) * 5, 3.2),
+    }, got ? () => armful(lap, f, got) : undefined);
     return;
   }
-  // swing back, then throw: it leaves the hands at 0.7s
+  // swing back and down, then up and over: it leaves the hands at 0.8s
   const u = w.work;
-  const cast = u < 0.45 ? -Math.sin((u / 0.45) * 1.57) : u < 0.7 ? lerp(-1, 1, (u - 0.45) / 0.25) : Math.max(0, 1 - (u - 0.7) / 0.6);
-  const hands = beside(w.x, w.y, w.face, 9 + cast * 3.4, 0);
-  drawBody(ctx, atlas, who, w.x, w.y, { face: w.face, lean: cast * 1.8, left: beside(hands.x, hands.y, w.face, 0, -3.2), right: beside(hands.x, hands.y, w.face, 0, 3.2) }, u < 0.7 ? () => blob(hands) : undefined);
-  if (u >= 0.7 && u < 1.25) {
-    const k = (u - 0.7) / 0.55;
-    const at = beside(w.x, w.y, w.face, 12.4, 0);
-    blob({ x: lerp(at.x, into.x, k), y: lerp(at.y, into.y, k) - Math.sin(k * Math.PI) * 13 });
+  const back = seg(u, 0.1, 0.5) * (1 - seg(u, 0.56, 0.8));
+  const thrown = seg(u, 0.56, 0.8) * (1 - seg(u, 0.95, 1.4));
+  const body = weight(w.x, w.y, f, thrown * 3 - back * 3, 0, 3.8, 4.8);
+  const hands = beside(body.x, body.y, f, 9.6 - back * 4 + thrown * 3, 0);
+  // then a look over the edge
+  const peer = seg(u, 1.3, 1.6) * (1 - seg(u, 1.9, 2.2));
+  const s: Stance = { face: f, lean: thrown * 3 - back * 2 + peer * 2.4, crouch: back * 0.7, look: peer * 0.2, feet: body.feet, left: beside(hands.x, hands.y, f, 0, -3.4 - thrown * 1.6), right: beside(hands.x, hands.y, f, 0, 3.4 + thrown * 1.6) };
+  const drop = seg(u, 1.1, 1.5);
+  if (drop > 0) {
+    s.left = between(s.left!, beside(body.x, body.y, f, 3.4, -9), drop);
+    s.right = between(s.right!, beside(body.x, body.y, f, 3.4, 9), drop);
+  }
+  drawBody(ctx, atlas, who, body.x, body.y, s, u < 0.8 ? () => armful(hands, f) : undefined);
+  if (u < 0.8) return;
+  const from = beside(w.x, w.y, f, 15, 0);
+  for (let k = 0; k < 3; k++) {
+    const t = (u - 0.8 - k * 0.04) / 0.5;
+    const end = { x: into.x + (k - 1) * 6, y: into.y + (k === 1 ? 4 : -2) };
+    if (t < 1) blob({ x: lerp(from.x, end.x, t), y: lerp(from.y, end.y, t) - Math.sin(t * Math.PI) * (13 + k * 3) }, 1 + Math.sin(t * Math.PI) * 0.15);
+    else if (t < 1.8) {
+      const a = (t - 1) / 0.8;
+      ctx.strokeStyle = `rgba(255,250,235,${0.55 * (1 - a)})`;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.ellipse(end.x, end.y, 2 + a * 7, 1.8 + a * 6, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
   }
 }
 
-/** Someone working a long pole round a pot with both hands, the whole body following it. */
-function stirrer(p: Pen, who: string, around: Pt, a: number, out: number, r: number, speed: number, blade: number, color: string): void {
+/** Seconds stirring, then stopping for a taste or a look. */
+const STIR = 8.6;
+const TASTE = 3.2;
+
+/**
+ * Someone working a long pole round a pot with both hands and their weight behind it. Every so
+ * often they lift it out: a cook tastes what's on the ladle, a brewer leans in and has a sniff.
+ */
+function stirrer(p: Pen, who: string, around: Pt, a: number, out: number, r: number, speed: number, blade: number, color: string, tastes: boolean): void {
   const { ctx, atlas } = p;
-  // not a machine: the pace drifts
-  const st = p.time * speed + Math.sin(p.time * 0.7) * 0.35;
-  const end = { x: around.x + Math.cos(st) * r, y: around.y + Math.sin(st) * r * 0.94 };
-  const x = around.x + Math.cos(a) * out;
-  const y = around.y + Math.sin(a) * out * 0.92;
-  const face = Math.atan2(around.y - y, around.x - x);
+  const round = Math.floor(p.time / (STIR + TASTE));
+  const into = p.time - round * (STIR + TASTE);
+  const t = into - STIR;
+  // the pot waits while they taste; otherwise the pace drifts a little
+  const turned = round * STIR + (into < STIR ? into : STIR);
+  const st = turned * speed + Math.sin(turned * 0.7) * 0.35;
+  const lift = seg(t, 0, 0.5) * (1 - seg(t, 2.6, 3.2));
+  const x0 = around.x + Math.cos(a) * out;
+  const y0 = around.y + Math.sin(a) * out * 0.92;
+  const face = Math.atan2(around.y - y0, around.x - x0);
   // how far the pole has been pushed away, and to which side
-  const push = Math.cos(st - a - Math.PI);
-  const side = -Math.sin(st - a - Math.PI);
-  const top = beside(x, y, face, 7 + push * 2.6, 2 - side * 3);
+  const push = Math.cos(st - a - Math.PI) * (1 - lift);
+  const side = -Math.sin(st - a - Math.PI) * (1 - lift);
+  const sip = tastes ? seg(t, 0.75, 1.1) * (1 - seg(t, 1.5, 1.8)) : 0;
+  const peer = tastes ? 0 : seg(t, 0.6, 1) * (1 - seg(t, 2, 2.5));
+  // the verdict: a nod or two, or a shake of the head
+  const nod = tastes && t > 1.8 && t < 2.6 ? Math.sin((t - 1.8) * 15) * (1 - (t - 1.8) / 0.8) : 0;
+  const body = weight(x0, y0, face, push * 3 - lift * 1.4 + peer * 3.4, -side * 2.6, 3.8, 5.4);
+  const top = between(beside(x0, y0, face, 7.4 + push * 4, 2 - side * 4.6), beside(x0, y0, face, tastes ? 7 : 5, 6.5), lift);
+  const inPot = { x: around.x + Math.cos(st) * r, y: around.y + Math.sin(st) * r * 0.94 };
+  const end = between(inPot, tastes ? beside(x0, y0, face, 15 - sip * 5, -1) : beside(x0, y0, face, 30, 14), lift);
   const aim = Math.atan2(end.y - top.y, end.x - top.x);
   const len = Math.hypot(end.x - top.x, end.y - top.y);
   const natural = 44;
-  drawBody(ctx, atlas, who, x, y, {
-    face, lean: push * 2.2, twist: -side * 0.22, look: side * -0.12, feet: { left: { x: 3.4, y: -5 }, right: { x: -3.4, y: 5 } },
-    right: top, left: { x: top.x + Math.cos(aim) * 7, y: top.y + Math.sin(aim) * 7 },
+  const grip = Math.min(8, len * 0.5);
+  drawBody(ctx, atlas, who, body.x, body.y, {
+    face, lean: push * 2.6 + sip * 2.4 + peer * 4 + nod * 0.5, twist: -side * 0.32 + lift * 0.12, look: -side * 0.16 + (tastes && round % 3 === 2 ? nod * 0.3 : 0), crouch: Math.max(0, push) * 0.25 + peer * 0.2, feet: body.feet,
+    right: top, left: { x: top.x + Math.cos(aim) * grip, y: top.y + Math.sin(aim) * grip },
   }, () => {
     ctx.save();
     ctx.translate(top.x, top.y);
     ctx.rotate(aim);
+    // held up toward us it looks short, but no thinner
     ctx.scale((len + 5) / (natural + 4), 1);
     prop(ctx, `paddle|${blade}|${color}`, 50, 14, 21, 0, paddle(blade, color), HELD, 4);
     ctx.restore();
   });
+  // drips off the lifted end
+  if (lift > 0.6 && t < 1.6) {
+    const d = (t * 2.2) % 1;
+    ctx.fillStyle = `rgba(222,190,120,${0.8 * (1 - d)})`;
+    ctx.beginPath();
+    ctx.arc(end.x, end.y + d * 5, 1.1, 0, Math.PI * 2);
+    ctx.fill();
+  }
 }
+
+/** Chopping: raps along the board with the heel of the knife, scrapes it aside, reaches for more. */
+function chopping(p: Pen, x: number, y: number, blade: string, food: string): void {
+  const { ctx, atlas, time } = p;
+  const face = Math.PI / 2;
+  const all = time / 4.6;
+  const cycle = all % 1;
+  const cuts = 7;
+  const run = clamp(cycle / 0.62, 0, 1);
+  const cutting = cycle < 0.62;
+  const beat = (run * cuts) % 1;
+  // up slowly, down hard
+  const up = cutting ? (beat < 0.6 ? seg(beat, 0, 0.6) : 1 - ((beat - 0.6) / 0.18) ** 2 * (beat < 0.78 ? 1 : 0) - (beat < 0.78 ? 0 : 1)) : 0;
+  const scrape = seg(cycle, 0.64, 0.76) * (1 - seg(cycle, 0.8, 0.86));
+  const reach = seg(cycle, 0.84, 0.91) * (1 - seg(cycle, 0.94, 1));
+  const along = cutting ? lerp(5, -5, run) : lerp(-5, 5, seg(cycle, 0.84, 1));
+  const body = weight(x, y, face, 1.6 - up * 1.4 + reach * 2, -along * 0.3 - reach * 2, 2.4, 5);
+  const at = beside(x, y, face, 19, along);
+  const right = beside(x, y, face, 10.4 - up * 1.6, 3.6 + along * 0.8 - scrape * 7);
+  const left = between(beside(x, y, face, 13.4, -4.6 + along * 0.7 - scrape * 2), beside(x, y, face, 12, -13), reach);
+  // what's left of it, and what's been cut
+  if (reach < 0.5) {
+    const gone = cutting ? run : 1;
+    if (gone < 0.96) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(at.x - 14, at.y - 8, 14, 16);
+      ctx.clip();
+      prop(ctx, `morsel|${food}`, 17, 14, x, at.y, morsel(food), HELD, 5);
+      ctx.restore();
+    }
+    const n = Math.floor(gone * cuts);
+    for (let k = 0; k < n; k++) prop(ctx, `slice|${food}`, 5, 5, x + 5 - (k / cuts) * 10 + 4 + scrape * 9, at.y + ((k * 5) % 3) - 1 + scrape * 2, slice(food), HELD, 5);
+  }
+  drawBody(ctx, atlas, "cook", body.x, body.y, { face, lean: 2 - up * 1, twist: -0.1 - up * 0.12 + scrape * 0.22 - reach * 0.3, look: -along * 0.03 - reach * 0.4, right, left, feet: body.feet }, () => {
+    ctx.save();
+    ctx.translate(right.x, right.y);
+    ctx.rotate(face - 0.12 - scrape * 0.6);
+    // the point stays near the board and the heel comes up at us
+    ctx.scale(1 - up * 0.34, 1 + up * 0.2);
+    prop(ctx, `knife|${blade}`, 18, 6, 6, 0, knife(blade), HELD, 5);
+    ctx.restore();
+  });
+  if (cutting) bits(ctx, at, (beat - 0.78) / 0.22, "236,214,150", Math.floor(run * cuts));
+}
+
+const slice = (color: string): Sculpt => (t) => t.drum(2.5, 2.5, 1.9, 1.4, plain(shade(color, -0.12), 0.1, 0.3), { bevel: 0.4 });
 
 /** Cooks: one stirs the pot, one chops at the board, one turns the spit, the rest bring food over. */
 export function drawCooks(p: Pen, x: number, y: number, count: number, blade: string, veg: string[], spit: boolean): void {
   const { ctx, atlas, time } = p;
   const fx = x - 30;
   const tx = x + 52;
+  const pot = { x: fx, y };
+  const table = (dx: number, dy: number): Pt => ({ x: tx + dx, y: y + dy });
+  // each with their own way round, so they're never in each other's
+  const errands: Errand[] = [
+    { from: table(-15, 50), store: table(-15, 30), to: { x: fx + 33, y: y + 47 } },
+    { from: table(-27, -46), store: table(-14, -28), to: { x: fx + 20, y: y - 49 } },
+    { from: table(14, 50), store: table(10, 30), to: { x: fx + 1, y: y + 55 }, via: [table(6, 77), { x: fx + 12, y: y + 79 }] },
+  ];
+  let next = 0;
   for (let i = 0; i < count; i++) {
-    if (i === 0) {
-      stirrer(p, "cook", { x: fx, y }, 3.6, 46, 8, 1.9, 4, "#8a6238");
-    } else if (i === 1) {
-      // chopping: a run of quick cuts working along the board, then scraping it aside
-      const wx = tx;
-      const wy = y - 48;
-      const face = Math.PI / 2;
-      const cycle = (time / 2.9) % 1;
-      const cutting = cycle < 0.72;
-      const run = cycle / 0.72;
-      const chop = cutting ? Math.abs(Math.sin(run * Math.PI * 7)) : 0;
-      const scrape = cutting ? 0 : Math.sin(((cycle - 0.72) / 0.28) * Math.PI);
-      const drift = cutting ? 4 - run * 8 : -4 + ((cycle - 0.72) / 0.28) * 8;
-      const right = beside(wx, wy, face, 9.5, 2 - drift * 0.5 + scrape * 3);
-      const left = beside(wx, wy, face, 12, -3.5 - drift * 0.5 + scrape * 2);
-      drawBody(ctx, atlas, "cook", wx, wy, { face, lean: 1.4 + chop * 0.3, twist: -0.12 + scrape * 0.16, look: 0.05 - drift * 0.02, right, left }, () => {
-        ctx.save();
-        ctx.translate(right.x, right.y);
-        ctx.rotate(face - 0.25 - scrape * 0.5);
-        // the tip stays down and the heel lifts
-        ctx.scale(1 - chop * 0.22, 1);
-        prop(ctx, `knife|${blade}`, 18, 6, 6, 0, knife(blade), HELD, 5);
-        ctx.restore();
-      });
-    } else if (i === 2 && spit) {
-      // turning the spit by its crank
-      const wx = fx - 53;
-      const wy = y + 18;
-      const a = time * 1.5;
-      const hand = { x: fx - 43 + Math.cos(a) * 3, y: y + 22 + Math.sin(a) * 3 };
+    const food = veg[i % Math.max(1, veg.length)] ?? "#e08a3a";
+    if (i === 0) stirrer(p, "cook", pot, 3.6, 46, 9, 1.9, 4, "#8a6238", true);
+    else if (i === 1) chopping(p, tx + 12, y - 48, blade, food);
+    else if (i === 2 && spit) {
+      // turning the spit by its crank, leaning into it as the hand goes over the top
+      const wx = fx - 54;
+      const wy = y + 17;
+      const a = time * 1.7 + Math.sin(time * 1.7) * 0.35;
+      const hand = { x: fx - 43 + Math.cos(a) * 4, y: y + 22 + Math.sin(a) * 4 };
       ctx.beginPath();
       ctx.moveTo(fx - 38, y + 22);
       ctx.lineTo(hand.x, hand.y);
-      ctx.lineWidth = 1.8;
+      ctx.lineWidth = 2;
       ctx.strokeStyle = "#3d3a38";
       ctx.stroke();
-      const face = 0.1 + Math.sin(time * 0.4) * 0.05;
-      drawBody(ctx, atlas, "cook", wx, wy, { face, lean: Math.cos(a) * 0.9, twist: -0.1 - Math.cos(a) * 0.07, right: hand, look: Math.sin(time * 0.37) * 0.25 });
-    } else fetcher(p, "cook", i, { x: tx - 6 + (i - 3) * 14, y: y + 52 }, { x: fx + 28 - (i - 3) * 16, y: y + 42 }, { x: fx, y }, veg[i % Math.max(1, veg.length)] ?? "#e08a3a");
+      const face = 0.12;
+      const body = weight(wx, wy, face, Math.cos(a) * 1.8, Math.sin(a) * 1.2, 3, 4.8);
+      const s: Stance = { face, lean: Math.cos(a) * 1.6 + 0.6, twist: -0.1 - Math.cos(a) * 0.16, right: hand, look: Math.sin(time * 0.37) * 0.25, feet: body.feet };
+      // the heat gets to them
+      const since = (time % 9.7) - 6;
+      breather(s, body.x, body.y, { rest: seg(Math.min(since, 2.6 - since), 0, 0.5), since, n: 0 }, "left");
+      drawBody(ctx, atlas, "cook", body.x, body.y, s);
+    } else if (next < errands.length) {
+      // three is all there's room for
+      const e = errands[next++];
+      fetcher(p, "cook", i, e, pot, food);
+    }
   }
 }
 
@@ -579,49 +827,139 @@ export function drawCauldron(p: Pen, x: number, y: number, brew: string, bottles
 }
 
 /**
- * Brewers: one works a long paddle round the cauldron, leaning into it; one carries finished
- * bottles over to the shelf; the rest fetch herbs from the sack and toss them in.
+ * Brewers: one works a long paddle round the cauldron, leaning into it; one ladles brew into
+ * bottles and takes them to the shelf; one grinds herbs; the rest fetch them from the sack.
  */
 export function drawBrewers(p: Pen, x: number, y: number, count: number, pole: string, brew: string, herb: string): void {
-  const { ctx, atlas, time } = p;
+  const sack = { x: x - 86, y: y + 34 };
+  const errands: Errand[] = [
+    { from: { x: x - 74, y: y + 59 }, store: sack, to: { x: x - 37, y: y + 50 } },
+    { from: { x: x - 92, y: y + 8 }, store: sack, to: { x: x - 61, y: y + 9 } },
+    { from: { x: x - 112, y: y + 40 }, store: sack, to: { x: x - 9, y: y + 62 }, via: [{ x: x - 104, y: y + 72 }, { x: x - 72, y: y + 86 }, { x: x - 26, y: y + 84 }] },
+  ];
   for (let i = 0; i < count; i++) {
-    if (i === 0) stirrer(p, "brewer", { x, y }, 3.9, 60, 16, 1.25, 6, pole);
-    else if (i === 1) {
-      const round = tour(`brew|shelf|${x},${y}`, () => ({
-        stops: [
-          { x: x + 34, y: y + 52, face: Math.atan2(-52, -34), work: 2.6 },
-          { x: x + 62, y: y - 14, face: -0.3, work: 1.7 },
-        ],
-        via: () => [{ x: x + 60, y: y + 30 }],
-      }));
-      const w = onTour(round, time);
-      const vial = (at: Pt, rot: number) => {
-        ctx.save();
-        ctx.translate(at.x, at.y);
-        ctx.rotate(rot);
-        prop(ctx, `bottle|${brew}`, 14, 8, 0, 0, bottle(brew), HELD, 4);
-        ctx.restore();
-      };
-      if (w.walking) {
-        const loaded = w.k === 0;
-        const s = walking(w.x, w.y, w.face, w.phase, w.ease, loaded ? "both" : undefined);
-        drawBody(ctx, atlas, "brewer", s.x, s.y, s, loaded ? () => vial(beside(s.x, s.y, w.face, 9.5, 0), w.face + 1.3) : undefined);
-        continue;
-      }
-      // filling one from the cauldron, or setting it on the shelf
-      const reach = Math.sin(Math.min(1, w.work / (w.k ? 1.6 : 2.4)) * Math.PI);
-      const left = beside(w.x, w.y, w.face, 7.5 + reach * 5, -2.5);
-      const right = beside(w.x, w.y, w.face, 7.5 + reach * 5, 3);
-      const holding = w.k === 0 ? w.work > 0.3 : w.work < 0.85;
-      drawBody(ctx, atlas, "brewer", w.x, w.y, { face: w.face, lean: reach * 2.4, left, right }, holding ? () => vial(between(left, right, 0.5), w.face + 1.3 * (1 - reach)) : undefined);
-    } else {
-      // round the near side, clear of whoever's stirring at the top left
-      const a = 2.52 + (i % 2) * 0.42;
-      const out = 60 + Math.floor((i - 2) / 2) * 19;
-      fetcher(p, "brewer", i, { x: x - 66 - (i % 2) * 38, y: y + 40 - (i % 2) * 20 + Math.floor((i - 2) / 2) * 16 }, { x: x + Math.cos(a) * out, y: y + Math.sin(a) * out }, { x, y }, herb);
-    }
+    if (i === 0) stirrer(p, "brewer", { x, y }, 3.9, 60, 16, 1.25, 6, pole, false);
+    else if (i === 1) bottling(p, x, y, brew);
+    else if (i === 4) grinding(p, { x: x + 43, y: y - 52 }, { x, y }, herb);
+    else fetcher(p, "brewer", i, errands[i < 4 ? i - 2 : (i - 3) % errands.length], { x, y }, herb);
   }
 }
+
+/** Fills a bottle from the cauldron a ladleful at a time and carries it over to the shelf. */
+function bottling(p: Pen, x: number, y: number, brew: string): void {
+  const { ctx, atlas, time } = p;
+  const stand = { x: x + 32, y: y + 50 };
+  const facing = Math.atan2(y - stand.y, x - stand.x);
+  const round = tour(`brew|shelf|${x},${y}`, () => ({
+    stops: [
+      { ...stand, face: facing, work: 5.2 },
+      { x: x + 60, y: y - 14, face: -0.3, work: 1.7 },
+    ],
+    via: () => [{ x: x + 60, y: y + 30 }],
+  }));
+  const w = onTour(round, time);
+  const vial = (at: Pt, rot: number) => {
+    ctx.save();
+    ctx.translate(at.x, at.y);
+    ctx.rotate(rot);
+    prop(ctx, `bottle|${brew}`, 14, 8, 0, 0, bottle(brew), HELD, 4);
+    ctx.restore();
+  };
+  // the ladle hangs on the rim with its bowl in the brew until it's wanted
+  const hung = beside(stand.x, stand.y, facing, 15, 5);
+  const ladle = (at: Pt, aim: number, long: number) => {
+    ctx.save();
+    ctx.translate(at.x, at.y);
+    ctx.rotate(aim);
+    ctx.scale(long, 0.8);
+    prop(ctx, "paddle|4|#8a6238", 50, 14, 21, 0, paddle(4, "#8a6238"), HELD, 4);
+    ctx.restore();
+  };
+  const f = w.face;
+  const busy = !w.walking && w.k === 0;
+  if (!busy) ladle(hung, facing + 0.05, 0.5);
+  if (w.walking) {
+    const loaded = w.k === 0;
+    const s = walking(w.x, w.y, f, w.phase, w.ease, loaded ? "both" : undefined);
+    drawBody(ctx, atlas, "brewer", s.x, s.y, s, loaded ? () => vial(beside(s.x, s.y, f, 9.5, 0), f + 1.3) : undefined);
+    return;
+  }
+  if (w.k === 1) {
+    // up on its toes to set it on the shelf, and a nudge to straighten it
+    const reach = seg(w.work, 0.05, 0.6) * (1 - seg(w.work, 1.1, 1.6));
+    const nudge = w.work > 0.8 && w.work < 1.15 ? Math.sin((w.work - 0.8) * 18) * 0.8 : 0;
+    const body = weight(w.x, w.y, f, reach * 3, 0, 3, 4.4);
+    const left = beside(body.x, body.y, f, 8 + reach * 3.4, -2.5 + nudge);
+    const right = beside(body.x, body.y, f, 8 + reach * 3.4, 3 + nudge);
+    drawBody(ctx, atlas, "brewer", body.x, body.y, { face: f, lean: reach * 3, left, right, feet: body.feet }, w.work < 0.75 ? () => vial(between(left, right, 0.5), f + 1.3 * (1 - reach)) : undefined);
+    return;
+  }
+  // two ladlefuls: reach over and dip, lift it across, and pour
+  const t = w.work - 0.5;
+  const one = clamp(t % 2.05, 0, 2.05);
+  const on = t > 0 && t < 4.1;
+  const dip = on ? seg(one, 0, 0.42) * (1 - seg(one, 0.62, 1.05)) : 0;
+  const over = on ? seg(one, 0.66, 1.1) * (1 - seg(one, 1.78, 2.05)) : 0;
+  const pour = on ? seg(one, 1.14, 1.26) * (1 - seg(one, 1.7, 1.8)) : 0;
+  const body = weight(w.x, w.y, f, dip * 3.4 - over * 1.2, 0, 3.8, 4.8);
+  const jar = beside(w.x, w.y, f, 10, -4.6);
+  const take = seg(w.work, 0.1, 0.45) * (1 - seg(w.work, 4.7, 5.1));
+  const at = between(between(hung, beside(w.x, w.y, f, 16, 4), dip), beside(w.x, w.y, f, 9, 9.4), over);
+  const aim = f + lerp(0.05, -1.25, over) - pour * 0.12;
+  const long = lerp(0.5 + dip * 0.12, 0.3, over);
+  const bowl = { x: at.x + Math.cos(aim) * 42 * long, y: at.y + Math.sin(aim) * 42 * long };
+  const right = between(beside(w.x, w.y, f, 4, 9), at, take);
+  drawBody(ctx, atlas, "brewer", body.x, body.y, { face: f, lean: dip * 3.4 + pour * 0.8, twist: -dip * 0.24 + over * 0.12, look: dip * 0.05 - over * 0.32, crouch: dip * 0.2, left: jar, right, feet: body.feet }, () => {
+    vial(jar, f - 0.5 - pour * 0.15);
+    if (take <= 0.98 || over < 0.05) ladle(at, aim, long);
+  });
+  if (take > 0.98 && over >= 0.05) ladle(at, aim, long);
+  if (pour <= 0) return;
+  ctx.strokeStyle = brew;
+  ctx.lineCap = "round";
+  ctx.lineWidth = 1.7 * pour;
+  const mouth = beside(jar.x, jar.y, f - 0.5, 5.6, 0);
+  ctx.beginPath();
+  ctx.moveTo(bowl.x, bowl.y);
+  ctx.quadraticCurveTo(bowl.x + (mouth.x - bowl.x) * 0.7, bowl.y + (mouth.y - bowl.y) * 0.3, mouth.x, mouth.y);
+  ctx.stroke();
+  ctx.fillStyle = "rgba(255,255,255,0.55)";
+  ctx.beginPath();
+  ctx.arc(mouth.x, mouth.y, 1 + Math.sin(time * 30) * 0.3, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+/** Works a pestle round a mortar held against them, thumps it a few times, and tips it in. */
+function grinding(p: Pen, at: Pt, pot: Pt, herb: string): void {
+  const { ctx, atlas, time } = p;
+  const t = time % 11;
+  const face = Math.atan2(pot.y - at.y, pot.x - at.x);
+  const tip = seg(t, 8.2, 8.9) * (1 - seg(t, 9.8, 10.6));
+  const thump = t > 5.6 && t < 8 ? Math.max(0, Math.sin((t - 5.6) * 8)) : 0;
+  const round = t < 5.6 ? 1 : 0;
+  const a = time * 5.4;
+  const body = weight(at.x, at.y, face, tip * 3.4 - thump * 0.8, Math.sin(a) * 0.6 * round, 3.2, 4.8);
+  const bowl = beside(body.x, body.y, face, 9.6 + tip * 3.6, -1.8);
+  const pestle = { x: bowl.x + Math.cos(a) * 2.4 * round, y: bowl.y + Math.sin(a) * 2.2 * round };
+  const right = between(beside(pestle.x, pestle.y, face, -1.6 - thump * 2.4, 3.4), beside(body.x, body.y, face, 11.6, 4.4), tip);
+  drawBody(ctx, atlas, "brewer", body.x, body.y, { face, lean: tip * 3 + 0.4 - thump * 0.7, twist: Math.sin(a) * 0.06 * round - tip * 0.1, look: 0.05, left: beside(bowl.x, bowl.y, face, 0.6, -4.4), right, feet: body.feet }, () => {
+    prop(ctx, `mortar|${herb}`, 14, 14, bowl.x, bowl.y, mortar(herb), HELD, 4);
+    if (tip > 0.3) return;
+    ctx.strokeStyle = "#7b7268";
+    ctx.lineCap = "round";
+    ctx.lineWidth = 2.6 + thump * 0.5;
+    ctx.beginPath();
+    ctx.moveTo(pestle.x, pestle.y);
+    ctx.lineTo(right.x, right.y);
+    ctx.stroke();
+  });
+  if (tip > 0.9 || (t > 8.8 && t < 9.7)) bits(ctx, beside(bowl.x, bowl.y, face, 8, 0), ((t - 8.7) / 0.5) % 1, hexRgb(herb), Math.floor(t * 2));
+}
+
+const mortar = (herb: string): Sculpt => (t) => {
+  t.drum(7, 7, 5.6, 7, stone("#8b857b", 5), { bevel: 1.1, hole: 4 });
+  t.ball(7, 7, 4, 4, 2, 2.4, plain(shade(herb, -0.3), 0, 0.5));
+};
 
 function hexRgb(c: string): string {
   if (c.startsWith("rgb")) return c.replace(/rgba?\(|\)/g, "").split(",").slice(0, 3).join(",");

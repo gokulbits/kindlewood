@@ -97,6 +97,9 @@ export class Weather {
     uCam: { value: new Float32Array([0, 0, 400, 300]), type: "vec4<f32>" },
     /** colour of the light, and how low the sun sits (0 at noon, 1 at the horizon) */
     uGlow: { value: new Float32Array([1, 0.9, 0.7, 0]), type: "vec4<f32>" },
+    /** what the shaded and the sunny side of the picture are multiplied by; mist rides in the first */
+    uShade: { value: new Float32Array([1, 1, 1, 0]), type: "vec4<f32>" },
+    uSunny: { value: new Float32Array([1, 1, 1, 0]), type: "vec4<f32>" },
     /** 2 everything, 1 the cheaper half, 0 plain */
     uLevel: { value: 2, type: "f32" },
   });
@@ -108,6 +111,8 @@ export class Weather {
     (u.uSun as Float32Array).set([sun.x, sun.y, sun.long, sun.day]);
     (u.uCam as Float32Array).set(cam);
     (u.uGlow as Float32Array).set([...sun.color, sun.low]);
+    (u.uShade as Float32Array).set([...sun.shade, sun.mist]);
+    (u.uSunny as Float32Array).set(sun.sunny);
     u.uLevel = level;
   }
 }
@@ -122,6 +127,10 @@ export interface SunLight {
   /** 0 at noon, 1 when the sun's on the horizon */
   low: number;
   color: [number, number, number];
+  /** see sky.ts */
+  shade: [number, number, number];
+  sunny: [number, number, number];
+  mist: number;
 }
 
 export const COMMON = `
@@ -130,6 +139,8 @@ uniform float uTime;
 uniform vec4 uSun;
 uniform vec4 uCam;
 uniform vec4 uGlow;
+uniform vec4 uShade;
+uniform vec4 uSunny;
 uniform float uLevel;
 const vec2 WIND = vec2(0.93, 0.36);
 
