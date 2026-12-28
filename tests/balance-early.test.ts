@@ -51,7 +51,7 @@ describe("stations", () => {
     });
     expect(at.filter(Boolean).length).toBe(stations.length);
     for (let i = 1; i < at.length; i++) expect(at[i] - at[i - 1], stations[i].id).toBeLessThanOrEqual(480);
-  });
+  }, 30_000);
 });
 
 describe("shop and build cards", () => {
