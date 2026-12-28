@@ -589,7 +589,8 @@ export class Atlas {
     defs.push(["softshadow", 100, 100, paintSoftShadow]);
     for (const [name, paint] of MARKS) defs.push([name, MARK, MARK, paint]);
 
-    // shelf packing
+    // shelf packing, tallest first so the shelves fill up: plenty of phones stop at 4096 pixels
+    defs.sort((a, b) => b[2] * (b[4] ?? RES) - a[2] * (a[4] ?? RES));
     const W = 2048;
     const pad = 2;
     let x = 0;
