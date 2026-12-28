@@ -5,6 +5,8 @@ import { itemById, skillById } from "../engine/content";
 import { canDeliver, declineOrder, deliverOrder, orderReward, ORDERS } from "../engine/orders";
 import type { Order } from "../engine/orders";
 import { CommissionsSection } from "./late";
+import { NeighboursSection, tellStory } from "./regulars";
+import { aside, regularNamed, untold } from "../engine/regulars";
 
 interface Row {
   o: Order;
@@ -19,9 +21,11 @@ export class OrdersPanel extends KeyedPanel {
   private rows: Row[] = [];
   private next = h("p", { class: "small muted" });
   private commissions = new CommissionsSection(this.game);
+  private neighbours = new NeighboursSection(this.game);
 
   protected structureKey(): string {
-    return this.game.state.orders.open.map((o) => o.id).join(",");
+    const s = this.game.state;
+    return `${s.orders.open.map((o) => o.id).join(",")}|${untold(s).map((r) => r.id).join(",")}`;
   }
 
   protected build(): void {
@@ -34,7 +38,10 @@ export class OrdersPanel extends KeyedPanel {
         `Visitors come by asking for things your camp makes. They pay ${ORDERS.priceMult}× the market price and give XP to whoever makes it. The more your helpers can make, the more they ask for. Auto-sell holds back what they need, and auto crafting works toward it.`,
       ),
     );
+    const news = untold(s);
     for (const o of s.orders.open) {
+      const teller = news.find((r) => r === regularNamed(o.who));
+      const says = aside(s, o.who, o.id, new Date().getHours());
       const item = itemById.get(o.item);
       const have = h("span", { class: "muted small" });
       const fill = h("div", { class: "xpbar-fill" });
@@ -48,20 +55,22 @@ export class OrdersPanel extends KeyedPanel {
           { class: "card order" },
           h("div", { class: "card-head" }, h("h3", {}, o.who), left),
           h("p", { class: "small" }, `Wants ${fmtInt(o.qty, s.settings.notation)} ${item?.name ?? o.item} ${o.why}.`),
+          says ? h("p", { class: "small muted says" }, `"${says}"`) : null,
           h("div", { class: "xpbar" }, fill),
           pays,
-          h("div", { class: "row-between" }, have, h("span", { class: "chips" }, no, btn)),
+          h("div", { class: "row-between" }, have, h("span", { class: "chips" }, teller ? h("button", { class: "btn btn-small", onclick: () => { tellStory(this.game, teller.id); this.update(); } }, "Listen") : null, no, btn)),
         ),
       );
       this.rows.push({ o, have, fill, pays, left, btn });
     }
-    this.el.append(this.next, this.commissions.el);
+    this.el.append(this.next, this.neighbours.el, this.commissions.el);
   }
 
   protected refresh(): void {
     const s = this.game.state;
     const n = s.settings.notation;
     this.commissions.update();
+    this.neighbours.update();
     for (const r of this.rows) {
       const got = s.inventory[r.o.item]?.toNumber() ?? 0;
       const frac = Math.min(1, got / r.o.qty);

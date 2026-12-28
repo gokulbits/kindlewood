@@ -15,6 +15,10 @@ import { newHunts } from "./hunts";
 import type { CommissionState } from "./commissions";
 import { newCommissions } from "./commissions";
 import type { WorksState } from "./works";
+import type { Pin } from "./pins";
+import type { RegularsState } from "./regulars";
+import { newDog } from "./dog";
+import type { DogState } from "./dog";
 
 export interface SkillState {
   level: number;
@@ -182,6 +186,12 @@ export interface GameState {
   hunts: HuntState;
   /** master commissions, seals and the seal shop */
   commissions: CommissionState;
+  /** goals the helpers work toward first; kept through rekindles and replants */
+  pins: Pin[];
+  /** the neighbours who bring orders, and how well you know them; kept through every reset */
+  regulars: RegularsState;
+  /** the camp dog; kept through every reset */
+  dog: DogState;
   /** the player's local hour while they're playing, null offline; not saved */
   clockHour: number | null;
   /** skillId -> what auto is sticking with and for how many more seconds; not saved */
@@ -246,6 +256,9 @@ export function newGame(now: number = Date.now()): GameState {
     found: [],
     hunts: newHunts(),
     commissions: newCommissions(),
+    pins: [],
+    regulars: {},
+    dog: newDog(),
     clockHour: null,
     autoHold: {},
   };
@@ -300,6 +313,9 @@ export function cloneState(s: GameState): GameState {
     daily: { ...s.daily, tasks: s.daily.tasks.map((t) => ({ ...t })), xp: { ...s.daily.xp } },
     mastery: { ...s.mastery },
     found: [...s.found],
+    pins: s.pins.map((p) => ({ ...p })),
+    regulars: Object.fromEntries(Object.entries(s.regulars).map(([k, v]) => [k, { ...v }])),
+    dog: { ...s.dog },
     works: Object.fromEntries(Object.entries(s.works).map(([k, v]) => [k, { stage: v.stage, given: { ...v.given } }])),
     hunts: { ...s.hunts, elite: s.hunts.elite ? { ...s.hunts.elite } : null },
     commissions: {

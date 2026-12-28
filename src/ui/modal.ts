@@ -36,6 +36,7 @@ export function modal(title: string, body: Node | string, buttons: ModalButton[]
   const wrap = h("div", { class: "modal-wrap", onclick: (e: Event) => { if (e.target === wrap) close(); } }, card);
   root.append(wrap);
   document.addEventListener("keydown", onKey);
-  (card.querySelector(".btn-primary, .btn") as HTMLElement | null)?.focus();
+  // a long one opens at its top, not down at the button
+  (card.querySelector(".btn-primary, .btn") as HTMLElement | null)?.focus({ preventScroll: true });
   return close;
 }

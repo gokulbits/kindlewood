@@ -475,6 +475,15 @@ textarea.code { width: 100%; font: 12px/1.45 var(--mono); resize: vertical; marg
 .zoom-ctl button + button { border-top: 1px solid var(--hair-soft); }
 .zoom-ctl button:hover { color: var(--amber-hot); }
 .zoom-ctl svg { width: 14px; height: 14px; }
+/* pinned goals and the neighbours */
+.pin { flex: none; padding: 4px 2px; }
+.recipe-pin { display: flex; align-items: center; border-bottom: 1px solid var(--hair-soft); }
+.recipe-pin .recipe { flex: 1; min-width: 0; border-bottom: 0; }
+.says { font-style: italic; }
+.story p { margin: 0 0 10px; line-height: 1.5; }
+.story .keepsake { padding-top: 10px; border-top: 1px solid var(--hair-soft); }
+.story .keepsake b { color: var(--amber-hot); }
+
 /* ---------- late game: elite hunts, great works, commissions ---------- */
 .late-section:empty { display: none; }
 .late-tease { margin: 6px 0 10px; font-style: italic; }

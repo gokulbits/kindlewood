@@ -99,6 +99,9 @@ The targets above live as numbers in `tests/balance/targets.json`, and `npm run 
 - **Do** move people with the shared body in `src/render/body.ts`. Walk them with `tour` and `walking`, so their feet stay planted, and give work a wind-up and a landing with `overheadBlow` or `sideSwing`. Don't slide a sprite about or spin it on the spot.
 - **Do** build new worker motion in `crew.ts` (or `homestead.ts` for the field, meadow, kitchen and brewery) from key poses with `keyed` in `poses.ts`. The fighter's strikes are in `fighter.ts` the same way. `STRIKE_AT` is the moment a blow lands: chips, sparks and sounds go on it.
 - **Do** sculpt an enemy's parts in `creatures.ts` and move them in `puppet.ts`; `beasts.ts` only says which look it has.
+- **Do** keep the dog's body in `dog.ts`, its movement in `companion.ts`, where it goes in `haunts.ts` and the way there in `paths.ts`. What it notices is the engine's business (`errand` in `engine/dog.ts`). A trail to a new station past another one needs a way round in `ROUND`; `tests/dog-map.test.ts` walks every route and fails if one goes through a station.
+- **Do** give a new regular (`src/data/regulars.json`) a look in `LOOKS` (`body.ts`) and a keepsake in `shelf.ts`. A test fails if either is missing.
+- **Do** open a dialog from a tap on the map through `afterTap`. Taps count from the press, and the rest of the click would take the cursor out of it.
 - **Do** place things through `layout.ts`. A new station needs a `SITES` entry, a `LABELS` entry and a trail. Props stand in `furnish.ts`, small mess comes from `litter.ts`, and porters' routes are in `drawPorters` (`scene.ts`): check them when you put anything near the fire.
 - **Do** use `honed` for tools and blades, not `metal`, or the pale tiers burn out to white. Added light doesn't show on snow, so paint effects there in a deeper colour.
 - **Don't** let the sprite sheet pass 4096 pixels either way: many phones stop there.

@@ -9,7 +9,7 @@ import type { GameState } from "./state";
 import { currentNode, itemPrice, skillUnlocked, unlockedNodes, unlockedRecipes } from "./sim";
 
 /** How many a second the helpers can gather of something; 0 if it isn't open or nobody's hired. */
-function gatherRate(s: GameState, m: Mods, item: string): number {
+export function gatherRate(s: GameState, m: Mods, item: string): number {
   for (const sk of skills) {
     if (sk.kind !== "gathering" || !skillUnlocked(s, sk.id)) continue;
     const n = unlockedNodes(s, sk).find((x) => x.item === item);

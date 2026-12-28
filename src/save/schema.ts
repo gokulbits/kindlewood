@@ -6,6 +6,10 @@ import { TRIPS, expeditionById } from "../engine/expeditions";
 import { HUNTS, traitById } from "../engine/hunts";
 import { COMMISSIONS, sealItemById } from "../engine/commissions";
 import { workById } from "../engine/works";
+import { MAX_PINS, isPinned, pinLocked } from "../engine/pins";
+import type { Pin } from "../engine/pins";
+import { regularById, stepsOpen } from "../engine/regulars";
+import { cleanName } from "../engine/dog";
 import { Decimal, D, decToString, parseDec } from "../engine/num";
 import {
   buildingById,
@@ -149,7 +153,7 @@ export function sanitizeSave(raw: unknown, now: number, prev?: GameState): { sta
     "saveVersion", "game", "lastWrittenAt", "createdAt", "lastTickAt", "gold", "skills", "inventory",
     "upgrades", "selection", "autoSell", "settings", "stats", "achievements", "buildings", "combat", "focus",
     "prestige", "research", "relics", "trials", "rng", "grove", "orders", "farm", "buffs", "expeditions", "daily",
-    "mastery", "works", "hunts", "commissions", "found",
+    "mastery", "works", "hunts", "commissions", "found", "pins", "regulars", "dog",
   ]);
   for (const k of Object.keys(root)) if (!known.has(k)) f.note(k, "unknown field, dropped");
 
@@ -506,7 +510,33 @@ export function sanitizeSave(raw: unknown, now: number, prev?: GameState): { sta
   }
 
   readLateGame(f, root, s);
+  readCampLife(f, root, s);
   return { state: s, issues: f.issues };
+}
+
+/** Pinned goals, the regulars and the dog. Read last: whether a pin still stands depends on the rest. */
+function readCampLife(f: Fixer, root: Record<string, unknown>, s: GameState): void {
+  if (root.pins !== undefined && !Array.isArray(root.pins)) f.note("pins", "expected a list, reset");
+  (Array.isArray(root.pins) ? root.pins : []).slice(0, MAX_PINS).forEach((raw, i) => {
+    const o = f.obj(`pins.${i}`, raw);
+    const p = { kind: o.kind, id: o.id } as Pin;
+    const ok = typeof o.id === "string" && (o.kind === "item" || o.kind === "building" || o.kind === "work") && !isPinned(s, p) && !pinLocked(s, p);
+    if (ok) s.pins.push(p);
+    else f.note(`pins.${i}`, `${show(o.id)} can't be pinned, dropped`);
+  });
+
+  for (const [k, v] of Object.entries(f.obj("regulars", root.regulars))) {
+    if (!regularById.has(k)) {
+      f.note(`regulars.${k}`, "nobody by that name, dropped");
+      continue;
+    }
+    const o = f.obj(`regulars.${k}`, v);
+    const served = f.num(`regulars.${k}.served`, o.served, 0, 0, 1e9, true);
+    if (served > 0) s.regulars[k] = { served, heard: f.num(`regulars.${k}.heard`, o.heard, 0, 0, stepsOpen(served), true) };
+  }
+
+  const dog = f.obj("dog", root.dog);
+  s.dog.name = cleanName(f.field("dog.name", dog.name ?? "", z.string().max(200), ""));
 }
 
 /** Mastery, great works, elite hunts and commissions. */
@@ -785,6 +815,9 @@ export function serialize(s: GameState, now: number): Record<string, unknown> {
     daily: { ...s.daily, tasks: s.daily.tasks.map((t) => ({ ...t })), xp: { ...s.daily.xp } },
     mastery: Object.fromEntries(Object.entries(s.mastery).map(([k, v]) => [k, Math.floor(v)])),
     found: [...s.found],
+    pins: s.pins.map((p) => ({ ...p })),
+    regulars: Object.fromEntries(Object.entries(s.regulars).map(([k, v]) => [k, { ...v }])),
+    dog: { ...s.dog },
     works: Object.fromEntries(Object.entries(s.works).map(([k, v]) => [k, { stage: v.stage, given: { ...v.given } }])),
     hunts: {
       ...s.hunts,

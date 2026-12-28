@@ -8,6 +8,7 @@ import { enemyFrames } from "./beasts";
 import type { EnemyLook } from "./beasts";
 import { bakeCtx } from "./bake";
 import { PART_RES, creatureParts } from "./creatures";
+import { DOG_PARTS, DOG_RES } from "./dog";
 import type { Part } from "./creatures";
 import { CONIFERS, TREE_SIZE, leafy } from "./foliage";
 import { Relief, fbm, noise, inflate } from "./relief";
@@ -521,6 +522,7 @@ function bigJobs(): Job[] {
     jobs.push({ kind: "tree", name: `canopy_${n.id}`, w: TREE_SIZE * RES, h: TREE_SIZE * RES, seed, id: n.id, color: n.color }));
   WILD.forEach((p, i) => jobs.push({ kind: "tree", name: p.name, w: CELL * p.size, h: CELL * p.size, seed: 40 + i, id: p.id, color: p.color }));
   for (const { name, seed, look, part } of enemyParts()) jobs.push({ kind: "part", name, w: part.w * PART_RES, h: part.h * PART_RES, seed, look, part: part.id });
+  for (const p of DOG_PARTS) jobs.push({ kind: "dog", name: `dog.${p.id}`, w: p.w * DOG_RES, h: p.h * DOG_RES, seed: 0, part: p.id });
   for (const { name, color } of swords) jobs.push({ kind: "sword", name, w: SWORD_W * SWORD_RES, h: SWORD_H * SWORD_RES, seed: 0, color });
   return jobs;
 }
@@ -599,6 +601,10 @@ export class Atlas {
     for (const { name, part } of enemyParts()) {
       defs.push([name, part.w, part.h, null, PART_RES]);
       joints.set(name, part);
+    }
+    for (const p of DOG_PARTS) {
+      defs.push([`dog.${p.id}`, p.w, p.h, null, DOG_RES]);
+      joints.set(`dog.${p.id}`, p);
     }
     // boots and gloves are worn on the feet and hands themselves (see body.ts)
     for (const [name, paint] of wearFrames()) if (!/boots$|gloves$/.test(name)) defs.push([name, WEAR_SIZE, WEAR_SIZE, raised(WEAR_SIZE, paint, 1.6), 4]);

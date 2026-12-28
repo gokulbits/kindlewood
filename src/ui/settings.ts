@@ -6,6 +6,7 @@ import type { Notation } from "../engine/num";
 import { SAVE_KEY, BACKUP_KEY } from "../save/storage";
 import { modal } from "./modal";
 import { toast } from "./toast";
+import { strayAbout } from "../engine/dog";
 import { computeMods, offlineCapHours } from "../engine/modifiers";
 import { QUALITY_NAMES, graphics } from "../render/quality";
 import type { Pick } from "../render/quality";
@@ -13,6 +14,9 @@ import { canInstall, canKeepStorage, installed, keepStorage, offlineReady, promp
 
 export class SettingsPanel implements Panel {
   el = h("div", { class: "panel-body" });
+  private dogNote = h("p", { class: "small muted" });
+  private dogBtn = h("button", { class: "btn", onclick: () => { this.game.askName(); } }) as HTMLButtonElement;
+  private dogCard = h("section", { class: "card", hidden: true }, h("h3", {}, "The dog"), this.dogNote, this.dogBtn);
   private stats = h("dl", { class: "stats" });
   private notation: HTMLSelectElement;
   private floating: HTMLInputElement;
@@ -61,6 +65,7 @@ export class SettingsPanel implements Panel {
         h("label", { class: "field" }, "Graphics ", this.gfx),
         this.gfxNote,
       ),
+      this.dogCard,
       h("section", { class: "card" }, h("h3", {}, "App"), this.appNote, h("div", { class: "btn-row" }, this.installBtn, this.keepBtn)),
       h(
         "section",
@@ -174,6 +179,10 @@ export class SettingsPanel implements Panel {
     const now = performance.now();
     if (!force && now - this.lastStats < 1000) return;
     this.lastStats = now;
+    const { name } = this.game.state.dog;
+    this.dogCard.hidden = !name && !strayAbout(this.game.state);
+    this.dogNote.textContent = name ? `${name} sits by whatever's waiting for you. Tap ${name} on the map to see what it is.` : "A stray is watching your fire from the edge of the trees.";
+    this.dogBtn.textContent = name ? "Change the name" : "Take it in";
     this.installBtn.hidden = !canInstall();
     const app = installed() ? "Installed as an app." : canInstall() ? "Install it to play from your home screen or desktop like any other app." : "";
     const off = offlineReady ? "Everything is cached, so it plays with no connection." : "Offline play turns on once the game is served from a built copy (it's off in development).";

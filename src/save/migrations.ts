@@ -7,7 +7,7 @@ import config from "../data/config.json";
 import zones from "../data/zones.json";
 import { rescaleXp, xpTable } from "../engine/xp";
 
-export const CURRENT_VERSION = 9;
+export const CURRENT_VERSION = 10;
 
 type Raw = Record<string, unknown>;
 
@@ -91,6 +91,8 @@ const MIGRATIONS: Record<number, (save: Raw) => Raw> = {
     const found = Object.keys(obj(save.inventory)).filter((id) => drops.has(id));
     return { ...save, saveVersion: 9, found };
   },
+  // v10 adds pinned goals, the neighbours' stories and the camp dog
+  9: (save) => ({ ...save, saveVersion: 10, pins: save.pins ?? [], regulars: save.regulars ?? {}, dog: save.dog ?? { name: "" } }),
 };
 
 const zoneDropIds = () => [...zones.zones, zones.procedural].flatMap((z) => z.drops.map((d) => d.item));

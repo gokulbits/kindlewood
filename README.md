@@ -55,6 +55,8 @@ There's no account, no server and no ads. The game runs entirely in your browser
 - **Relics:** random-stat trinkets from fights. Equip, upgrade, fuse and salvage them.
 - **A farm and a kitchen:** crops grow on their own clock, meals make the fighter tougher and potions boost the camp.
 - **Something every session:** visitor orders at the campfire, crews sent on 1–12 hour trips, three daily tasks with a streak, surprise camp events, and bonuses that change with the time of day and the calendar.
+- **Company:** fourteen regulars with stories that open as you fill their orders, a shelf for the keepsakes they leave, and a stray dog that sits by whatever's waiting for you once you've given it a name.
+- **Pinned goals:** pin the next thing you want, see what's holding it up, and the helpers work toward it first.
 - **Past level 60 and 99:**
   - **Mastery:** XP past 99 keeps going into up to 50 mastery ranks per skill, each a small boost that stays through every reset.
   - **Great works:** a lighthouse, a glasshouse, a watchtower and a great hall, each raised in three stages from huge amounts of goods, gold and elite trophies.
@@ -95,6 +97,9 @@ There's no account, no server and no ads. The game runs entirely in your browser
   <tr>
     <td width="50%"><img src="docs/screenshots/commissions.jpg" alt="The campfire at night ringed with glowing lanterns, banners and a statue, with a visitor's order, a master commission and the seal shop open in Orders"><br><sub><b>Master commissions:</b> patrons pay seals for your best goods. Seals buy master tools and lanterns, banners and a statue for the camp.</sub></td>
     <td width="50%"><img src="docs/screenshots/mastery.jpg" alt="The Smithing card at level 99 with a mastery rank bar, and smiths striking a hot bar at the Forge, with its star rank under it on the map"><br><sub><b>Mastery:</b> past level 99, XP goes into mastery ranks, shown as stars under each station.</sub></td>
+  </tr>
+  <tr>
+    <td colspan="2"><img src="docs/screenshots/regulars.jpg" alt="Three visitors warming their hands at the campfire, the dog sitting by with a mark over its head, a shelf of keepsakes behind a red banner, and the Neighbours list open in Orders"><br><sub><b>Company:</b> the regulars tell you their stories a part at a time and leave keepsakes for the shelf, and the dog sits by whatever's waiting for you.</sub></td>
   </tr>
 </table>
 

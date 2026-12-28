@@ -8,6 +8,7 @@ import { hashInt } from "./rng";
 import { computeMods, craftXpBoost, xpMult } from "./modifiers";
 import type { Mods } from "./modifiers";
 import { makeRate } from "./income";
+import { REGULARS, serve, stepsOpen } from "./regulars";
 import { addGold, addXp, events, itemPrice, skillUnlocked, unlockedRecipes } from "./sim";
 
 export interface Order {
@@ -47,17 +48,6 @@ export const ORDERS = {
   newest: 4,
   /** at most this long until the next visitor once one is served or turned away */
   next: 120,
-};
-
-const WHO = [
-  "Marra the miller", "Old Tobin", "Sister Wen", "Captain Ilse", "Pell the tinker", "Rowan of the ridge",
-  "Hesk the ferryman", "Juniper", "Bram the carter", "Odile", "Fenwick", "Ysolde", "Granny Aldous", "The Reeve",
-];
-
-const WHY: Record<string, string[]> = {
-  planks: ["for a new roof before the rains", "to mend the mill wheel", "for a footbridge over the brook", "for the barn they're raising"],
-  goods: ["for the market at Hollowmere", "as a wedding gift", "to furnish the new inn", "for the harvest fair"],
-  bars: ["for the smithy down the valley", "to shoe the post horses", "for a bell for the chapel", "for the miners' new rails"],
 };
 
 export function newOrders(): OrdersState {
@@ -105,11 +95,13 @@ function makeOrder(s: GameState): Order | null {
   const byHand = item.category === "goods" ? 2 + roll(s, 2) * 6 : 8 + roll(s, 2) * 22;
   const base = rate > 0 ? rate * ORDERS.workSeconds * (0.7 + roll(s, 2) * 0.6) : byHand;
   const qty = Math.min(ORDERS.maxQty, Math.max(1, Math.round(base)));
-  const whys = WHY[item.category] ?? WHY.goods;
+  // nobody comes twice at once
+  const about = REGULARS.filter((x) => !s.orders.open.some((o) => o.who === x.name));
+  const who = about[Math.floor(roll(s, 3) * about.length)];
   const o: Order = {
     id: s.orders.nextId,
-    who: WHO[Math.floor(roll(s, 3) * WHO.length)],
-    why: whys[Math.floor(roll(s, 4) * whys.length)],
+    who: who.name,
+    why: who.needs[item.category] ?? who.needs.goods,
     item: item.id,
     qty,
     left: ORDERS.lasts,
@@ -161,6 +153,8 @@ export function deliverOrder(s: GameState, id: number): boolean {
   // someone else soon takes their place
   s.orders.refill = Math.min(s.orders.refill, ORDERS.next);
   events.push({ type: "delivered", who: ord.who, gold });
+  const told = serve(s, ord.who);
+  if (told) events.push({ type: "story", id: told.id, step: stepsOpen(s.regulars[told.id].served) });
   return true;
 }
 

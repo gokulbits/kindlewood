@@ -2,6 +2,7 @@
 import type { EnemyLook } from "./beasts";
 import { scratch } from "./bake";
 import { PART_RES, blade, creatureParts } from "./creatures";
+import { DOG_PARTS, DOG_RES } from "./dog";
 import { sculptFloor } from "./floors";
 import type { ArenaTheme } from "./floors";
 import { TREE_SIZE, growTree } from "./foliage";
@@ -19,6 +20,7 @@ export type Job = { name: string; w: number; h: number; seed: number } & (
   | { kind: "tree"; id: string; color: string }
   | { kind: "rock"; color: string }
   | { kind: "part"; look: EnemyLook; part: string }
+  | { kind: "dog"; part: string }
   | { kind: "sword"; color: string }
   | { kind: "floor"; theme: ArenaTheme; R: number }
 );
@@ -51,6 +53,12 @@ export function carve(job: Job): Carved {
     part.sculpt(t);
     if (!part.turns) t.mirror();
     t.paint(g, { turns: part.turns });
+    return { name, pic: pixels(g, w, h) };
+  }
+  if (job.kind === "dog") {
+    const t = new Relief(w, h, DOG_RES);
+    DOG_PARTS.find((p) => p.id === job.part)!.sculpt(t);
+    t.paint(g, { turns: true });
     return { name, pic: pixels(g, w, h) };
   }
   if (job.kind === "sword") {

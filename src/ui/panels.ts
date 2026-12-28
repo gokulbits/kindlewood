@@ -36,6 +36,7 @@ import { MAX_LEVEL, levelProgress, xpForLevel } from "../engine/xp";
 import { masteryOf, perRank } from "../engine/mastery";
 import { CollectionSection, HuntSection, WorksSection } from "./late";
 import { describeEffects } from "../engine/buffs";
+import { PinButton } from "./pins";
 
 export interface Panel {
   el: HTMLElement;
@@ -82,7 +83,7 @@ interface SkillRefs {
   next?: HTMLElement;
   helpers?: HTMLElement;
   tool?: HTMLElement;
-  rows: { el: HTMLElement; recipe: string; count: HTMLElement }[];
+  rows: { el: HTMLElement; recipe: string; count: HTMLElement; pin?: PinButton }[];
   stripLv: Map<string, HTMLElement>;
   combat?: { stats: HTMLElement; gear: HTMLElement; food: HTMLElement; terrain: HTMLElement; fight: HTMLElement; zones: { id: string; el: HTMLElement; info: HTMLElement }[]; start: HTMLElement };
 }
@@ -226,8 +227,11 @@ export class SkillsPanel extends KeyedPanel {
         h("span", { class: "recipe-in muted" }, describeInputs(r)),
         count,
       );
-      list.append(row);
-      this.refs.rows.push({ el: row, recipe: r.id, count });
+      // tools and gear are made once and kept, so they're worth setting your heart on
+      const goal = out?.category === "tools" || out?.category === "gear";
+      const pin = goal ? new PinButton(this.game, { kind: "item", id: r.output.item }) : undefined;
+      list.append(pin ? h("div", { class: "recipe-pin" }, row, pin.el) : row);
+      this.refs.rows.push({ el: row, recipe: r.id, count, pin });
     }
     return list;
   }
@@ -346,6 +350,7 @@ export class SkillsPanel extends KeyedPanel {
       const c = maxCraftable(s, r).floor();
       setText(row.count, c.gt(0) ? `×${fmtInt(c, n)}` : "");
       toggleClass(row.el, "dim", c.lte(0));
+      row.pin?.update();
     }
     if (def.kind === "combat" && this.refs.combat) {
       this.refreshCombat(m);
@@ -502,7 +507,7 @@ export class UpgradesPanel extends KeyedPanel {
 // ---------------- Build ----------------
 
 export class BuildPanel extends KeyedPanel {
-  private refs: { id: string; level: HTMLElement; cost: HTMLElement; btn: HTMLButtonElement }[] = [];
+  private refs: { id: string; level: HTMLElement; cost: HTMLElement; btn: HTMLButtonElement; pin: PinButton }[] = [];
   private works = new WorksSection(this.game);
 
   protected structureKey(): string {
@@ -517,18 +522,19 @@ export class BuildPanel extends KeyedPanel {
       const level = h("span", { class: "badge" });
       const cost = h("div", { class: "cost-list small" });
       const btn = h("button", { class: "btn btn-primary", onclick: () => { if (this.game.build(b.id)) this.update(); } }, "Build") as HTMLButtonElement;
+      const pin = new PinButton(this.game, { kind: "building", id: b.id });
       const unlock = b.unlocksSkill ? h("p", { class: "small next" }, `Unlocks ${skillById.get(b.unlocksSkill)?.name}`) : null;
       this.el.append(
         h(
           "section",
           { class: "card upgrade" },
-          h("div", { class: "card-head" }, h("h3", {}, b.name), level),
+          h("div", { class: "card-head" }, h("h3", {}, b.name), pin.el, level),
           h("p", { class: "small" }, b.desc),
           unlock,
           h("div", { class: "row-between" }, cost, btn),
         ),
       );
-      this.refs.push({ id: b.id, level, cost, btn });
+      this.refs.push({ id: b.id, level, cost, btn, pin });
     }
   }
 
@@ -539,6 +545,7 @@ export class BuildPanel extends KeyedPanel {
     for (const r of this.refs) {
       const def = buildingById.get(r.id)!;
       const lv = s.buildings[r.id] ?? 0;
+      r.pin.update();
       setText(r.level, def.maxLevel === 1 ? (lv ? "Built" : "Not built") : `Lv ${lv}/${def.maxLevel}`);
       if (buildingMaxed(s, def)) {
         setText(r.cost, def.maxLevel === 1 ? "" : "Fully upgraded");

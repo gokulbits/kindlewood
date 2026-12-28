@@ -4,6 +4,7 @@ import { toast } from "./toast";
 import { h, setDisabled, setText, toggleClass } from "./dom";
 import { KeyedPanel } from "./panels";
 import { modal } from "./modal";
+import { PinsSection } from "./pins";
 import { describeEffect } from "./embers";
 import { D, fmt, fmtTime } from "../engine/num";
 import { achievementBonus, achievements, rarities, trialConfig, trials } from "../engine/content";
@@ -32,6 +33,7 @@ interface TrialRefs {
 }
 
 export class GoalsPanel extends KeyedPanel {
+  private pins = new PinsSection(this.game);
   private boonEl = h("span", { class: "muted small" });
   private seasonEl = h("span", { class: "muted small" });
   private active?: { bar: HTMLElement; text: HTMLElement; time: HTMLElement };
@@ -63,6 +65,8 @@ export class GoalsPanel extends KeyedPanel {
     const s = this.game.state;
     const n = s.settings.notation;
     const t = s.lastTickAt;
+
+    this.el.append(this.pins.el);
 
     // daily tasks
     this.taskRefs = [];
@@ -229,6 +233,7 @@ export class GoalsPanel extends KeyedPanel {
     const s = this.game.state;
     const n = s.settings.notation;
     const t = s.lastTickAt;
+    this.pins.update();
     setText(this.boonEl, `changes in ${fmtTime((nextDayAt(t) - t) / 1000)}`);
     setText(this.seasonEl, `changes in ${fmtTime((nextWeekAt(t) - t) / 1000)}`);
     for (const r of this.trialRefs) setDisabled(r.btn, !!s.trials.active);

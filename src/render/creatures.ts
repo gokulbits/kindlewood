@@ -35,10 +35,10 @@ function hide(c: string, dim = 0.76, keep = 0.82): Rgb {
   return [m(r), m(g), m(b)];
 }
 
-const mixed = (a: Rgb, b: Rgb, k: number): Rgb => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
-const times = (a: Rgb, k: number): Rgb => [a[0] * k, a[1] * k, a[2] * k];
+export const mixed = (a: Rgb, b: Rgb, k: number): Rgb => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+export const times = (a: Rgb, k: number): Rgb => [a[0] * k, a[1] * k, a[2] * k];
 
-const flat = ([r, g, b]: Rgb, gloss = 0, rough = 0.2): Skin => (u, v, _h, o) => {
+export const flat = ([r, g, b]: Rgb, gloss = 0, rough = 0.2): Skin => (u, v, _h, o) => {
   const t = 1 + (fbm(u * 0.6, v * 0.6) - 0.5) * rough * 2;
   o.r = r * t;
   o.g = g * t;
@@ -119,12 +119,12 @@ function wrinkled(color: Rgb, seed: number): Skin {
 // ---------- shapes ----------
 
 /** x, half its width there, how tall it stands there */
-type Ring = [number, number, number];
+export type Ring = [number, number, number];
 
 const smooth = (k: number) => k * k * (3 - 2 * k);
 
 /** The half width and height of a run of rings at x. */
-function girth(rings: Ring[], x: number): [number, number] {
+export function girth(rings: Ring[], x: number): [number, number] {
   let i = 1;
   while (i < rings.length - 1 && x > rings[i][0]) i++;
   const [x0, w0, h0] = rings[i - 1];
@@ -134,7 +134,7 @@ function girth(rings: Ring[], x: number): [number, number] {
 }
 
 /** A long rounded form lying along x: bodies, necks, muzzles, tails. */
-function tube(t: Relief, cy: number, rings: Ring[], skin: Skin, z0 = 0): void {
+export function tube(t: Relief, cy: number, rings: Ring[], skin: Skin, z0 = 0): void {
   const a = rings[0][0];
   const b = rings[rings.length - 1][0];
   const wide = Math.max(...rings.map((r) => r[1]));
@@ -160,9 +160,9 @@ function horn(t: Relief, pts: [number, number, number][], r0: number, r1: number
 }
 
 /** Hair laid over what's built so far, hair by hair, lying back along the body. */
-function coat(t: Relief, r: Rng, n: number, box: [number, number, number, number], o: { len: number; wid?: number; cy: number; flare?: number; tint: (x: number, y: number) => Rgb; lift?: number }): void {
+export function coat(t: Relief, r: Rng, n: number, box: [number, number, number, number], o: { len: number; wid?: number; cy: number; flare?: number; tint: (x: number, y: number) => Rgb; lift?: number; /** which way it lies, when that isn't straight back */ lie?: (x: number, y: number) => number }): void {
   const [x0, y0, x1, y1] = box;
-  const { len, wid = 0.27, cy, flare = 0.1, tint, lift = 0.35 } = o;
+  const { len, wid = 0.27, cy, flare = 0.1, tint, lift = 0.35, lie } = o;
   // hairs grow from the body, not from each other
   const under = t.cast();
   for (let i = 0; i < n; i++) {
@@ -181,7 +181,7 @@ function coat(t: Relief, r: Rng, n: number, box: [number, number, number, number
     const [cr, cg, cb] = tint(x, y);
     // tufts share a shade, single hairs vary a little
     const m = 0.74 + noise(x * 0.5 + 20, y * 0.9) * 0.4 + (r() - 0.5) * 0.2;
-    t.leaf(x, y, z + lift * (0.5 + r() * 0.5), len * (0.7 + r() * 0.6), wid, Math.PI - (y - cy) * flare + (r() - 0.5) * 0.35, tx, ty, cr * m, cg * m, cb * m);
+    t.leaf(x, y, z + lift * (0.5 + r() * 0.5), len * (0.7 + r() * 0.6), wid, (lie ? lie(x, y) : Math.PI - (y - cy) * flare) + (r() - 0.5) * 0.35, tx, ty, cr * m, cg * m, cb * m);
   }
 }
 
@@ -228,7 +228,7 @@ function briars(t: Relief, r: Rng, x0: number, x1: number, cy: number, half: num
   }
 }
 
-function eye(t: Relief, x: number, y: number, z: number, r: number, magic?: string): void {
+export function eye(t: Relief, x: number, y: number, z: number, r: number, magic?: string): void {
   if (magic) {
     t.ball(x, y, r * 1.5, r * 1.25, 1, z, flat(times(rgb(magic), 0.55)));
     t.ball(x, y, r, r * 0.8, 1, z + 0.5, lit(magic));
@@ -236,7 +236,7 @@ function eye(t: Relief, x: number, y: number, z: number, r: number, magic?: stri
 }
 
 /** A cupped ear from its root, pointing along `a`. */
-function ear(t: Relief, x: number, y: number, len: number, wid: number, a: number, z: number, skin: Skin, inner: Skin): void {
+export function ear(t: Relief, x: number, y: number, len: number, wid: number, a: number, z: number, skin: Skin, inner: Skin): void {
   const shape = (l: number, w: number, dip: number) => (u: number, v: number) => {
     const k = (u / l + 1) / 2;
     const hw = w * Math.sqrt(Math.max(0, 1 - k)) * Math.min(1, 0.6 + k * 1.6);

@@ -1,6 +1,10 @@
 import { tickDaily } from "./engine/daily";
 import { expeditionById } from "./engine/expeditions";
 import { workById } from "./engine/works";
+import { togglePin } from "./engine/pins";
+import type { Pin } from "./engine/pins";
+import { hasKeepsake, regularById } from "./engine/regulars";
+import { DOG, nameDog, strayAbout } from "./engine/dog";
 import { Decimal, D, fmt } from "./engine/num";
 import { achievementById, buildingById, checkContent, config, handmadeZoneCount, itemById, rarities, skillById, trialById, zoneAt, zoneById } from "./engine/content";
 import { describeEffects } from "./engine/buffs";
@@ -38,6 +42,7 @@ import { toast } from "./ui/toast";
 import { awayReport } from "./ui/away";
 import { modal } from "./ui/modal";
 import { h } from "./ui/dom";
+import { showKeepsakes, tellStory } from "./ui/regulars";
 
 const TICK_MS = 1000 / config.tickRate;
 /** Gaps longer than this are treated as "away" and get a summary. */
@@ -120,6 +125,7 @@ export class Game {
     this.sampleRate(now);
     if (now - this.lastAchCheck > 1000) {
       this.lastAchCheck = now;
+      this.noticeStray();
       if (tickDaily(s, now) && s.daily.tasks.length) toast("New daily tasks are up.", "good", { label: "Goals", run: () => this.openTab("goals") }, 5000);
       checkAchievements(s, now);
       if (autoRekindle(s, now)) {
@@ -211,6 +217,12 @@ export class Game {
         const set = z?.set;
         if (e.all) toast("Every collection is complete: +25% to everything, for good.", "legendary", { label: "View", run: () => { this.focusOn("combat"); this.openTab("skills"); } }, 10000);
         else if (set) toast(`Collection complete: ${set.name}. ${describeEffects(set.effects)}, for good.`, "epic", { label: "View", run: () => { this.focusOn("combat"); this.openTab("skills"); } }, 8000);
+      } else if (e.type === "story") {
+        const r = regularById.get(e.id);
+        const last = hasKeepsake(this.state.regulars[e.id]);
+        toast(last ? `${r?.name} has left you something.` : `${r?.name} has something to tell you.`, "good", { label: "Listen", run: () => tellStory(this, e.id) }, last ? 12000 : 8000);
+      } else if (e.type === "pinDone") {
+        toast(`Goal reached: ${itemById.get(e.item)?.name}.`, "good", { label: "Goals", run: () => this.openTab("goals") }, 6000);
       } else if (e.type === "workOpen") {
         toast(`A great work can begin: ${workById.get(e.id)?.name}.`, "good", { label: "Build", run: () => this.openTab("build") }, 8000);
       } else if (e.type === "workRaised") {
@@ -343,6 +355,14 @@ export class Game {
       this.claimEvent();
       return true;
     }
+    if (this.scene.dogHit(sx, sy)) {
+      this.afterTap(() => this.greetDog());
+      return true;
+    }
+    if (this.scene.shelfHit(sx, sy, this.state)) {
+      this.afterTap(() => showKeepsakes(this));
+      return true;
+    }
     if (this.scene.visitorHit(sx, sy, this.state)) {
       this.openTab("orders");
       return true;
@@ -391,6 +411,80 @@ export class Game {
     const st = skillById.get(skill)!.station;
     const sc = this.scene;
     return { x: (st.x - sc.cam.x) * sc.zoom + sc.W / 2, y: (st.y - sc.cam.y) * sc.zoom + sc.H / 2 };
+  }
+
+  /** Open a tab, on one skill if it's the Skills tab. */
+  show(tab: string, skill?: string): void {
+    if (skill) this.focusOn(skill);
+    this.openTab(tab);
+  }
+
+  togglePin(p: Pin): void {
+    const why = togglePin(this.state, p);
+    if (why) toast(why, "warn", undefined, 4000);
+  }
+
+  /**
+   * Do something once this tap is over. Taps on the map count from the press, and a window opened
+   * then would lose the cursor to the rest of the click, or on a phone be closed by it.
+   */
+  private afterTap(run: () => void): void {
+    let done = false;
+    const go = () => {
+      if (done) return;
+      done = true;
+      window.removeEventListener("click", go, true);
+      run();
+    };
+    window.addEventListener("click", go, true);
+    window.addEventListener("pointerup", () => setTimeout(go, 400), { once: true });
+  }
+
+  // ---------- the dog ----------
+
+  /** A tap on the dog: a pat, and if it's sitting by something, that opens too. */
+  private greetDog(): void {
+    const s = this.state;
+    if (strayAbout(s)) return this.askName();
+    this.scene.petDog();
+    const e = this.scene.dogWaits();
+    if (!e) return;
+    if (e.why === "story") tellStory(this, e.id);
+    else if (e.why === "elite") this.show("skills", "combat");
+    else if (e.why === "crops") this.show("skills", "farming");
+    else this.openTab({ crew: "trips", order: "orders", pin: "build", tasks: "goals" }[e.why]);
+  }
+
+  private strayTold = false;
+  /** Say so once a visit, for anyone who hasn't looked that way. */
+  private noticeStray(): void {
+    if (this.strayTold || !strayAbout(this.state)) return;
+    this.strayTold = true;
+    toast("There's a dog at the edge of the trees, watching your fire.", "good", { label: "Go and see", run: () => this.askName() }, 9000);
+  }
+
+  /** Take the stray in, or give the dog another name. */
+  askName(): void {
+    const s = this.state;
+    const was = s.dog.name;
+    const input = h("input", { type: "text", maxlength: String(DOG.longest), value: was, placeholder: "Biscuit", "aria-label": "The dog's name", autocomplete: "off" }) as HTMLInputElement;
+    const save = () => {
+      if (!nameDog(s, input.value || (was ? "" : "Biscuit"))) return false;
+      toast(was ? `The dog answers to ${s.dog.name} now.` : `${s.dog.name} is staying. If something's waiting for you, that's where you'll find them.`, "good", undefined, 7000);
+      this.scene.petDog();
+      this.saveNow();
+      return true;
+    };
+    const close = modal(
+      was ? "A new name" : "A stray by the trees",
+      h("div", { class: "story" }, was ? null : h("p", {}, "A dog has been watching your fire from the edge of the trees. It has no collar, and one ear that won't stay up. It doesn't look as if it means to leave."), h("label", { class: "field" }, was ? "Name " : "What will you call it? ", input)),
+      [{ label: was ? "Save" : "Let it stay", kind: "primary", run: save }, { label: was ? "Cancel" : "Not now" }],
+    );
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && save()) close();
+    });
+    input.focus();
+    input.select();
   }
 
   focusOn(skill: string): void {
