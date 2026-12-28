@@ -29,7 +29,7 @@ How Kindlewood was built, phase by phase. The newest work is at the bottom.
   - **Porters** carry logs to the workbench, ore to the forge and fish to the fighter once a skill has helpers.
   - **Slow devices:** if frames average over 28 ms for 5 s, particles, smoke and cloud shadows turn off once, with a toast.
 - **The homestead (save v6):**
-  - **Farming:** crops grow in plots on their own clock (40 s to 9 min). Tap the field to harvest what's ripe or tend what isn't; farmhands harvest and replant. The Fields building adds plots.
+  - **Farming:** crops grow in plots on their own clock (40 s to 7.5 min). Tap the field to harvest what's ripe or tend what isn't; farmhands harvest and replant. The Fields building adds plots.
   - **Herbalism:** gathered like the other skills, at the meadow.
   - **Cooking and Brewing:** meals (better food in fights) and potions. Either one eaten or drunk from Stock gives a boost that only counts down while you're playing, stacking up to three doses.
   - **Trips:** send a crew for 1, 4 or 12 hours to a place your fighter has reached. They come back with its materials, gold and maybe a relic. Offline counts. The Trail Lodge adds crews.
@@ -107,3 +107,13 @@ How Kindlewood was built, phase by phase. The newest work is at the bottom.
   - **Depth of field:** zoomed in, things away from the middle of the screen go softly out of focus. Names, bars and messages stay sharp, and it clears while you drag the map. Low graphics leaves it off.
   - **Loading:** the bigger sculptures are made on background threads. The game still takes a little longer to open than it did with the old art.
   - **Arenas that look fought in:** every zone's floor is sculpted (brambles, burial mounds, cracked lava rock, snow and ice, a meteor crater, worn flagstones, jungle roots), and so is the ring at camp. The ground is trodden and scarred, with old prints, gouges and broken gear lying about, and each fight leaves fresh marks that settle back over 50 seconds. Enemies have fur, scales, stone and shell instead of outlines.
+- **Balance pass, from the first hour to the Deepwild:**
+  - **Early game:** the Training Yard, Herb Garden and Brewery need goods you can already make, so the long wait after the Kitchen is gone. The trader's offers and lucky finds grow with the camp. Fourteen shop and building cards that had no description now have one.
+  - **Farming:** better crops are worth growing; wheat used to give the best XP at every level. Tapping the field pays about what tapping a tree does, where it used to pay up to 40 times the XP. Better hoes never stop counting, and the Glasshouse's extra plots now really appear.
+  - **Crafting:** auto smithing makes each better sword and mail as soon as it can, instead of spending the rare drops on spare armour. The gear for frost, stars and tangles opens earlier. Deepwild planks sell by themselves, and Deepwild smelting no longer runs out of coal.
+  - **Fighting:** a boss that's too strong no longer stops the fight, zones pay more the deeper they are, and the far Deepwild gets harder more slowly.
+  - **Orders, trips and daily tasks:** they pay by what your camp makes, so they stay worth doing. Seasons and three of the daily boons are stronger. Setting the device clock back and forth no longer earns extra time away.
+  - **Trials and the Grove:** trial goals suit the camp that takes them, and every trial and achievement can be finished. The weakest Grove perks do twice as much. Tireless Keeper rebuilds the skill stations and waits for a running trial.
+  - **Heartseeds:** replants used to come faster and faster, two hours apart or less after a month. Each one now gives fewer heartseeds, and past eight heartseeds their ember bonuses grow more slowly, so replants stay days apart.
+  - **Past level 60:** great works cost far more gold and goods, elites hit harder and pay to match, commissions ask for Deepwild goods, and mastery ranks come sooner and do more.
+  - **Levelling:** re-tuned so all ten skills reach 99 at about day 58.

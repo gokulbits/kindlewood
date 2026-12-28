@@ -44,7 +44,7 @@ Invalid values inside a genuine save still never crash the game. Each bad value 
 | `settings.particles` | boolean | |
 | `stats.lifetimeGold` | number string | ≥ 0. Every coin ever earned, across all camps and glades. It's raised to at least `gold` if lower. |
 | `stats.clicks` | integer | ≥ 0 |
-| `stats.crafts` | number | ≥ 0 |
+| `stats.crafts` | number | 0 to 1e300 |
 | `stats.playSeconds` | number | ≥ 0 |
 | `stats.offlineSeconds` | number | ≥ 0. Offline time that was counted. |
 | `stats.kills` | number | ≥ 0. Fights won across every camp. *(v4)* |
@@ -78,10 +78,10 @@ Invalid values inside a genuine save still never crash the game. Each bad value 
 | `trials.active` | object or null | The running trial: `{ id, tier, elapsed, start: { gold, levels, crafts, kills } }`. `elapsed` is seconds played (offline counts); the goal is progress past `start`. An unknown id cancels it. *(v4)* |
 | `rng` | integer | 0–4294967295. Seed for relic rolls, saved so offline time rolls the same relics. *(v4)* |
 | `grove.seeds` | number string | ≥ 0. Heartseeds on hand, spent on grove perks. *(v5)* |
-| `grove.seedsEarned` | number string | ≥ 0. Every heartseed ever earned. Each one gives +25% to everything (its own multiplier, stacked on the ember bonus), embers 10% stronger and 10% more embers. A replant grants `floor(sqrt(prestige.embersEarned / 10000))`. *(v5)* |
+| `grove.seedsEarned` | number string | ≥ 0. Every heartseed ever earned. Each one gives +25% to everything (its own multiplier, stacked on the ember bonus), embers 10% stronger and 10% more embers. Past 8 heartseeds those two ember bonuses grow more slowly (they follow a logarithm). A replant grants `floor((prestige.embersEarned / 10000) ^ 0.3)`. *(v5)* |
 | `grove.replants` | integer | ≥ 0. *(v5)* |
 | `grove.perks.<perkId>` | integer | 0 to the perk's `maxLevel` (see `src/data/grove.json`). Unknown perks are dropped. *(v5)* |
-| `orders.open[]` | list | Up to 3 visitor orders: `{ id, who, why, item, qty, left }`. `item` must be a known item, `qty` ≥ 1, `left` is seconds until the visitor gives up (0–2700). An order for an unknown item is dropped; other bad values are clamped. Added without a version bump: a save without it just starts with no orders. |
+| `orders.open[]` | list | Up to 3 visitor orders: `{ id, who, why, item, qty, left }`. `item` must be a known item, `qty` 1 to 1e15, `left` is seconds until the visitor gives up (0–2700). An order for an unknown item is dropped; other bad values are clamped. Added without a version bump: a save without it just starts with no orders. |
 | `orders.nextId` | integer | Id for the next order. |
 | `orders.refill` | number | Seconds of play until the next visitor turns up. |
 | `orders.done` | integer | ≥ 0. Orders delivered, all time. |

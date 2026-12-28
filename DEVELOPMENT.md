@@ -34,8 +34,12 @@ npm run preview    # check the build on :5231
 - **Don't** run `tools/archive/gen_phase2.py`. It was a one-time patch from phase 2, and running it again would undo later tuning and duplicate items. It refuses to run on its own.
 - **Do** run the tests after regenerating. A generator that has drifted from the data shows up as changed files and failing checks.
 - **Do** add new content at the end of a list, or with fresh ids. Never reuse an old id for something different.
-- **Do** give every zone a `hazard` from the `hazards` table in `zones.json`. Each hazard names a `counter` item: a `gear` item with a matching `ward`, made by some recipe. `checkContent()` fails if any link is missing. Counters should use the previous zone's rare drop, not one from far back, or a fighter who's moved on can't get them.
-- **Don't** let counter gear be eaten as filler. The auto crafter makes a missing counter first and won't spend rare drops a missing counter is waiting on. If you add another way to consume rares, keep that rule.
+- **Do** give every zone a `hazard` from the `hazards` table in `zones.json`. Each hazard names a `counter` item: a `gear` item with a matching `ward`, made by some recipe. `checkContent()` fails if any link is missing. Counters should use the previous zone's rare drop, not one from far back, or a fighter who's moved on can't get them. Their planks or bars must open before the counter does, or lowering its level does nothing.
+- **Don't** let counter gear be eaten as filler. The auto crafter makes a missing counter first and won't spend rare drops a missing counter is waiting on. If you add another way to consume rares, keep that rule. After counters it makes one of each better weapon and armour, and filler never burns rare drops.
+- **Do** make a new zone out-pay the older ones in XP and gold a minute, or fighters stay behind in an easy one. In the Deepwild, `easeAfter` sets the tier where enemies start growing more slowly.
+- **Do** size gold and XP rewards with `src/engine/income.ts`, which works out what the camp makes in a stretch of time. A fixed number is worth nothing a week later.
+- **Do** keep each new station's goods within five levels of what the earlier ones needed. A bigger jump leaves a new player with nothing to open.
+- **Do** give trials that count levels or kills their own `tiers`. Those don't grow with the camp the way gold does.
 
 ## Save format
 
@@ -82,7 +86,8 @@ The targets above live as numbers in `tests/balance/targets.json`, and `npm run 
 
 - **Don't** edit game code or data while it runs. Each round loads the files again.
 - **Do** change `targets.json` when you mean to change the game's pace, in the same commit, along with the summary above.
-- The bot is in `tests/balance/bot.ts`. It doesn't take orders, trips, commissions or hunts, so a real player who does will be somewhat faster.
+- The bot is in `tests/balance/bot.ts`. It doesn't take orders, trips, commissions or hunts, so a real player who does will be somewhat faster. It does live through the weekly seasons, so its results depend a little on which week comes first.
+- **Do** simulate about 60 days after touching embers, heartseeds or Grove perks. `npm run balance` stops after the third replant, and replants that speed each other up only show after a month.
 
 ## Art and UI
 
