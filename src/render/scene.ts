@@ -1721,6 +1721,9 @@ export class Scene {
       }
     }
     if (sealLevel(s, "lanterns") > 0) for (const p of this.lanternSpots(s)) L(p.x + 8, p.y, 95 * flick, 0xffc878, 0.9, { h: 28, skip: 6 });
+    const spell = this.spellLight;
+    if (spell) L(spell.x, spell.y, spell.r, spell.color, spell.a, { h: 14, skip: 20 });
+    this.spellLight = null;
     if (sealLevel(s, "statue") > 0) L(STATUE.x + 12, STATUE.y, 80, 0xd8e8ff, 0.7, { h: 62, skip: 18 });
   }
 
@@ -2958,16 +2961,24 @@ export class Scene {
     this.float(`${name} falls!`, ex, ey - 60, "#ffd24a", 22, 2.4);
   }
 
+  /** What the spell in the air throws on the ground at night, this frame. */
+  private spellLight: { x: number; y: number; r: number; a: number; color: number } | null = null;
+
   /** Fireballs, frost and shadow bolts, and breath, from the enemy toward the fighter. */
   private drawEnemyEffect(ctx: CanvasRenderingContext2D, look: EnemyLook, v: number, sx: number, sy: number, tx: number, ty: number): void {
     const col = look.magic ?? "#ffd080";
-    ctx.globalCompositeOperation = "lighter";
+    // added light can't show on snow that's already white, so there it's painted on in a deeper colour
+    const snow = this.floorCur === "frost";
+    if (!snow) ctx.globalCompositeOperation = "lighter";
+    const lit = (x: number, y: number, r: number, a: number) => (this.spellLight = { x, y, r, a, color: parseInt(col.slice(1), 16) });
     if (look.attack === "cast") {
       if (v < 0.4) {
         // gathering power in its hands
+        lit(sx, sy, 40 + v * 90, 0.15 + v * 0.65);
         this.orb(ctx, sx, sy, 3 + (v / 0.4) * 7, col, 0.5 + v);
       } else if (v < 0.62) {
         const k = (v - 0.4) / 0.22;
+        lit(lerp(sx, tx, k), lerp(sy, ty, k) - Math.sin(k * Math.PI) * 14, 80, 0.42);
         for (let i = 4; i >= 0; i--) {
           const kk = Math.max(0, k - i * 0.05);
           this.orb(ctx, lerp(sx, tx, kk), lerp(sy, ty, kk) - Math.sin(kk * Math.PI) * 14, 8 - i * 1.3, col, 0.9 - i * 0.16);
@@ -2975,6 +2986,8 @@ export class Scene {
       }
     } else if (look.attack === "breath" && v > 0.3 && v < 0.78) {
       const k = (v - 0.3) / 0.48;
+      const mid = Math.min(1, k * 3) * 0.6;
+      lit(lerp(sx, tx, mid), lerp(sy, ty, mid), 95, 0.42 * Math.min(1, (0.78 - v) * 8));
       // a cone of overlapping puffs that billows wider as it travels
       for (let i = 0; i < 20; i++) {
         const t = ((i / 20 + k * 2.2) % 1) * Math.min(1, k * 3);
@@ -2988,7 +3001,9 @@ export class Scene {
   private orb(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, col: string, alpha: number, hot = true): void {
     if (alpha <= 0) return;
     const grd = ctx.createRadialGradient(x, y, 0, x, y, r * 2);
-    const [cr, cg, cb] = rgbOf(col);
+    const c = rgbOf(col);
+    const snow = this.floorCur === "frost";
+    const [cr, cg, cb] = snow ? [Math.round(c[0] * 0.32), Math.round(c[1] * 0.68), Math.round(c[2] * 0.9)] : c;
     if (hot) grd.addColorStop(0, "rgba(255,255,240,1)");
     grd.addColorStop(hot ? 0.24 : 0, `rgba(${cr},${cg},${cb},0.9)`);
     grd.addColorStop(0.5, `rgba(${cr},${Math.round(cg * 0.8)},${Math.round(cb * 0.8)},0.35)`);
