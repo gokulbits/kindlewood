@@ -102,7 +102,14 @@ export function drawFishRack(p: Pen, s: GameState, x: number, y: number, fish: s
   if (n <= 0) return;
   const { ctx, time } = p;
   const w = 22 + n * 6;
-  shadow(p, x, y + 6, w + 6, 16, 3);
+  // only the bar and the fish throw any shade; there's nothing between them
+  shadow(p, x, y, w + 8, 5, 2);
+  ctx.fillStyle = "rgba(20,12,4,0.2)";
+  for (let i = 0; i < n; i++) {
+    ctx.beginPath();
+    ctx.ellipse(x - w / 2 + 10 + i * 6, y + 15, 2.6, 8, -0.1, 0, Math.PI * 2);
+    ctx.fill();
+  }
   prop(ctx, `crossbar${w}`, w + 14, 14, x, y, crossbar(w));
   for (let i = 0; i < n; i++) {
     ctx.save();
@@ -187,16 +194,28 @@ export function drawCrucibles(p: Pen, s: GameState, x: number, y: number, metal:
     ctx.fillStyle = g;
     ctx.fillRect(cx - 14, y - 14, 28, 28);
     ctx.globalCompositeOperation = "source-over";
-    ctx.fillStyle = shade(metal, 0.25);
-    ctx.globalAlpha = 0.85 + Math.sin(time * 4 + i) * 0.15;
+    // molten metal: hottest where it wells up in the middle, crusting at the rim
+    const wx = cx + Math.cos(time * 0.7 + i * 2) * 1.5;
+    const wy = y + Math.sin(time * 0.9 + i) * 1.2;
+    const pool = ctx.createRadialGradient(wx, wy, 0, cx, y, 5.4);
+    pool.addColorStop(0, "#fff2cc");
+    pool.addColorStop(0.35, "#ffc061");
+    pool.addColorStop(0.75, "#d9691f");
+    pool.addColorStop(1, "#5a2412");
+    ctx.fillStyle = pool;
     ctx.beginPath();
-    ctx.arc(cx, y, 5, 0, Math.PI * 2);
+    ctx.arc(cx, y, 5.2, 0, Math.PI * 2);
     ctx.fill();
+    // skin forming on top in the metal's own colour, drifting round
+    ctx.fillStyle = shade(metal, -0.1);
+    ctx.globalAlpha = 0.5;
+    for (let j = 0; j < 3; j++) {
+      const a = time * 0.35 + i + j * 2.1;
+      ctx.beginPath();
+      ctx.ellipse(cx + Math.cos(a) * 3.3, y + Math.sin(a) * 3.3, 1.7, 0.8, a + 1.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.globalAlpha = 1;
-    ctx.fillStyle = "rgba(255,255,255,0.7)";
-    ctx.beginPath();
-    ctx.arc(cx - 1.8, y - 1.8, 1.3, 0, Math.PI * 2);
-    ctx.fill();
   }
 }
 

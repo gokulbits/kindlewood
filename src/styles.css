@@ -130,6 +130,9 @@ main { flex: 1; position: relative; min-height: 0; }
 #panel.down .sheet-handle::before { transform: translateX(1px) rotate(-135deg); }
 .sheet-handle:hover, .sheet-handle:focus-visible { color: var(--amber-hot); outline: none; }
 
+/* a tab's contents settle in as it opens */
+#tab-content > * { animation: tab-in 0.18s ease-out; }
+@keyframes tab-in { from { opacity: 0; transform: translateY(5px); } }
 #tab-content { flex: 1; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--hair) transparent; }
 .panel-body { padding: 6px 16px 20px; display: flex; flex-direction: column; }
 
@@ -203,10 +206,10 @@ code { font: 12px var(--mono); color: var(--amber-hot); background: rgba(255, 25
 .btn {
   padding: 6px 14px; border-radius: 4px; background: rgba(255, 240, 215, 0.03);
   border: 1px solid var(--hair); color: var(--text); font-size: 13.5px; font-weight: 500; letter-spacing: 0.02em;
-  cursor: pointer; white-space: nowrap; transition: box-shadow 0.15s, background 0.15s;
+  cursor: pointer; white-space: nowrap; transition: box-shadow 0.15s, background 0.15s, transform 0.12s ease-out;
 }
 .btn:hover:not(:disabled) { background: rgba(255, 240, 215, 0.07); }
-.btn:active:not(:disabled) { transform: translateY(1px); }
+.btn:active:not(:disabled) { transform: translateY(1px) scale(0.98); background: rgba(8, 6, 4, 0.35); transition-duration: 0.03s; }
 .btn:disabled { opacity: 0.35; cursor: default; }
 .btn-primary { color: var(--amber-hot); border-color: rgba(255, 181, 74, 0.7); background: rgba(255, 170, 60, 0.1); }
 .btn-primary:not(:disabled) { box-shadow: var(--glow), inset 0 0 12px rgba(255, 170, 60, 0.15); }
@@ -355,7 +358,7 @@ textarea.code { width: 100%; font: 12px/1.45 var(--mono); resize: vertical; marg
   background: var(--glass-deep); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
   border: 1px solid var(--hair); border-radius: 8px; padding: 9px 14px 9px 30px; font-size: 13.5px; position: relative;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
-  animation: toast-in 0.25s ease-out; transition: opacity 0.4s, transform 0.4s;
+  animation: toast-in 0.32s cubic-bezier(0.2, 0.9, 0.3, 1.15); transition: opacity 0.22s, transform 0.3s ease-in-out, margin-top 0.3s ease-in-out;
 }
 /* a small glowing ember marks the kind of message */
 .toast::before { content: ""; position: absolute; left: 13px; top: 50%; width: 7px; height: 7px; margin-top: -3.5px; border-radius: 50%; background: var(--amber); box-shadow: 0 0 0 3px rgba(255, 181, 74, 0.15), 0 0 8px var(--amber); }
@@ -367,9 +370,9 @@ textarea.code { width: 100%; font: 12px/1.45 var(--mono); resize: vertical; marg
 .tier-epic { color: #c98bff; font-weight: 600; }
 .tier-legendary { color: #ffb54a; font-weight: 600; }
 .toast-bad::before { background: var(--bad); box-shadow: 0 0 0 3px rgba(230, 90, 70, 0.15), 0 0 8px var(--bad); }
-.toast-out { opacity: 0; transform: translateY(-8px); }
+.toast-out { opacity: 0; pointer-events: none; }
 .toast-action { background: none; border: 1px solid rgba(255, 181, 74, 0.6); color: var(--amber-hot); border-radius: 4px; padding: 2px 10px; font-size: 13px; cursor: pointer; white-space: nowrap; }
-@keyframes toast-in { from { opacity: 0; transform: translateY(-8px); } }
+@keyframes toast-in { from { opacity: 0; transform: translateY(-14px) scale(0.97); } }
 
 .modal-wrap {
   position: fixed; inset: 0; z-index: 60; padding: 16px; display: grid; place-items: center; animation: fade 0.2s;
@@ -569,6 +572,9 @@ textarea.code { width: 100%; font: 12px/1.45 var(--mono); resize: vertical; marg
   #tabs { padding: 0 6px; }
   .tab { font-size: 14px; padding: 8px 5px 7px; letter-spacing: 0.02em; }
   .hud-right { gap: 8px; }
+  #toasts { gap: 6px; top: 54px; }
+  .toast { padding: 7px 12px 7px 27px; font-size: 12.5px; }
+  .toast::before { left: 11px; }
   .trial-chip { margin-left: 8px; max-width: 46vw; }
   .day-chip { display: none; }
   #hud:has(.trial-chip:not([hidden])) .brand { display: none; }

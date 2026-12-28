@@ -89,7 +89,7 @@ export function vapour(ctx: Ctx, color: string, x: number, y: number, r: number,
 }
 
 /** A run of boards side by side along x, each its own tone, a little out of line. */
-function boards(t: Relief, x0: number, y0: number, x1: number, y1: number, n: number, z: number, color: string, seed: number, o: { along?: "x" | "y"; gap?: number; nails?: boolean; rough?: number } = {}): void {
+export function boards(t: Relief, x0: number, y0: number, x1: number, y1: number, n: number, z: number, color: string, seed: number, o: { along?: "x" | "y"; gap?: number; nails?: boolean; rough?: number } = {}): void {
   const { along = "x", gap = 0.35, nails = true, rough = 0.6 } = o;
   const r = rnd(seed * 71 + 3);
   const flat = along === "x";
@@ -147,7 +147,7 @@ function masonry(t: Relief, x0: number, y0: number, x1: number, y1: number, rows
 }
 
 /** A log lying along x: bark, and a sawn face at the right end. */
-function log(t: Relief, x: number, y: number, len: number, r: number, z: number, color: string, seed: number): void {
+export function log(t: Relief, x: number, y: number, len: number, r: number, z: number, color: string, seed: number): void {
   t.rod(x - len / 2, y, x + len / 2, y, r, z, bark(color, seed));
   t.ball(x - len / 2, y, r * 0.45, r * 0.95, r * 2, z, bark(color, seed + 1));
   const ex = x + len / 2;
@@ -264,11 +264,19 @@ export const handSculpt: Sculpt = (t) => {
   for (let i = -1; i <= 1; i++) t.ball(10.6, 3 + i * 1.05, 0.9, 0.55, 1.6, 2, skin);
 };
 
-/** A boot with the trouser leg above it, along +x on 12 x 6. */
-export const bootSculpt: Sculpt = (t) => {
+/** A boot with the trouser leg above it, along +x on 12 x 6. Boots worn for the ground have studs or bindings. */
+export const bootSculpt = (leather = "#4a3323", trim?: string): Sculpt => (t) => {
   t.slab(6.4, 3, 5, 2.1, 1, plain("#1c1511"), { bevel: 0.4, corner: 2 });
-  t.ball(7, 3, 4.6, 1.9, 3.4, 0.4, cloth("#4a3323", 0.5, 2));
+  t.ball(7, 3, 4.6, 1.9, 3.4, 0.4, cloth(leather, 0.5, 2));
+  if (trim) for (const x of [6.4, 8.2, 10]) t.slab(x, 3, 0.45, 1.7, 3.8, plain(trim, 0.5), { bevel: 0.3 });
   t.ball(3.6, 3, 2.8, 2.5, 5, 1, cloth("#4c463c", 1, 3));
+};
+
+/** A hand in a thick mitten with a fur cuff, along +x on 12 x 6. */
+export const gloveSculpt: Sculpt = (t) => {
+  handSculpt(t);
+  t.ball(9.4, 3, 2.4, 2, 4, 0.6, cloth("#6a4a2e", 0.4, 3));
+  t.ball(6.6, 3, 1.3, 2.5, 4.4, 0.4, cloth("#cfc2aa", 1.6, 5));
 };
 
 /** Head from above, facing +x, on a 20-unit square. */

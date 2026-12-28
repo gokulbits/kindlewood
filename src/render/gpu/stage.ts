@@ -6,6 +6,7 @@ import type { LightOpts, Occluder } from "./lights";
 import { textureOf, track, untrack } from "./textures";
 import type { Blend, Sink } from "./canvas";
 import { Air } from "./air";
+import { Fire } from "./fire";
 import { Focus } from "./focus";
 import { Forest } from "./forest";
 import { Terrain } from "./terrain";
@@ -183,6 +184,7 @@ export interface Nature {
   /** the one big tree at the woodcutters' station */
   crown: Forest;
   air: Air;
+  fire: Fire;
 }
 
 export interface Layer {
@@ -551,7 +553,7 @@ export class Stage {
   }
 
   /** Set up the ground, tree and air shaders, where the renderer can run them. */
-  grow(area: { x0: number; y0: number; x1: number; y1: number }, res: number, leaves: HTMLCanvasElement, form: HTMLCanvasElement): void {
+  grow(area: { x0: number; y0: number; x1: number; y1: number }, res: number, leaves: HTMLCanvasElement, form: HTMLCanvasElement, fire: { x: number; y: number }): void {
     if (this.renderer.name !== "webgl") return;
     const weather = new Weather();
     const trees = textureOf(leaves).source;
@@ -562,6 +564,7 @@ export class Stage {
       forest: new Forest(weather, trees, shape, TREE_LIFT),
       crown: new Forest(weather, trees, shape, 0),
       air: new Air(weather),
+      fire: new Fire(weather, fire.x, fire.y),
     };
   }
 
