@@ -27,8 +27,11 @@ export const FARM = {
   basePlots: 4,
   /** 8 from the Fields and 2 from the Glasshouse */
   maxPlots: 14,
-  /** a tap on a field with nothing ripe tends it: every plot grows this much per click power */
-  tend: 0.04,
+  /**
+   * A tap on a field with nothing ripe tends it: this many crops' worth of growth per click power,
+   * shared by the whole field, so more plots don't make each tap worth more than a swing of the axe.
+   */
+  tend: 1,
   /** each farmhand also makes the crops grow this much faster */
   handGrow: 2.5,
 };
@@ -62,8 +65,8 @@ function reap(_s: GameState, m: Mods, plot: Plot, out: Harvest | null, xpFactor:
   const def = cropDef(plot.crop);
   if (!def) return out;
   const qty = D((def.yield ?? 6) * yieldMult(m, "farming"));
-  const xp = def.xp * (def.yield ?? 6) * Math.max(0, 1 - (plot.tended ?? 0)) * xpMult(m, "farming") * xpFactor;
-  plot.tended = 0;
+  const xp = def.xp * (def.yield ?? 6) * (1 - Math.min(1, plot.tended ?? 0)) * xpMult(m, "farming") * xpFactor;
+  plot.tended = Math.max(0, (plot.tended ?? 0) - 1);
   add(def.item, qty);
   addXp(xp);
   if (!out || out.item !== def.item) out = { item: def.item, qty: D(0), xp: 0, plots: 0 };
@@ -148,7 +151,9 @@ export function tapFarm(
       planted = true;
     }
     if (!p.crop) continue;
-    const nudge = Math.min(1 - p.grown, FARM.tend * clickPower(m, "farming"));
+    const share = (FARM.tend * clickPower(m, "farming")) / (s.farm.plots.length * (cropDef(p.crop)?.yield ?? 6));
+    // farmhands gather in the extra when one tap is worth more than a harvest; without them it stops at ripe
+    const nudge = autoRate(m, "farming") > 0 ? share : Math.min(1 - p.grown, share);
     p.grown += nudge;
     p.tended = (p.tended ?? 0) + nudge;
   }
