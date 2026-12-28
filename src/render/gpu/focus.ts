@@ -46,7 +46,7 @@ uniform sampler2D uSofter;
 uniform float uAmount;
 void main() {
   float d = length((vUv - 0.5) * 2.0);
-  float blur = smoothstep(0.74, 1.55, d) * uAmount;
+  float blur = smoothstep(0.92, 1.95, d) * uAmount;
   vec3 c = texture(uSharp, vUv).rgb;
   if (blur > 0.004) {
     vec3 soft = texture(uSoft, vUv).rgb;

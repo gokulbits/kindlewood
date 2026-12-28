@@ -14,11 +14,13 @@ in vec2 aOff;
 in vec2 aUv;
 in vec4 aRect;
 in vec4 aInfo;
+in vec4 aTone;
 out vec2 vUv;
 out vec2 vOff;
 out vec2 vView;
 flat out vec4 vRect;
 flat out vec4 vInfo;
+flat out vec4 vTone;
 out float vGust;
 uniform vec4 uKick;
 ${COMMON}
@@ -41,6 +43,7 @@ void main() {
   vView = (aPosition - uCam.xy) / max(uCam.z, uCam.w) * 0.05;
   vRect = aRect;
   vInfo = aInfo;
+  vTone = aTone;
   // a knock sets every leaf going, as a gust would
   vGust = g + uKick.z * 26.0;
   gl_Position = place(w);
@@ -52,6 +55,7 @@ in vec2 vOff;
 in vec2 vView;
 flat in vec4 vRect;
 flat in vec4 vInfo;
+flat in vec4 vTone;
 in float vGust;
 out vec4 fragColor;
 uniform sampler2D uAtlas;
@@ -105,9 +109,11 @@ void main() {
   // leaves glow a little when the sun is behind them
   float through = pow(max(0.0, dot(vOff, -uSun.xy)), 2.0) * 0.35 * lit;
   vec3 sky = vec3(0.4, 0.47, 0.52) * (0.55 + 0.45 * n.z) * (0.75 + 0.35 * f.b);
-  vec3 light = sky + uGlow.rgb * (face * lit * 1.75 + through * vec3(1.0, 1.05, 0.45)) * day;
+  // deep in the wood the next tree's in the way, so only the top of a crown sees the sun
+  float reach = mix(smoothstep(0.15, 0.8, f.b), 1.0, vTone.a);
+  vec3 light = sky * mix(0.72, 1.05, vTone.a) + uGlow.rgb * (face * lit * 1.75 + through * vec3(1.0, 1.05, 0.45)) * day * reach;
   // colours were stored for the eye; light adds up in linear
-  vec3 col = c.rgb / max(c.a, 0.01);
+  vec3 col = c.rgb / max(c.a, 0.01) * vTone.rgb;
   col = sqrt(col * col * light);
   col += vec3(0.05, 0.055, 0.02) * vGust * face * uSun.w;
   fragColor = vec4(col * c.a, c.a);
@@ -120,9 +126,12 @@ export interface Tree {
   /** world units per sprite unit */
   sc: number;
   rot: number;
+  /** colour it leans to, and how much of the sun reaches it */
+  tone?: [number, number, number, number];
 }
 
-const STRIDE = 14;
+const PLAIN: [number, number, number, number] = [1, 1, 1, 1];
+const STRIDE = 18;
 /** Atlas pixels per sprite unit, unless the frame says otherwise. */
 const RES = 2;
 
@@ -138,7 +147,7 @@ export class Forest {
   constructor(weather: Weather, atlas: TextureSource, form: TextureSource, lift: number) {
     const at = (offset: number, format: "float32x2" | "float32x4") => ({ buffer: this.verts, format, stride: STRIDE * 4, offset: offset * 4 });
     const geometry = new Geometry({
-      attributes: { aPosition: at(0, "float32x2"), aOff: at(2, "float32x2"), aUv: at(4, "float32x2"), aRect: at(6, "float32x4"), aInfo: at(10, "float32x4") },
+      attributes: { aPosition: at(0, "float32x2"), aOff: at(2, "float32x2"), aUv: at(4, "float32x2"), aRect: at(6, "float32x4"), aInfo: at(10, "float32x4"), aTone: at(14, "float32x4") },
       indexBuffer: this.index,
     });
     this.kick = new UniformGroup({ uKick: { value: new Float32Array([0, 0, 0, lift]), type: "vec4<f32>" } });
@@ -188,6 +197,7 @@ export class Forest {
               (f.x + ((cx + 1) / 2) * f.w) * tw, (f.y + ((cy + 1) / 2) * f.h) * th,
               (f.x + 1) * tw, (f.y + 1) * th, (f.x + f.w - 1) * tw, (f.y + f.h - 1) * th,
               r, seed, crown, t.rot,
+              ...(t.tone ?? PLAIN),
             ],
             o,
           );

@@ -505,9 +505,26 @@ function bigJobs(): Job[] {
     if (sk.station.kind === "rock") (sk.nodes ?? []).forEach((n, seed) => jobs.push({ kind: "rock", name: `rock_${n.id}`, w: ROCK_W * RES, h: ROCK_H * RES, seed, color: n.color }));
   (skills.find((s) => s.kind === "gathering")?.nodes ?? []).forEach((n, seed) =>
     jobs.push({ kind: "tree", name: `canopy_${n.id}`, w: TREE_SIZE * RES, h: TREE_SIZE * RES, seed, id: n.id, color: n.color }));
+  WILD.forEach((p, i) => jobs.push({ kind: "tree", name: p.name, w: CELL * p.size, h: CELL * p.size, seed: 40 + i, id: p.id, color: p.color }));
   for (const { name, seed, look, part } of enemyParts()) jobs.push({ kind: "part", name, w: part.w * PART_RES, h: part.h * PART_RES, seed, look, part: part.id });
   return jobs;
 }
+
+/**
+ * The wild wood round the camp: trees nobody fells and the plants under them, for the forest
+ * shader only. Each has its place in the tree sheets: column, row, and how much of a cell it takes.
+ */
+const WILD: { name: string; id: string; color: string; at: [number, number]; size: number }[] = [
+  { name: "canopy_wild_fir", id: "fir", color: "#4c7350", at: [4, 1], size: 1 },
+  { name: "canopy_wild_oak", id: "wild_oak", color: "#5d7f36", at: [0, 2], size: 1 },
+  { name: "under_fern", id: "fern", color: "#5d7f36", at: [1, 2], size: 0.5 },
+  { name: "under_shrub", id: "shrub", color: "#5d7f36", at: [1.5, 2], size: 0.5 },
+  { name: "under_bramble", id: "bramble", color: "#5d7f36", at: [1, 2.5], size: 0.5 },
+  { name: "under_bracken", id: "bracken", color: "#5d7f36", at: [1.5, 2.5], size: 0.5 },
+];
+const CELL = TREE_SIZE * RES;
+/** Rows in the tree sheets. */
+const TREES_DOWN = 3;
 
 let started: Promise<Carved[]> | null = null;
 
@@ -532,7 +549,7 @@ export class Atlas {
     const forestry = skills.find((s) => s.kind === "gathering");
     for (const c of [this.leaves, this.form]) {
       c.width = TREE_SIZE * RES * TREES_ACROSS;
-      c.height = TREE_SIZE * RES * Math.ceil((forestry?.nodes ?? []).length / TREES_ACROSS);
+      c.height = CELL * TREES_DOWN;
     }
     (forestry?.nodes ?? []).forEach((n) =>
       defs.push([`canopy_${n.id}`, TREE_SIZE, TREE_SIZE, null]));
@@ -649,6 +666,15 @@ export class Atlas {
     const put = (c: HTMLCanvasElement, p: Pixels, x: number, y: number) => bakeCtx(c).putImageData(new ImageData(p.data, p.w, p.h), x, y);
     const order = bigJobs().map((j) => j.name);
     for (const { name, pic, edge, leaves, form } of all) {
+      const wild = WILD.find((p) => p.name === name);
+      if (wild && leaves && form) {
+        const x = wild.at[0] * CELL;
+        const y = wild.at[1] * CELL;
+        put(this.leaves, leaves, x, y);
+        put(this.form, form, x, y);
+        this.trees.set(name, { x, y, w: pic.w, h: pic.h, ax: pic.w / 2, ay: pic.h / 2, res: pic.w / TREE_SIZE });
+        continue;
+      }
       const f = this.frames.get(name)!;
       put(this.canvas, pic, f.x, f.y);
       if (edge) this.edges.set(name, edge);

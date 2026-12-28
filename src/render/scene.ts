@@ -7,7 +7,6 @@ import { forget, reuploadAll, textureOf } from "./gpu/textures";
 import { RecPath } from "./gpu/recpath";
 import type { Layer, Stage } from "./gpu/stage";
 import type { Tree } from "./gpu/forest";
-import type { Patch } from "./gpu/terrain";
 import type { SunLight } from "./gpu/wind";
 import type { Quality } from "./quality";
 import { CAMP_EVENTS } from "../engine/camp";
@@ -40,6 +39,8 @@ import { combatStats, combatStatus, currentFoe, fightOdds, foeOf } from "../engi
 import { bestOwned, computeMods } from "../engine/modifiers";
 import type { Mods } from "../engine/modifiers";
 import { bakeCtx } from "./bake";
+import { lanternSpots, openings, plantForest } from "./layout";
+import type { Plant } from "./layout";
 
 /** Particles live on the ground plane plus a height (z) so chips arc and bounce. */
 interface Particle {
@@ -124,7 +125,7 @@ const MAX_ZOOM = 2.2;
 /** Area the baked ground covers: the map plus enough margin for the camera's edge views. */
 const GROUND = { x0: BOUNDS.x0 - 320, y0: BOUNDS.y0 - 280, x1: BOUNDS.x1 + 320, y1: BOUNDS.y1 + 280 };
 /** Ground pixels per world unit; more is sharper up close but costs memory, so phones get less. */
-const GROUND_RES = typeof innerWidth === "number" && innerWidth > 820 ? 1.25 : 1;
+const GROUND_RES = typeof innerWidth === "number" && innerWidth > 820 ? 1.5 : 1.1;
 
 // station footprints (world units)
 /** still: repaint about once a second. sway: art that moves a little. crew: workers and fish. */
@@ -238,8 +239,8 @@ export class Scene {
   private ground: HTMLCanvasElement | null = null;
   /** plain grass laid over a locked station's clearing and path, so the spot looks untouched */
   private covers = new Map<string, { img: HTMLCanvasElement; dirt: HTMLCanvasElement; x: number; y: number; w: number; h: number }>();
-  /** `site` trees stand on a station's spot and come down once any of those stations is built */
-  private decor: { x: number; y: number; frame: string; sc: number; rot: number; site?: string[]; work?: string }[] = [];
+  /** the wood round the camp; what stands on a station's spot comes down once it's built */
+  private decor: Plant[] = [];
   private particles: Particle[] = [];
   private floaters: Floater[] = [];
   private rings: Ring[] = [];
@@ -296,10 +297,11 @@ export class Scene {
     };
     for (let i = 0; i < 4; i++)
       this.shadows.push({ x: BOUNDS.x0 + Math.random() * 1600, y: BOUNDS.y0 + i * 380, s: 1.2 + Math.random() * 0.8, v: 6 + Math.random() * 6 });
-    this.bakeGround();
-    this.placeDecor();
     this.watch(this.atlas.canvas);
     gpu.grow(GROUND, GROUND_RES, this.atlas.leaves, this.atlas.form);
+    // the GPU paints the ground where it can; this is the plain picture for everywhere else
+    if (!gpu.nature) this.bakeGround();
+    this.decor = plantForest(GROUND);
   }
 
   /** The browser says it wiped a canvas (it can, under memory pressure): put the art back. */
@@ -771,19 +773,13 @@ export class Scene {
     }
   }
 
-  /** Path lanterns sit partway along each open path, on its right-hand side. */
+  /** Path lanterns stand along the trails. */
   private lanternSpots(s: GameState): { x: number; y: number }[] {
-    const out: { x: number; y: number }[] = [];
-    for (const sk of skills) {
-      if (!skillUnlocked(s, sk.id)) continue;
-      const dx = sk.station.x - CAMPFIRE.x;
-      const dy = sk.station.y - CAMPFIRE.y;
-      const len = Math.hypot(dx, dy);
-      const k = Math.min(0.62, 230 / len);
-      out.push({ x: CAMPFIRE.x + dx * k - (dy / len) * 34, y: CAMPFIRE.y + dy * k + (dx / len) * 34 });
-    }
-    return out;
+    const key = skills.map((sk) => (skillUnlocked(s, sk.id) ? 1 : 0)).join("");
+    if (this.lanterns?.key !== key) this.lanterns = { key, at: lanternSpots(this.openings(s)) };
+    return this.lanterns.at;
   }
+  private lanterns: { key: string; at: { x: number; y: number }[] } | null = null;
 
   private drawSealDecor(s: GameState): void {
     const lanterns = sealLevel(s, "lanterns") > 0 ? this.lanternSpots(s) : [];
@@ -1242,36 +1238,6 @@ export class Scene {
     });
   }
 
-  /** Forest filling the map, kept clear of stations and the paths to them. */
-  private placeDecor(): void {
-    const r = rnd(7);
-    const kinds = ["pine", "pine", "birch", "oak", "pine", "maple"];
-    const nearPath = (x: number, y: number, st: { x: number; y: number }) => {
-      const ax = CAMPFIRE.x;
-      const ay = CAMPFIRE.y;
-      const t = clamp(((x - ax) * (st.x - ax) + (y - ay) * (st.y - ay)) / ((st.x - ax) ** 2 + (st.y - ay) ** 2), 0, 1);
-      return Math.hypot(x - (ax + t * (st.x - ax)), y - (ay + t * (st.y - ay))) < 60;
-    };
-    for (let y = BOUNDS.y0; y < BOUNDS.y1 + 60; y += 70) {
-      for (let x = BOUNDS.x0; x < BOUNDS.x1 + 60; x += 70) {
-        const px = x + (r() - 0.5) * 50;
-        const py = y + (r() - 0.5) * 50;
-        const keep = r() >= 0.25;
-        const kind = kinds[Math.floor(r() * kinds.length)];
-        const sc = 0.3 + r() * 0.22;
-        // turned only a little, so the light painted on every crown comes from the same side
-        const rot = (r() - 0.5) * 1.5;
-        if (!keep || Math.hypot(px - CAMPFIRE.x, py - CAMPFIRE.y) < 210) continue;
-        // a spot a station will need gets trees too, cleared when it's built
-        const site = skills.filter((s) => Math.hypot(px - s.station.x, py - s.station.y) < 210 || nearPath(px, py, s.station)).map((s) => s.id);
-        // great works get their ground cleared once they open
-        // long buildings need a wider clearing than tall ones
-        const work = WORKS.find((w) => Math.hypot((px - w.x) / (w.id === "hall" || w.id === "greenhouse" ? 1.6 : 1), py - (w.y - 30)) < WORK_RADIUS + 20)?.id;
-        this.decor.push({ x: px, y: py, frame: `canopy_${kind}`, sc, rot, ...(site.length ? { site } : {}), ...(work ? { work } : {}) });
-      }
-    }
-  }
-
   // ---------- effects ----------
 
   private spawn(p: Partial<Particle> & { x: number; y: number; frame: string }): void {
@@ -1543,11 +1509,12 @@ export class Scene {
 
     // ground, the grass over unbuilt sites and the camp props only change as stations open
     const sites = skills.map((sk) => (skillUnlocked(s, sk.id) ? 1 : 0)).join("");
+    const woods = `${sites}|${Object.keys(s.works).sort().join(",")}`;
     const sun = this.sun();
     const nature = this.gpu.nature;
     if (nature) {
       nature.weather.set(this.time, this.sunlight(sun), [this.cam.x, this.cam.y, this.W / 2 / z, this.H / 2 / z], this.quality);
-      nature.terrain.compose(this.gpu.renderer, sites, () => this.groundPatches(s));
+      nature.terrain.compose(this.gpu.renderer, woods, () => ({ open: this.openings(s), forest: this.standing(s) }));
       this.gpu.place(nature.terrain.mesh);
     }
     this.layer(
@@ -1583,9 +1550,8 @@ export class Scene {
     this.drawSealDecor(s);
 
     // the forest stands over everything on the ground; trees go as sites and works clear them
-    const woods = sites + Object.keys(s.works).sort().join(",");
     if (nature) {
-      nature.forest.plant(textureOf(this.atlas.leaves).source, textureOf(this.atlas.form).source, woods, () => this.standing(s).flatMap((d) => this.asTree(d.frame, d.x, d.y, d.sc, d.rot)));
+      nature.forest.plant(textureOf(this.atlas.leaves).source, textureOf(this.atlas.form).source, woods, () => this.forest(s));
       this.gpu.place(nature.forest.mesh);
     } else this.layer("decor", GROUND.x0, GROUND.y0, GROUND.x1, GROUND.y1, "still", (p) => this.drawDecor(p.ctx, s), woods);
 
@@ -1626,8 +1592,8 @@ export class Scene {
   }
 
   /** The painted ground, grass over locked stations, then built ones' dirt back on top where a neighbour's grass overlaps. */
-  private groundPatches(s: GameState): Patch[] {
-    const out: Patch[] = [];
+  private groundPatches(s: GameState): { img: HTMLCanvasElement; x: number; y: number; w: number; h: number }[] {
+    const out: { img: HTMLCanvasElement; x: number; y: number; w: number; h: number }[] = [];
     if (this.ground) out.push({ img: this.ground, x: GROUND.x0, y: GROUND.y0, w: GROUND.x1 - GROUND.x0, h: GROUND.y1 - GROUND.y0 });
     const covers = skills.flatMap((sk) => {
       const c = this.covers.get(sk.id);
@@ -1640,8 +1606,31 @@ export class Scene {
   }
 
   /** Forest trees not yet cleared for a station or a great work. */
-  private standing(s: GameState): Scene["decor"] {
-    return this.decor.filter((d) => !d.site?.some((id) => skillUnlocked(s, id)) && !(d.work && s.works[d.work]));
+  private standing(s: GameState): Plant[] {
+    const open = this.openings(s);
+    return this.decor.filter((d) => !d.site?.some((id) => open.has(id)));
+  }
+
+  /** Everything built or cleared so far, as the map sees it. */
+  private openings(s: GameState): Set<string> {
+    return openings(skills.filter((sk) => skillUnlocked(s, sk.id)).map((sk) => sk.id), Object.keys(s.works));
+  }
+
+  /** What stands, lit by how closely it's hemmed in: the forest's edge catches the sun, its middle doesn't. */
+  private forest(s: GameState): Tree[] {
+    const up = this.standing(s);
+    const cell = 120;
+    const near = new Map<string, number>();
+    const at = (x: number, y: number) => `${Math.floor(x / cell)},${Math.floor(y / cell)}`;
+    for (const d of up) if (d.tall > 0.5) near.set(at(d.x, d.y), (near.get(at(d.x, d.y)) ?? 0) + d.sc * d.sc);
+    return up.flatMap((d) => {
+      const frame = this.atlas.tree(d.frame);
+      if (!frame) return [];
+      let hemmed = 0;
+      for (const dx of [-cell, 0, cell]) for (const dy of [-cell, 0, cell]) hemmed += near.get(at(d.x + dx, d.y + dy)) ?? 0;
+      const open = clamp(1.35 - hemmed / 4.2, 0, 1);
+      return [{ x: d.x, y: d.y, frame, sc: d.sc, rot: d.rot, tone: [...d.tone, open] as [number, number, number, number] }];
+    });
   }
 
   private asTree(name: string, x: number, y: number, sc: number, rot: number): Tree[] {
@@ -1651,8 +1640,10 @@ export class Scene {
 
   private drawDecor(ctx: CanvasRenderingContext2D, s: GameState): void {
     for (const d of this.standing(s)) {
+      if (d.tall < 0.5) continue;
       this.atlas.draw(ctx, "softshadow", d.x + 14 * d.sc, d.y + 18 * d.sc, d.sc * 2.15);
-      this.atlas.draw(ctx, d.frame, d.x, d.y, d.sc, d.rot);
+      // painted already lit here, so they can't be turned far
+      this.atlas.draw(ctx, d.frame.replace("wild_fir", "pine").replace("wild_oak", "oak"), d.x, d.y, d.sc, d.rot * 0.2);
     }
   }
 
@@ -1739,9 +1730,11 @@ export class Scene {
     const stages = WORKS.map((w) => s.works[w.id]?.stage ?? 0);
     const statue = sealLevel(s, "statue") > 0;
     const key = `${open.join(",")}|${stages.join(",")}|${statue}`;
+    if (key === this.occluded) return;
+    this.occluded = key;
     const list: Occluder[] = [];
-    for (const d of this.decor) {
-      if (d.site?.some((id) => open.includes(id)) || (d.work && s.works[d.work])) continue;
+    for (const d of this.standing(s)) {
+      if (d.tall < 0.5) continue;
       list.push({ x: d.x, y: d.y, rx: 82 * d.sc, ry: 82 * d.sc, z: 64 + 70 * d.sc });
     }
     for (const sk of skills) {
@@ -1762,6 +1755,8 @@ export class Scene {
     });
     this.gpu.occluders(GROUND.x0, GROUND.y0, GROUND.x1, GROUND.y1, list, key);
   }
+
+  private occluded = "";
 
   /** Halos on the lamps themselves, so each one reads as lit even inside the campfire's light. */
   private nightGlows(ctx: CanvasRenderingContext2D, s: GameState): void {
