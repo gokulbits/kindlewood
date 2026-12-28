@@ -252,6 +252,8 @@ const spread = () => {
   return { dist: Math.hypot(a.x - b.x, a.y - b.y), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 };
 };
 canvas.addEventListener("pointerdown", (e) => {
+  // a script in the page pretending to be a finger
+  if (!e.isTrusted) return;
   const p = local(e);
   // every finger that lands on something taps it, so two thumbs tap twice as fast;
   // only fingers on open ground pan and pinch

@@ -19,6 +19,7 @@ import {
 } from "./engine/sim";
 import { CAMP_EVENTS, acceptTrader, claimWindfall, possibleEvents, traderOffer, windfallNode } from "./engine/camp";
 import { clickAttack } from "./engine/combat";
+import { TAPPING, TapGate } from "./engine/tapping";
 import { autoRekindle, buyResearch, rekindle, replant } from "./engine/prestige";
 import { buyPerk } from "./engine/grove";
 import { fuseRelics, relicName, salvageRelic, toggleEquip, toggleKeep, upgradeRelic } from "./engine/relics";
@@ -357,10 +358,17 @@ export class Game {
     return true;
   }
 
+  private taps = new TapGate();
+  private tired = false;
+
   /** The skill's click action: gather, craft or strike. */
   act(skill: string, sx?: number, sy?: number): void {
     const def = skillById.get(skill);
     if (!def) return;
+    const verdict = this.taps.tap(performance.now());
+    if (verdict === "tired" && !this.tired) toast(`${TAPPING.runSeconds / 60} minutes without a pause: your hands need a rest. Let go for a few seconds, then tap on.`, "info");
+    this.tired = verdict === "tired";
+    if (verdict !== "ok") return;
     if (def.kind === "gathering") {
       const r = clickGather(this.state, skill);
       if (r) {
