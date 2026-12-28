@@ -48,9 +48,8 @@ const CAMP: Record<string, Row[]> = {
     [seat(38, 8), HUB.x + 82, HUB.y - 2, 1.45],
     [stump(8, 21), HUB.x - 78, HUB.y - 14],
     [thing("bedroll", 48, 24, C.bedroll("#7a3f34")), HUB.x + 62, HUB.y - 86, 0.14],
-    [crate(2), HUB.x + 118, HUB.y - 118, 0.1],
-    [barrel(5), HUB.x + 116, HUB.y - 144],
-    [tool("spade"), HUB.x - 122, HUB.y + 72, 0.5],
+    [crate(2), HUB.x + 113, HUB.y - 118, 0.1],
+    [barrel(5), HUB.x + 111, HUB.y - 144],
   ],
   forestry: [
     [thing("trunks", 130, 48, C.trunks(4)), 452, 192, 0.06],

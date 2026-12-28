@@ -916,9 +916,9 @@ export const toolRack = (n: number, color: string): Sculpt => (t) => {
     const s = i % 2 ? -1 : 1;
     t.rod(c, y, c + s * 13, y, 0.9, 9, wood("#8f6a42", i));
     const x = c + s * 14;
-    if (i % 3 === 0) t.slab(x, y, 2.6, 3.4, 13.4, metal(color, 0.8, i), { bevel: 0.8 });
-    else if (i % 3 === 1) t.rod(x - s * 2, y, x + s * 5, y, 0.9, 10, metal(color, 0.95, i));
-    else t.add(x + s * 2, y, 7, 3.4, 0, (u, v) => (Math.abs(v) > 1.6 + (u * s + 7) * 0.12 ? NaN : 11.4), metal(color, 0.95, i));
+    if (i % 3 === 0) t.slab(x, y, 2.6, 3.4, 13.4, honed(color, 0.5, i), { bevel: 0.8 });
+    else if (i % 3 === 1) t.rod(x - s * 2, y, x + s * 5, y, 0.9, 10, honed(color, 0.5, i));
+    else t.add(x + s * 2, y, 7, 3.4, 0, (u, v) => (Math.abs(v) > 1.6 + (u * s + 7) * 0.12 ? NaN : 11.4), honed(color, 0.5, i));
   }
   t.slab(c, h / 2 + 6, 4.4, h / 2, 12, wood("#77542f", 2), { bevel: 1 });
 };
