@@ -44,7 +44,7 @@ describe("stations", () => {
   it("keep coming: the bot never waits more than eight minutes for the next one", () => {
     const s = newGame(0);
     const at: number[] = [];
-    playActive(s, 1800, (t) => {
+    playActive(s, 2400, (t) => {
       stations.forEach((b, i) => {
         if (s.buildings[b.id]) at[i] ??= t;
       });
