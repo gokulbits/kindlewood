@@ -55,12 +55,12 @@ import { MAX_LEVEL, levelForXp, xpForLevel } from "./xp";
 export type GameEvent =
   | { type: "levelUp"; skill: string; level: number }
   | { type: "unlock"; skill: string; text: string }
-  | { type: "sold"; item: string; qty: Decimal; gold: Decimal; auto: boolean }
+  | { type: "sold"; item: string; qty: Decimal; gold: Decimal; auto: boolean; from?: "trader" }
   | { type: "kill"; zone: string; count: number }
   | { type: "boss"; zone: string; name: string }
   | { type: "order"; id: number }
   | { type: "orderLeft"; count: number }
-  | { type: "delivered"; who: string; gold: Decimal }
+  | { type: "delivered"; id: number; who: string; gold: Decimal }
   | { type: "story"; id: string; step: number }
   | { type: "pinDone"; item: string }
   | { type: "drop"; item: string; qty: number }

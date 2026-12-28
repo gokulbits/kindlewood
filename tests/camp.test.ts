@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { D } from "../src/engine/num";
 import { newGame } from "../src/engine/state";
 import { computeMods, yieldMult } from "../src/engine/modifiers";
-import { itemPrice } from "../src/engine/sim";
+import { events, itemPrice } from "../src/engine/sim";
 import { CAMP_EVENTS, acceptTrader, claimWindfall, possibleEvents, traderOffer, windfall } from "../src/engine/camp";
 import { dayPart } from "../src/engine/daytime";
 import { applyOffline } from "../src/engine/offline";
@@ -36,8 +36,11 @@ describe("camp events", () => {
     expect(o.item).toBe(best);
     expect(o.gold.toNumber()).toBeCloseTo(itemPrice(s, m, o.item).mul(o.qty).mul(CAMP_EVENTS.traderMult).toNumber());
     const gold = s.gold;
+    events.length = 0;
     acceptTrader(s);
     expect(s.gold.sub(gold).toNumber()).toBeCloseTo(o.gold.toNumber());
+    // one sale, and it says who paid, so the map can show it beside them
+    expect(events.filter((e) => e.type === "sold")).toMatchObject([{ from: "trader" }]);
   });
 });
 
