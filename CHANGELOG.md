@@ -118,3 +118,10 @@ How Kindlewood was built, phase by phase. The newest work is at the bottom.
   - **Heartseeds:** replants used to come faster and faster, two hours apart or less after a month. Each one now gives fewer heartseeds, and past eight heartseeds their ember bonuses grow more slowly, so replants stay days apart.
   - **Past level 60:** great works cost far more gold and goods, elites hit harder and pay to match, commissions ask for Deepwild goods, and mastery ranks come sooner and do more.
   - **Levelling:** re-tuned so all ten skills reach 99 at about day 58.
+- **A livelier camp:**
+  - **The woods:** the camp sits in a clearing in a real forest, with trodden trails between the stations, undergrowth, and the clutter of people living there. The ground wears where people walk.
+  - **Light:** the fire lights what's around it, and the light and shadows follow the hour of the day.
+  - **Enemies:** every enemy is its own creature, with legs that step, a body that follows through, and its own way of attacking, getting hurt and falling. Elites and other big enemies stand back far enough to be seen whole.
+  - **The fighter:** five different strikes, each with a wind-up and a follow-through. Each of the eight sword metals looks like itself instead of burning out to white. Spells and breath show up on snow.
+  - **Workers:** each trade does its own work. Axes stick and are hauled loose, joiners saw and plane, smiths turn a hot bar and work the bellows, anglers cast and reel in, and cooks stir, chop and turn the spit. Porters lift their loads and keep to the trails.
+- **Fixed: a blank Orders tab.** With no visitors waiting it showed nothing at all, not even the commissions. An empty Stock tab did the same.

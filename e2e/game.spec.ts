@@ -39,6 +39,16 @@ test("every tab opens its panel", async ({ page }) => {
   }
 });
 
+test("the Orders and Stock tabs say something before there's anything in them", async ({ page }) => {
+  await start(page);
+  await closeModals(page);
+  await page.getByRole("tab", { name: /^Orders/ }).click();
+  await expect(page.locator("#tab-content")).toContainText("Next visitor in about");
+  await page.getByRole("tab", { name: /^Stock/ }).click();
+  await expect(page.locator("#tab-content")).not.toBeEmpty();
+  await expect(page.locator("#tab-content .panel-body")).toContainText(/\w+/);
+});
+
 test("tapping the tree gathers logs", async ({ page }) => {
   await start(page);
   await closeModals(page);

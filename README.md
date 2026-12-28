@@ -15,7 +15,7 @@ Then burn it all down for embers and build it back stronger.
 ![PWA](https://img.shields.io/badge/PWA-installable%20%C2%B7%20offline-5A0FC8?logo=pwa&logoColor=white)
 ![Platform](https://img.shields.io/badge/platform-browser%20%C2%B7%20desktop%20%C2%B7%20mobile-2ea44f)
 
-<img src="docs/screenshots/camp.jpg" alt="The camp at dusk: an elite hunt in the Deepwild arena, the Emberwood tree, the workbench and the Watchtower around a campfire that lights the paths, ringed with glowing lanterns, banners and a statue, with the elite's hunt card open in the side panel" width="800">
+<img src="docs/screenshots/camp.jpg" alt="The camp at dusk: a fire lighting the trails between the pine, the workbench and the arena, where the fighter is on an elite hunt, with the elite's hunt card open in the side panel" width="800">
 
 **[▶ Play in your browser](https://kindlewoods.netlify.app)**
 
@@ -71,17 +71,17 @@ There's no account, no server and no ads. The game runs entirely in your browser
 
 <table>
   <tr>
-    <td colspan="2"><img src="docs/screenshots/map.jpg" alt="The whole camp on a sunny afternoon with the side panel hidden: every station around the campfire casting soft shadows, and the pull tab on the right edge"><br><sub><b>Hide the panel</b> with the pull tab on its edge and the whole camp fills the screen.</sub></td>
+    <td colspan="2"><img src="docs/screenshots/map.jpg" alt="The whole camp on a sunny afternoon with the side panel hidden: a forest clearing with trails between the stations, and the pull tab on the right edge"><br><sub><b>Hide the panel</b> with the pull tab on its edge and the whole camp fills the screen.</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/combat.jpg" alt="The fighter battling a Rootbound Titan in the Deepwild 4 arena, with the zone list open in the Combat panel"><br><sub><b>Combat:</b> the fighter clears zones on their own. Every zone has a hazard to gear up for.</sub></td>
-    <td width="50%"><img src="docs/screenshots/farm.jpg" alt="Farmhands tending a fenced field of heartroot in afternoon sun, with the Farming panel open"><br><sub><b>The homestead:</b> farmhands plant, tend and harvest on their own clock.</sub></td>
+    <td width="50%"><img src="docs/screenshots/combat.jpg" alt="The fighter facing a Meteor Wyrm among the crystals of Starfall Crater, with the Combat panel open"><br><sub><b>Combat:</b> the fighter clears zones on their own. Every zone has a hazard to gear up for.</sub></td>
+    <td width="50%"><img src="docs/screenshots/farm.jpg" alt="Farmhands in straw hats hoeing and harvesting a fenced wheat field, with the Farming panel open"><br><sub><b>The homestead:</b> farmhands plant, tend and harvest on their own clock.</sub></td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/away.jpg" alt="The While you were away summary with gold, skill levels and items gathered"><br><sub><b>While you were away:</b> what the camp did, skill by skill.</sub></td>
     <td width="50%" align="center">
-      <img src="docs/screenshots/phone.jpg" alt="Kindlewood on a phone at dusk, with the Great works list open in the bottom sheet under the lit Lighthouse, Forge and Great Hall" width="150">
-      <img src="docs/screenshots/phone-map.jpg" alt="Kindlewood on a phone at dusk with the sheet tucked down to its tab row, showing an elite hunt, the Watchtower, the Lighthouse and glowing lanterns around the campfire" width="150"><br>
+      <img src="docs/screenshots/phone.jpg" alt="Kindlewood on a phone at dusk, with the Great works list open in the bottom sheet under the campfire, the Workbench and the Kitchen" width="150">
+      <img src="docs/screenshots/phone-map.jpg" alt="Kindlewood on a phone at dusk with the sheet tucked down to its tab row, showing an elite hunt, the Watchtower, the pond and the Lighthouse around the campfire" width="150"><br>
       <sub><b>On a phone:</b> swipe the sheet down to its tabs to see the whole camp.</sub>
     </td>
   </tr>
@@ -89,12 +89,12 @@ There's no account, no server and no ads. The game runs entirely in your browser
     <td colspan="2" align="center"><b>Past level 60</b></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/hunt.jpg" alt="The fighter battling Ironbristle the Unbroken, an elite Feral Thornlord, in the arena at dusk, with the elite's trait and counter boosts in the Combat panel"><br><sub><b>Elite hunts:</b> a named elite turns up every few hours. Eat or drink the counter to its trait, then go after it for a trophy.</sub></td>
-    <td width="50%"><img src="docs/screenshots/works.jpg" alt="The finished Lighthouse sweeping its beam across the camp at night and the Great Hall's windows lit beside it, with the Great works list open in Build"><br><sub><b>Great works:</b> a lighthouse, a glasshouse, a watchtower and a great hall, raised stage by stage with goods, gold and trophies.</sub></td>
+    <td width="50%"><img src="docs/screenshots/hunt.jpg" alt="The fighter battling Ironbristle the Unbroken, an elite Hollow Knight, in the arena at dusk, with the elite's trait and counter boosts in the Combat panel"><br><sub><b>Elite hunts:</b> a named elite turns up every few hours. Eat or drink the counter to its trait, then go after it for a trophy.</sub></td>
+    <td width="50%"><img src="docs/screenshots/works.jpg" alt="The finished Lighthouse sweeping its beam across the pond at night, with the Great works list open in Build"><br><sub><b>Great works:</b> a lighthouse, a glasshouse, a watchtower and a great hall, raised stage by stage with goods, gold and trophies.</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/commissions.jpg" alt="The campfire at night ringed with glowing lanterns, banners, a statue and a visiting trader, with a master commission and the seal shop open in Orders"><br><sub><b>Master commissions:</b> patrons pay seals for your best goods. Seals buy master tools and lanterns, banners and a statue for the camp.</sub></td>
-    <td width="50%"><img src="docs/screenshots/mastery.jpg" alt="The Smithing card at level 99 with a mastery rank bar, and star ranks under the Forge and Workbench on the map in daylight"><br><sub><b>Mastery:</b> past level 99, XP goes into mastery ranks, shown as stars under each station.</sub></td>
+    <td width="50%"><img src="docs/screenshots/commissions.jpg" alt="The campfire at night ringed with glowing lanterns, banners and a statue, with a visitor's order, a master commission and the seal shop open in Orders"><br><sub><b>Master commissions:</b> patrons pay seals for your best goods. Seals buy master tools and lanterns, banners and a statue for the camp.</sub></td>
+    <td width="50%"><img src="docs/screenshots/mastery.jpg" alt="The Smithing card at level 99 with a mastery rank bar, and smiths striking a hot bar at the Forge, with its star rank under it on the map"><br><sub><b>Mastery:</b> past level 99, XP goes into mastery ranks, shown as stars under each station.</sub></td>
   </tr>
 </table>
 

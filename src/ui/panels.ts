@@ -45,7 +45,8 @@ export interface Panel {
 /** Panels rebuild their DOM only when their structure key changes; otherwise they patch text. */
 export abstract class KeyedPanel implements Panel {
   el = h("div", { class: "panel-body" });
-  private key = "";
+  /** null until first built, so a panel whose list starts out empty still gets drawn */
+  private key: string | null = null;
   constructor(protected game: Game) {}
   protected abstract structureKey(): string;
   protected abstract build(): void;
