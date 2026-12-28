@@ -139,6 +139,8 @@ const POND_RY = 100;
 const BENCH_W = 150;
 const BENCH_H = 68;
 const ARENA_R = 120;
+/** the furthest a big enemy stands back from its mark, to leave the fighter room */
+const STEP_BACK = 26;
 
 /**
  * Metal colour a skill's workers carry: the best tool owned if the skill has tools, otherwise
@@ -272,6 +274,8 @@ export class Scene {
   private foeSize = 1;
   /** how far it comes for its blow */
   private foeReach = 20;
+  /** how far back from its mark it stands */
+  private foeBack = 0;
   private fallen: Puppet | null = null;
   private fallenSize = 1;
   /** campfire grows a little with every doubling of embers earned */
@@ -2592,8 +2596,9 @@ export class Scene {
       const lookName = hp.look ?? foe.look;
       const look = enemyLook(lookName);
       const boss = hp.boss;
-      const size = look.size * 1.1 * (elite ? 1.75 : boss ? 1.5 : 1);
-      const gap = ex - px;
+      let size = look.size * 1.1 * (elite ? 1.75 : boss ? 1.5 : 1);
+      // the longest elites are held to a size that leaves their breath somewhere to go
+      if (elite && this.foe) size = Math.min(size, Math.max(look.size * 1.5, (ex - px + STEP_BACK - 34) / this.foe.front(1)));
       // fighter's swing
       if (fighting && phase < 0.42 && hp.dying <= 0) {
         move = FIGHTER_MOVES[round % FIGHTER_MOVES.length];
@@ -2607,19 +2612,19 @@ export class Scene {
       this.arenaPhase = phase;
       const passed = (at: number) => fighting && was < at && phase >= at;
       if (passed(0.42 * 0.5) && !dying) {
-        this.landPlayerHit(s, move, ex - 16 * size, ey);
+        this.landPlayerHit(s, move, ex + this.foeBack - 16 * size, ey);
         // the engine already counted the kill: this is the blow that finishes it
         if (hp.pendingKill) this.startDeath();
         else hp.enemy = 1 - prog();
       }
       const impactAt = 0.5 + 0.42 * (look.attack === "cast" ? 0.62 : 0.55);
       if (!dying && (passed(impactAt) || (look.attack === "bite" && passed(0.5 + 0.42 * 0.3)))) {
-        this.landEnemyHit(s, look, px, py, ex - this.foeReach, ey);
+        this.landEnemyHit(s, look, px, py, ex + this.foeBack - this.foeReach, ey);
         hp.player = playerFrac;
       }
       // the last one lies where it fell for a moment, then fades
       if (this.fallen) {
-        this.fallen.update(dt, ex, ey, this.fallenSize, attackAct("bite", -1, 0));
+        this.fallen.update(dt, ex + clamp(this.fallen.front(this.fallenSize) + 34 - (ex - px), 0, STEP_BACK), ey, this.fallenSize, attackAct("bite", -1, 0));
         if (this.fallen.gone) this.fallen = null;
         else this.fallen.draw(ctx, this.atlas, this.fallen.fade);
       }
@@ -2630,12 +2635,15 @@ export class Scene {
       // it comes in from the edge of the ring
       const pop = easeOut(this.enemyPop);
       const front = beast.front(size);
+      // big ones stand further back, so there's ground between them to cross
+      const back = (this.foeBack = clamp(front + 34 - (ex - px), 0, STEP_BACK));
+      const gap = ex + back - px;
       const reach = this.foeReach = Math.max(6, gap - 14 - front);
       // near enough for the last third of the blade to bite
       lunge = clamp(gap - front - 32, 8, 46);
-      beast.update(dt, ex + (1 - pop) * 46, ey, size, attackAct(look.attack, fighting && !dying ? v : -1, reach), boss && !elite && fighting && !dying ? this.bossRear() : 0);
+      beast.update(dt, ex + back + (1 - pop) * 46, ey, size, attackAct(look.attack, fighting && !dying ? v : -1, reach), boss && !elite && fighting && !dying ? this.bossRear() : 0);
       const { x: elx, y: ely } = beast.mouth();
-      if (boss && !dying) this.bossAura(ctx, ex, ey, size);
+      if (boss && !dying) this.bossAura(ctx, ex + back, ey, size);
       beast.draw(ctx, this.atlas, Math.min(1, this.enemyPop * 3) * (look.plan === "spirit" ? 0.92 : 1) * beast.fade);
       // spells and breath travel between them
       if (fighting && v >= 0 && !dying) this.drawEnemyEffect(ctx, look, v, elx, ely, px + 4, py);
@@ -2647,7 +2655,7 @@ export class Scene {
         this.outlined(elite ? `Elite: ${name}` : boss ? `Boss: ${name}` : name, ex, top - 12, elite ? "#ff9a6a" : boss ? "#ffd24a" : "#ffffff", boss ? 13 : 11);
         ctx.globalAlpha = 1;
       }
-      if (boss && !elite && fighting && !dying) this.bossSwing(s, px, py, ex, ey, size);
+      if (boss && !elite && fighting && !dying) this.bossSwing(s, px, py, ex + back, ey, size);
       else this.bossWarn = false;
       const msg = status === "outmatched" ? "Too strong! Level up or forge better gear" : status === "resting" ? "Out of food: resting between fights" : "";
       if (status === "tired") {
@@ -2992,7 +3000,7 @@ export class Scene {
       for (let i = 0; i < 20; i++) {
         const t = ((i / 20 + k * 2.2) % 1) * Math.min(1, k * 3);
         const wob = Math.sin(i * 2.3 + this.time * 20) * t * 16;
-        this.orb(ctx, lerp(sx, tx, t), lerp(sy, ty, t) + wob, 3.5 + t * 12, col, (1 - t * 0.75) * 0.44 * Math.min(1, (0.78 - v) * 8), false);
+        this.orb(ctx, lerp(sx, tx, t), lerp(sy, ty, t) + wob, 3.5 + t * 12, col, (1 - t * 0.75) * 0.3 * Math.min(1, (0.78 - v) * 8), false);
       }
     }
     ctx.globalCompositeOperation = "source-over";
