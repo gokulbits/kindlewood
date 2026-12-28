@@ -2214,7 +2214,7 @@ export class Scene {
         if (edge < 1) {
           const deep = step(0, 0.42, 1 - k + (n - 0.5) * 0.12);
           col = mix3([104, 96, 66], [48, 74, 66], step(0, 0.35, deep));
-          col = mix3(col, [17, 42, 52], step(0.25, 1, deep));
+          col = mix3(col, [21, 52, 60], step(0.25, 1, deep));
           // stones and weed on the bottom, lost as it deepens
           const bottom = (1 - deep) ** 2;
           const pebble = noise(x * 0.32 + 77, y * 0.32);
@@ -2280,13 +2280,14 @@ export class Scene {
       this.swim(f, dt);
       this.drawFish(ctx, x + f.x, y + f.y, f, fishColor);
     }
+    const day = 1 - this.dark * 0.75;
     // caustics: light through the ripples, two sheets drifting across each other
     if (!this.lowFx) {
       const img = (this.caustics ??= Scene.makeCaustics());
       ctx.globalCompositeOperation = "lighter";
       for (const [T, vx, vy, a] of [
-        [170, 7, 3, 0.055],
-        [250, -5, 4, 0.04],
+        [170, 7, 3, 0.1 * day],
+        [250, -5, 4, 0.07 * day],
       ]) {
         ctx.globalAlpha = a;
         const ox = (((t * vx) % T) + T) % T;
@@ -2297,15 +2298,18 @@ export class Scene {
       ctx.globalAlpha = 1;
       ctx.globalCompositeOperation = "source-over";
     }
-    // sky glinting on the surface, drifting slowly
-    ctx.fillStyle = "rgba(200,220,228,0.05)";
-    for (let i = 0; i < 4; i++) {
-      const gx = x - POND_RX * 0.5 + ((t * 3 + i * 70) % (POND_RX * 1.3));
-      const gy = y - POND_RY * 0.45 + i * 22;
-      ctx.beginPath();
-      ctx.ellipse(gx, gy, 26 - i * 3, 2.5, -0.15, 0, Math.PI * 2);
-      ctx.fill();
+    // the breeze ruffles the surface in patches, and each ripple catches the sky
+    const sheen = (this.sheen ??= Scene.makeSheen());
+    ctx.globalCompositeOperation = "lighter";
+    for (const [T, vx, vy, a] of this.lowFx ? [[230, 9, 4, 0.2]] : [[230, 9, 4, 0.2], [160, 14, -3, 0.13]]) {
+      ctx.globalAlpha = a * day;
+      const ox = (((t * vx) % T) + T) % T;
+      const oy = (((t * vy) % T) + T) % T;
+      for (let gx = x - POND_RX - T + ox; gx < x + POND_RX; gx += T)
+        for (let gy = y - POND_RY - T + oy; gy < y + POND_RY; gy += T) ctx.drawImage(sheen, gx, gy, T, T);
     }
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = "source-over";
     // rings spreading from where something touched the water
     ctx.strokeStyle = "rgba(205,225,230,0.22)";
     ctx.lineWidth = 0.9;
@@ -2321,6 +2325,34 @@ export class Scene {
   }
 
   private caustics: HTMLCanvasElement | null = null;
+  private sheen: HTMLCanvasElement | null = null;
+
+  /** Tileable cat's-paws: short bright ripples across the wind, in patches with calm between. */
+  private static makeSheen(): HTMLCanvasElement {
+    const N = 256;
+    const c = document.createElement("canvas");
+    c.width = c.height = N;
+    const g = bakeCtx(c);
+    const img = g.createImageData(N, N);
+    const k = (Math.PI * 2) / N;
+    for (let y = 0; y < N; y++)
+      for (let x = 0; x < N; x++) {
+        // whole-number frequencies again, so it tiles
+        const u = x * k;
+        const v = y * k;
+        const bend = Math.sin(u * 2 + v) * 1.4 + Math.sin(u * 5 - v * 2) * 0.7;
+        const wave = Math.sin(v * 26 + bend * 2.2 + Math.sin(u * 7 + v * 3) * 1.6) * 0.6 + Math.sin(v * 17 - u * 4 + bend * 3) * 0.4;
+        const patch = 0.5 + 0.28 * Math.sin(u + Math.sin(v * 2) * 1.2) + 0.28 * Math.sin(v * 2 - u + Math.sin(u * 3) * 0.8);
+        const lit = Math.max(0, wave) ** 3 * clamp(patch * 1.5 - 0.45, 0, 1);
+        const i = (y * N + x) * 4;
+        img.data[i] = 206;
+        img.data[i + 1] = 226;
+        img.data[i + 2] = 236;
+        img.data[i + 3] = Math.round(255 * lit);
+      }
+    g.putImageData(img, 0, 0);
+    return c;
+  }
 
   /** Tileable web of bright wavy lines, like sun through ripples on a pond floor. */
   private static makeCaustics(): HTMLCanvasElement {
