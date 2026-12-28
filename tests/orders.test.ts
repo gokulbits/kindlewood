@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { D } from "../src/engine/num";
 import { newGame } from "../src/engine/state";
-import { advance, itemPrice } from "../src/engine/sim";
+import { advance, events, itemPrice } from "../src/engine/sim";
 import { computeMods } from "../src/engine/modifiers";
 import { ORDERS, declineOrder, deliverOrder, tickOrders } from "../src/engine/orders";
 import { sanitizeSave, toSaveText } from "../src/save/schema";
@@ -25,7 +25,10 @@ describe("orders", () => {
     s.inventory[o.item] = D(o.qty + 2);
     const gold = s.gold;
     const price = itemPrice(s, computeMods(s), o.item);
+    events.length = 0;
     expect(deliverOrder(s, o.id)).toBe(true);
+    // one event for the gold, naming the order, so the map knows which visitor paid
+    expect(events.filter((e) => e.type === "delivered" || e.type === "sold")).toMatchObject([{ type: "delivered", id: o.id }]);
     expect(s.gold.sub(gold).toNumber()).toBeCloseTo(price.mul(o.qty * ORDERS.priceMult).toNumber());
     expect(s.inventory[o.item].toNumber()).toBe(2);
     expect(s.orders.open.find((x) => x.id === o.id)).toBeUndefined();

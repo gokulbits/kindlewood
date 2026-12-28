@@ -108,7 +108,7 @@ export function acceptTrader(s: GameState): Decimal | null {
   if (!o) return null;
   s.inventory[o.item] = s.inventory[o.item].sub(o.qty);
   addGold(s, o.gold);
-  events.push({ type: "sold", item: o.item, qty: o.qty, gold: o.gold, auto: false });
+  events.push({ type: "sold", item: o.item, qty: o.qty, gold: o.gold, auto: false, from: "trader" });
   return o.gold;
 }
 

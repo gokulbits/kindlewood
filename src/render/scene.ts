@@ -11,6 +11,7 @@ import type { SunLight } from "./gpu/wind";
 import type { Quality } from "./quality";
 import { CAMP_EVENTS, windfallNode } from "../engine/camp";
 import type { CampEventKind } from "../engine/camp";
+import { ORDERS } from "../engine/orders";
 import { WEAR_GLOW, WEAR_UNDER } from "./wear";
 import { grain, rnd, shade } from "./paint";
 import { fbm, noise, rgb } from "./relief";
@@ -704,7 +705,9 @@ export class Scene {
   /** Visitors with orders wait by the fire; one with an order you can fill has a "!" over them. */
   private drawVisitors(s: GameState): void {
     const ctx = this.ctx;
+    this.stood.clear();
     s.orders.open.forEach((o, i) => {
+      this.stood.set(o.id, i);
       const { x, y } = Scene.visitorSpot(i);
       const face = Math.atan2(CAMPFIRE.y - y, CAMPFIRE.x - x);
       const idle = standing(x, y, face, this.time, o.id);
@@ -722,6 +725,9 @@ export class Scene {
       }
     });
   }
+
+  /** where each visitor was last drawn: a delivered order has left the list by the time its gold shows */
+  private stood = new Map<number, number>();
 
   /** What the regulars have left you, once there's anything to put on it. */
   private drawShelf(s: GameState): void {
@@ -1456,10 +1462,42 @@ export class Scene {
     this.float(text, ex, ey - 40, color, Math.round(20 * Math.sqrt(big)), 2 * big);
   }
 
-  sold(s: GameState, gold: Decimal): void {
-    const { x, y } = this.toWorld(this.W * 0.5, this.H * 0.2);
-    if (s.settings.particles) this.burst(x, y, "coin", 16, 200, 300, 1.2, 1.3);
-    if (s.settings.floatingText) this.float(`+${fmt(gold, s.settings.notation)} gold`, x, y, "#ffd24a", 20);
+  /**
+   * Gold taken in: coins at whoever paid, with the amount `dx, dy` from them.
+   * A sale with no place on the map shows mid-screen.
+   */
+  sold(s: GameState, gold: Decimal, at?: { x: number; y: number }, dx = 0, dy = 0): void {
+    const from = at ?? this.toWorld(this.W * 0.5, this.H * 0.2);
+    if (at) this.rings.push({ x: at.x, y: at.y, life: 0, max: 0.8, color: "#ffe08a", radius: 50 });
+    if (s.settings.particles) this.burst(from.x, from.y, "coin", 16, 200, 300, 1.2, 1.3);
+    if (!s.settings.floatingText) return;
+    let x = from.x + dx;
+    let y = from.y + dy;
+    if (at) {
+      // whoever paid may be off screen or under the panel: hold the amount at the edge nearest them
+      const lo = this.toWorld(70, 70);
+      const hi = this.toWorld(this.W - this.inset.right - 70, this.H - this.inset.bottom - 30);
+      x = clamp(x, lo.x, hi.x);
+      y = clamp(y, lo.y, hi.y);
+      // two handed over one after another read one above the other, not on top
+      while (this.floaters.some((f) => f.text.endsWith(" gold") && Math.abs(f.x - x) < 90 && Math.abs(f.y - y) < 22)) y -= 24;
+    }
+    this.float(`+${fmt(gold, s.settings.notation)} gold`, x, y, "#ffd24a", 20);
+  }
+
+  soldToTrader(s: GameState, gold: Decimal): void {
+    const cart = Scene.eventSpot("trader");
+    this.sold(s, gold, { x: cart.x + 14, y: cart.y + 30 }, 0, -34);
+  }
+
+  soldToVisitor(s: GameState, gold: Decimal, id: number): void {
+    const i = this.stood.get(id) ?? 0;
+    this.sold(s, gold, Scene.visitorSpot(i), 0, -34);
+  }
+
+  /** A patron has no figure on the map: they're paid up at the next place round the fire. */
+  soldToPatron(s: GameState, gold: Decimal): void {
+    this.sold(s, gold, Scene.visitorSpot(ORDERS.maxOpen), 0, -34);
   }
 
   /** Embers lifting off the ground all round, swaying as they climb. */

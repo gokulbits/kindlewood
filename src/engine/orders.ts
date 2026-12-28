@@ -152,7 +152,7 @@ export function deliverOrder(s: GameState, id: number): boolean {
   s.orders.done++;
   // someone else soon takes their place
   s.orders.refill = Math.min(s.orders.refill, ORDERS.next);
-  events.push({ type: "delivered", who: ord.who, gold });
+  events.push({ type: "delivered", id, who: ord.who, gold });
   const told = serve(s, ord.who);
   if (told) events.push({ type: "story", id: told.id, step: stepsOpen(s.regulars[told.id].served) });
   return true;

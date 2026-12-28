@@ -163,10 +163,13 @@ export class Game {
     for (const e of batch) {
       if (e.type === "levelUp") lastLevel.set(e.skill, e.level);
       else if (e.type === "unlock") toast(`${skillById.get(e.skill)?.name}: ${e.text}`, "good");
-      else if (e.type === "sold") this.scene?.sold(this.state, e.gold);
+      else if (e.type === "sold") {
+        if (e.from === "trader") this.scene?.soldToTrader(this.state, e.gold);
+        else this.scene?.sold(this.state, e.gold);
+      }
       else if (e.type === "kill") killed = true;
       else if (e.type === "delivered") {
-        this.scene?.sold(this.state, e.gold);
+        this.scene?.soldToVisitor(this.state, e.gold, e.id);
         toast(`${e.who} is delighted: +${fmt(e.gold, this.state.settings.notation)} gold.`, "good", undefined, 4000);
       } else if (e.type === "order" && this.state.orders.open.length === 1) {
         toast("A visitor has an order for you.", "good", { label: "Orders", run: () => this.openTab("orders") }, 6000);
@@ -242,7 +245,7 @@ export class Game {
       } else if (e.type === "commission") {
         toast(`A commission from ${e.who}.`, "good", { label: "Orders", run: () => this.openTab("orders") }, 7000);
       } else if (e.type === "commissionDone") {
-        this.scene?.sold(this.state, e.gold);
+        this.scene?.soldToPatron(this.state, e.gold);
         toast(`${e.who} is well pleased: +${e.seals} seals and ${fmt(e.gold, this.state.settings.notation)} gold.`, "good", undefined, 6000);
       } else if (e.type === "commissionLapsed") {
         toast(e.count > 1 ? "Two commissions ran out of time." : "A commission ran out of time.", "warn", undefined, 5000);
@@ -333,14 +336,14 @@ export class Game {
         return;
       }
       const name = itemById.get(o.item)?.name ?? o.item;
-      modal(
+      this.afterTap(() => modal(
         "A trader's cart",
         `They'll take ${fmt(o.qty, n)} ${name} off your hands for ${fmt(o.gold, n)} gold, ${CAMP_EVENTS.traderMult}× what the market pays.`,
         [
-          { label: "Sell", kind: "primary", run: () => { const g = acceptTrader(this.state); if (g) sc.eventClaimed(this.state, `+${fmt(g, n)} gold`, "coin"); sc.campEvent = null; this.drainEvents(); } },
+          { label: "Sell", kind: "primary", run: () => { acceptTrader(this.state); sc.campEvent = null; this.drainEvents(); } },
           { label: "No thanks", run: () => { sc.campEvent = null; } },
         ],
-      );
+      ));
       return;
     }
     const r = claimWindfall(s, ev.kind);
