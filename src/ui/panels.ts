@@ -344,8 +344,8 @@ export class SkillsPanel extends KeyedPanel {
       const stall = naps.get(def.id)?.asleep ? stalled(s, def.id) : null;
       const what = stall?.item === "fuel" ? "fuel" : stall?.item ? itemName(stall.item) : "materials";
       const plan = stall?.why === "held" ? autoGoal(s, stall.item!) : null;
-      const waiting = !stall ? "" : stall.why === "short" ? ` · Waiting for ${what}` : ` · Holding ${what} back${plan ? ` for the ${plan}` : ""}`;
-      helperText = `${rate > 0 ? `${def.workerName}s: ${fmt(rate * globalMult(m), n)}/s on ${r ? itemName(r.output.item) : stall ? "nothing" : "nothing (no materials)"}${waiting}` : `No ${def.workerName.toLowerCase()}s yet.`} · Quality ×${quality(s, m, def.id).toFixed(2)}`;
+      const doing = !stall ? `${fmt(rate * globalMult(m), n)}/s on ${r ? itemName(r.output.item) : "nothing (no materials)"}` : stall.why === "short" ? `waiting for ${what}` : `holding ${what} back${plan ? ` for the ${plan}` : ""}`;
+      helperText = `${rate > 0 ? `${def.workerName}s: ${doing}` : `No ${def.workerName.toLowerCase()}s yet.`} · Quality ×${quality(s, m, def.id).toFixed(2)}`;
       const goal = s.selection[def.id] === "auto" ? autoGoal(s, r?.output.item) : null;
       if (goal) helperText += ` · Auto: making ${itemName(r!.output.item)} for the ${goal}`;
     }

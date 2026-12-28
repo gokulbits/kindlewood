@@ -1733,10 +1733,10 @@ export class Scene {
           if (u <= 0 || u >= 1) continue;
           // with less motion asked for, they only fade in and out where they are
           const rise = calm.matches ? 0.5 : u;
-          ctx.globalAlpha = settled * Math.sin(u * Math.PI) * 0.8;
-          ctx.font = `700 ${((6 + j * 1.5 + rise * 2) * k).toFixed(1)}px system-ui, sans-serif`;
-          const x = head.x + 8 + j * 5 + rise * 5 + Math.sin(rise * 5 + j) * 1.2;
-          const y = head.y - 9 - j * 6 - rise * 11;
+          ctx.globalAlpha = settled * Math.sin(u * Math.PI) * 0.92;
+          ctx.font = `700 ${((9 + j * 2 + rise * 2.5) * k).toFixed(1)}px system-ui, sans-serif`;
+          const x = head.x + 8 + j * 7 + rise * 5 + Math.sin(rise * 5 + j) * 1.2;
+          const y = head.y - 10 - j * 7 - rise * 12;
           const z = j === 2 ? "Z" : "z";
           ctx.strokeText(z, x, y);
           ctx.fillText(z, x, y);
