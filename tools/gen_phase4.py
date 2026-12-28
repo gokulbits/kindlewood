@@ -212,7 +212,7 @@ deep = {
     },
     "craft": {
         "joinery": {"noun": "Plank", "category": "planks", "from": "forestry", "inputQty": 2, "valueMult": 3},
-        "smithing": {"noun": "Bar", "category": "bars", "from": "mining", "inputQty": 2, "fuel": 5, "fuelStep": 1, "valueMult": 2.8},
+        "smithing": {"noun": "Bar", "category": "bars", "from": "mining", "inputQty": 2, "fuel": 5, "fuelStep": 0, "valueMult": 2.8},
     },
 }
 dump("deep.json", deep)

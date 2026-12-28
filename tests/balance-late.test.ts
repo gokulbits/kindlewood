@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { D } from "../src/engine/num";
 import { newGame } from "../src/engine/state";
 import type { GameState } from "../src/engine/state";
-import { skills, foods, zoneAt } from "../src/engine/content";
+import { buildings, skills, foods, zoneAt } from "../src/engine/content";
 import { FARM } from "../src/engine/farm";
 import { computeMods, globalMult, xpMult } from "../src/engine/modifiers";
 import { combatStats, enemyDps, fightOdds, foodHealAvailable } from "../src/engine/combat";
@@ -82,12 +82,14 @@ describe("great works cost", () => {
     expect(s.inventory[item].toNumber()).toBeCloseTo(load * 0.5, 3);
   });
 
-  it("no stage pays only in farm plots, since fields alone fill the farm", () => {
+  it("no stage pays only in farm plots, and there is room for the plots it gives", () => {
     for (const w of WORKS)
       for (const st of w.stages) {
         expect(st.effects.some((e) => e.type !== "farmPlots"), st.name).toBe(true);
-        if (st.effects.some((e) => e.type === "farmPlots")) expect(st.gives).toContain(`${FARM.maxPlots} at most`);
       }
+    const plots = WORKS.flatMap((w) => w.stages).flatMap((st) => st.effects).reduce((n, e) => n + (e.type === "farmPlots" ? e.add : 0), 0);
+    const fields = buildings.find((b) => b.id === "fields")!;
+    expect(FARM.basePlots + fields.maxLevel + plots).toBeLessThanOrEqual(FARM.maxPlots);
   });
 });
 

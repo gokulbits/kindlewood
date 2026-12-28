@@ -25,7 +25,7 @@ export const COMMISSIONS = {
   /** gold on top: market price × this */
   priceMult: 4,
   /** most of one item a line can ask for; saves don't hold more */
-  maxQty: 1e9,
+  maxQty: 1e15,
 };
 
 const CRAFTS = ["joinery", "smithing", "cooking", "brewing"];

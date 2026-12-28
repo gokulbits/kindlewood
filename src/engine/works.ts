@@ -54,11 +54,11 @@ export const WORKS: WorkDef[] = [
     desc: "Glass frames over warm beds, so crops and herbs grow through any season.",
     stages: [
       { name: "Glass frames", gold: 1e8, items: { glimmer_bar: 500, frostpine_plank: 300 }, trophies: 1,
-        effects: [{ type: "farmPlots", add: 1 }, { type: "yieldMult", skill: "farming", add: 0.25 }], gives: "+1 farm plot (12 at most), +25% Farming yield" },
+        effects: [{ type: "farmPlots", add: 1 }, { type: "yieldMult", skill: "farming", add: 0.25 }], gives: "+1 farm plot, +25% Farming yield" },
       { name: "Warm beds", gold: 1e9, items: { frostmelon: 800, glowshroom: 600, starmetal_bar: 300 }, trophies: 2,
         effects: [{ type: "yieldMult", skill: "farming", add: 0.3 }, { type: "yieldMult", skill: "herbalism", add: 0.3 }], gives: "+30% Farming and Herbalism yield" },
       { name: "Winter garden", gold: 1e10, items: { starbean: 800, starbloom: 800, heartwood_plank: 300 }, trophies: 3,
-        effects: [{ type: "farmPlots", add: 1 }, { type: "yieldMult", skill: "farming", add: 0.4 }, { type: "yieldMult", skill: "herbalism", add: 0.4 }, { type: "xpMult", add: 0.1 }], gives: "+1 farm plot (12 at most), +40% Farming and Herbalism yield, +10% XP" },
+        effects: [{ type: "farmPlots", add: 1 }, { type: "yieldMult", skill: "farming", add: 0.4 }, { type: "yieldMult", skill: "herbalism", add: 0.4 }, { type: "xpMult", add: 0.1 }], gives: "+1 farm plot, +40% Farming and Herbalism yield, +10% XP" },
     ],
   },
   {
