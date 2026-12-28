@@ -185,7 +185,7 @@ export function combatStatus(s: GameState, m: Mods = computeMods(s)): CombatStat
 }
 
 /** Rewards scale continuously with fight progress. Rares build up on a counter; epic and legendary finds are rolled. */
-function award(s: GameState, zone: ZoneDef, kills: number, m: Mods, boss: boolean): void {
+function award(s: GameState, zone: ZoneDef, kills: number, m: Mods, boss: boolean, finds = kills): void {
   if (!(kills > 0)) return;
   const c = s.combat;
   c.progress += kills;
@@ -215,8 +215,8 @@ function award(s: GameState, zone: ZoneDef, kills: number, m: Mods, boss: boolea
   else s.stats.bestZone = Math.max(s.stats.bestZone, zone.index);
   addXp(s, COMBAT, zone.xp * kills * xpMult(m, COMBAT));
   addGold(s, D(zone.gold * kills * globalMult(m)));
-  zoneDrops(s, zone, kills, m.get("dropMult"));
-  relicDrops(s, zone, kills, m.get("relicFind"));
+  zoneDrops(s, zone, finds, m.get("dropMult"));
+  relicDrops(s, zone, finds, m.get("relicFind"));
   if (whole > 0) events.push({ type: "kill", zone: zone.id, count: whole });
 }
 
@@ -341,8 +341,12 @@ function fightFor(s: GameState, dt: number, m: Mods): number {
   }
   if (perFight > 0) eat(s, Math.min(kills, fed) * perFight, m, st.food);
   award(s, foe, kills, m, boss);
+  s.combat.tapFinds = Math.min(TAP_FINDS, (s.combat.tapFinds ?? 0) + kills);
   return Math.min(dt, used);
 }
+
+/** Most wins' worth of finds that taps can have waiting; small, so an easy zone can't bank them for a hard one. */
+const TAP_FINDS = 2;
 
 /** Clicking the arena lands an extra blow. */
 export function clickAttack(s: GameState, counter = false): { damage: number; zone: ZoneDef } | null {
@@ -360,7 +364,11 @@ export function clickAttack(s: GameState, counter = false): { damage: number; zo
   const damage = st.attack * clickPower(m, COMBAT) * (counter && boss ? combatConfig.boss.dodgeMult : 1);
   // one blow fells one foe at most, or tapping a weak zone paid hundreds of wins a second
   const kills = Math.min(1, damage / foe.hp, winsLeft(s, zone, boss));
-  award(s, foe, kills, m, boss);
+  // gold and XP pay in full, but taps only turn up as much as the fighter does, or fast fingers
+  // (or a clicker) empty a zone of its rarest finds in an evening
+  const finds = Math.min(kills, s.combat.tapFinds ?? 0);
+  s.combat.tapFinds = (s.combat.tapFinds ?? 0) - finds;
+  award(s, foe, kills, m, boss, finds);
   s.stats.clicks++;
   return { damage, zone };
 }

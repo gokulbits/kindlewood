@@ -59,6 +59,8 @@ export interface CombatState {
   stamina: number;
   /** seconds of rest left; no fighting until it's 0 */
   rest: number;
+  /** wins by tapping that can still turn something up, earned by the fighter's own wins; not saved */
+  tapFinds?: number;
 }
 
 export interface PrestigeState {

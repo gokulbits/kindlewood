@@ -166,3 +166,41 @@ describe("relic losses", () => {
     expect(s.relics.dust).toBe(Math.floor(spent / 2));
   });
 });
+
+describe("tapping the arena", () => {
+  /** Five minutes in a zone at so many taps a second: what was won, and what was found (rares, counted in fights' worth). */
+  const fight = (index: number, taps: number) => {
+    const s = fighter(40, index, U);
+    const zone = zoneAt(index)!;
+    const rare = zone.drops.find((d) => !d.tier)!;
+    s.stats.lifetimeGold = D(0);
+    for (let t = 0; t < 300; t++) {
+      for (let i = 0; i < taps; i++) clickAttack(s);
+      advanceCombat(s, 1, computeMods(s));
+    }
+    const boost = 1 + computeMods(s).get("dropMult");
+    return { wins: s.combat.totalKills, gold: s.stats.lifetimeGold.toNumber(), finds: ((s.inventory[rare.item]?.toNumber() ?? 0) + (s.combat.dropProgress[rare.item] ?? 0)) / rare.chance / boost };
+  };
+
+  it("pays gold for every blow but at most doubles what turns up, however fast", () => {
+    for (const index of [0, 1, 2]) {
+      const alone = fight(index, 0);
+      expect(alone.finds).toBeCloseTo(alone.wins, 3);
+      const steady = fight(index, 3);
+      const clicker = fight(index, 20);
+      expect(clicker.gold).toBeGreaterThan(steady.gold);
+      expect(steady.gold).toBeGreaterThan(alone.gold * 1.5);
+      expect(steady.finds).toBeGreaterThan(alone.finds * 1.3);
+      expect(clicker.finds).toBeLessThanOrEqual(alone.finds * 2 + 1);
+    }
+  });
+
+  it("can't bank finds in an easy zone for a hard one", () => {
+    const s = fighter(40, 0, U);
+    advanceCombat(s, 500, computeMods(s));
+    s.combat.zone = zoneAt(2)!.id;
+    const before = s.relics.progress;
+    for (let i = 0; i < 500; i++) clickAttack(s);
+    expect(s.relics.progress - before).toBeLessThan(relicConfig.dropChance * 10);
+  });
+});
