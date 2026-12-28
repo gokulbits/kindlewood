@@ -336,14 +336,14 @@ export class Game {
         return;
       }
       const name = itemById.get(o.item)?.name ?? o.item;
-      modal(
+      this.afterTap(() => modal(
         "A trader's cart",
         `They'll take ${fmt(o.qty, n)} ${name} off your hands for ${fmt(o.gold, n)} gold, ${CAMP_EVENTS.traderMult}× what the market pays.`,
         [
           { label: "Sell", kind: "primary", run: () => { acceptTrader(this.state); sc.campEvent = null; this.drainEvents(); } },
           { label: "No thanks", run: () => { sc.campEvent = null; } },
         ],
-      );
+      ));
       return;
     }
     const r = claimWindfall(s, ev.kind);
