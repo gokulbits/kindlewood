@@ -669,10 +669,11 @@ export class Scene {
       ];
       routes.push({ from, to, item: currentNode(s, from)?.item, path });
     };
-    add("forestry", "joinery", [{ x: 600, y: 300 }], TREE_R + 20, 90);
+    // between the fire and the tent, then up the trail
+    add("forestry", "joinery", [{ x: 540, y: 284 }, { x: 604, y: 370 }, { x: 692, y: 385 }, { x: 746, y: 336 }, { x: 774, y: 321 }], TREE_R + 20, 88);
     add("mining", "smithing", [{ x: 600, y: 600 }], ROCK_R + 30, 142);
     // round the campfire, not through it
-    add("fishing", "combat", [{ x: 720, y: 640 }, { x: 720, y: 300 }], 110, ARENA_R + 16);
+    add("fishing", "combat", [{ x: 720, y: 640 }, { x: 741, y: 400 }, { x: 741, y: 240 }], 110, ARENA_R + 16);
     for (const [ri, r] of routes.entries()) {
       const count = Math.min(3, 1 + Math.floor(helperCount(s, r.from) / 4));
       const a = st(r.from);

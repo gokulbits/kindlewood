@@ -770,7 +770,6 @@ export function drawCooks(p: Pen, x: number, y: number, count: number, blade: st
     { from: table(-15, 50), store: table(-15, 30), to: { x: fx + 33, y: y + 47 } },
     { from: table(-27, -46), store: table(-14, -28), to: { x: fx + 20, y: y - 49 } },
     { from: table(14, 50), store: table(10, 30), to: { x: fx + 1, y: y + 55 }, via: [table(6, 77), { x: fx + 12, y: y + 79 }] },
-    { from: table(40, 4), store: table(20, 0), to: { x: fx + 58, y: y + 72 }, via: [table(42, 62)] },
   ];
   let next = 0;
   for (let i = 0; i < count; i++) {
@@ -796,8 +795,9 @@ export function drawCooks(p: Pen, x: number, y: number, count: number, blade: st
       const since = (time % 9.7) - 6;
       breather(s, body.x, body.y, { rest: seg(Math.min(since, 2.6 - since), 0, 0.5), since, n: 0 }, "left");
       drawBody(ctx, atlas, "cook", body.x, body.y, s);
-    } else {
-      const e = errands[next++ % errands.length];
+    } else if (next < errands.length) {
+      // three is all there's room for
+      const e = errands[next++];
       fetcher(p, "cook", i, e, pot, food);
     }
   }
