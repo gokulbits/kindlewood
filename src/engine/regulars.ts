@@ -45,7 +45,8 @@ export const regularNamed = (who: string) => byName.get(who);
 /** Steps of the story open to someone served this often. */
 export const stepsOpen = (served: number) => STEPS.filter((n) => served >= n).length;
 export const hasKeepsake = (r: RegularState | undefined) => !!r && stepsOpen(r.served) >= STEPS.length;
-export const keepsakes = (s: GameState) => REGULARS.filter((r) => hasKeepsake(s.regulars[r.id]));
+/** What's on the shelf: it goes up when you hear the end of their story. */
+export const keepsakes = (s: GameState) => REGULARS.filter((r) => (s.regulars[r.id]?.heard ?? 0) >= STEPS.length);
 /** Someone with a part of their story you haven't read yet. */
 export const untold = (s: GameState) => REGULARS.filter((r) => (s.regulars[r.id]?.heard ?? 0) < stepsOpen(s.regulars[r.id]?.served ?? 0));
 

@@ -4,7 +4,7 @@ import { STONES, lode, packLode } from "./ore";
 import { rnd, shade } from "./paint";
 import { bakeCtx } from "./bake";
 import { forget } from "./gpu/textures";
-import { Relief, bark, cloth, endgrain, fbm, honed, metal, noise, plain, rgb, stone, wood } from "./relief";
+import { Relief, bark, clamp, cloth, endgrain, fbm, honed, metal, noise, plain, rgb, stone, wood } from "./relief";
 import type { Finish, Skin } from "./relief";
 
 type Ctx = CanvasRenderingContext2D;
@@ -212,7 +212,11 @@ const soil: Skin = (u, v, _h, o) => {
 
 // ---------- people ----------
 
-export type Hat = "straw" | "scarf" | "toque" | "brim";
+export type Hat = "straw" | "scarf" | "toque" | "brim" | "kerchief" | "veil" | "cocked" | "goggles" | "hood" | "knit" | "feather" | "tall";
+export type Hair = "bald" | "long" | "curls" | "bunches" | "bun";
+export type Wear = "shawl" | "patches" | "collar";
+export const TONES = { fair: "#d3a283", brown: "#8d5c3e", deep: "#634029" };
+export type Tone = keyof typeof TONES;
 
 const hairSkin = (color: string, x: number): Skin => {
   const [r, g, b] = rgb(color);
@@ -230,7 +234,20 @@ const hairSkin = (color: string, x: number): Skin => {
 };
 
 /** Back, chest and shoulders from above, facing +x, on a 28-unit square. */
-export const chestSculpt = (tunic: string, apron?: string): Sculpt => (t) => {
+/** A shawl sewn out of everything she's ever mended. */
+const patchwork: Skin = (u, v, _h, o) => {
+  const [a, b] = [Math.floor(u / 2.3 + 20), Math.floor(v / 2.3 + 20)];
+  const [r, g, bl] = rgb(["#a8432e", "#c9962f", "#4a7a72", "#d2c3a0", "#5a5f94", "#7f9446"][Math.floor(noise(a * 3.7, b * 5.3) * 23) % 6]);
+  const seam = Math.min(Math.abs(((u / 2.3 + 20) % 1) - 0.5), Math.abs(((v / 2.3 + 20) % 1) - 0.5)) ;
+  const k = 0.8 + noise(u * 2, v * 2) * 0.3;
+  o.r = r * k;
+  o.g = g * k;
+  o.b = bl * k;
+  o.bump = seam * 0.5;
+  o.gloss = 0;
+};
+
+export const chestSculpt = (tunic: string, apron?: string, wear?: Wear, trim = "#8a6a3a"): Sculpt => (t) => {
   const cx = 12.6;
   const cy = 14;
   const shirt = cloth(shade(tunic, -0.16), 0.9, parseInt(tunic.slice(1, 3), 16));
@@ -245,6 +262,22 @@ export const chestSculpt = (tunic: string, apron?: string): Sculpt => (t) => {
     t.ball(cx + 2.4, cy, 2.8, 6, 7, 1, cloth(shade(apron, -0.12), 0.5, 5));
     for (const s of [-1, 1]) t.rod(cx - 4, cy + s * 2, cx + 3, cy + s * 4.6, 0.5, 7, cloth(shade(apron, -0.12), 0.2, 5));
   }
+  if (wear === "shawl" || wear === "patches") {
+    // round the shoulders, with the point down the back
+    const skin = wear === "patches" ? patchwork : cloth(shade(trim, -0.14), 1.3, 11);
+    t.add(cx - 1.6, cy, 7.4, 10.6, 0, (u, v) => {
+      const back = -7.4 + (Math.abs(v) / 10.6) * 5;
+      const d = ((u - 1) / 6.6) ** 2 + (v / 10.6) ** 2;
+      return u < back || (u > 0 && d > 1) || Math.abs(v) > 10.2 ? NaN : 1.4 + Math.sqrt(Math.max(0, 1 - Math.min(1, d) * 0.92)) * 8.2;
+    }, skin);
+  } else if (wear === "collar") {
+    t.add(cx + 0.6, cy, 4.8, 5.6, 0, (u, v) => {
+      const d = Math.hypot(u / 4.8, v / 5.6);
+      return d > 1 || (u > 2.4 && Math.abs(v) < 0.7) ? NaN : 8.7 + (1 - d) * 1.4;
+    }, plain("#cfc9bc", 0.1));
+    // brass buttons down the front edge
+    for (const s of [-1, 1]) t.ball(cx + 4.4, cy + s * 6.2, 0.7, 0.7, 1, 5.6, plain("#b98d3a", 0.7));
+  }
 };
 
 /** A sleeve from shoulder to elbow, along +x on 12 x 7. */
@@ -257,8 +290,8 @@ export const armSculpt = (tunic: string): Sculpt => (t) => {
 };
 
 /** Elbow to fist, along +x on 12 x 6. */
-export const handSculpt: Sculpt = (t) => {
-  const skin = plain(SKIN, 0.12);
+export const handSculpt = (tone = SKIN): Sculpt => (t) => {
+  const skin = plain(tone, 0.12);
   t.rod(1.8, 3, 9, 3, 1.75, 0, skin, 0.76);
   t.ball(9.6, 3, 1.9, 1.85, 3.6, 0, skin);
   for (let i = -1; i <= 1; i++) t.ball(10.6, 3 + i * 1.05, 0.9, 0.55, 1.6, 2, skin);
@@ -274,21 +307,48 @@ export const bootSculpt = (leather = "#4a3323", trim?: string): Sculpt => (t) =>
 
 /** A hand in a thick mitten with a fur cuff, along +x on 12 x 6. */
 export const gloveSculpt: Sculpt = (t) => {
-  handSculpt(t);
+  handSculpt()(t);
   t.ball(9.3, 3, 2.7, 2.2, 5, 0.8, cloth("#6a4a2e", 0.4, 3));
   t.ball(6.6, 3, 1.3, 2.5, 4.4, 0.4, cloth("#cfc2aa", 1.6, 5));
 };
 
 /** Head from above, facing +x, on a 20-unit square. */
-export const headSculpt = (hair: string, hat?: Hat): Sculpt => (t) => {
+export const headSculpt = (hair: string, hat?: Hat, o: { skin?: Tone; style?: Hair; trim?: string; beard?: boolean } = {}): Sculpt => (t) => {
     const cy = 10;
     const hx = 10;
-    const skin = plain(SKIN, 0.12);
+    const skin = plain(o.skin ? TONES[o.skin] : SKIN, 0.12);
+    const trim = o.trim ?? hair;
+    const locks = hairSkin(hair, 0);
+    if (o.style === "long") {
+      t.ball(hx - 3.6, cy, 4.6, 4.9, 5, 5.4, hairSkin(hair, -5));
+      for (const s of [-1, 1]) t.ball(hx - 0.8, cy + s * 3.7, 3.4, 1.7, 4, 5.6, locks, s * 0.2);
+    }
+    if (o.beard) {
+      t.ball(hx + 3.9, cy, 2.4, 3.1, 3.4, 5.2, hairSkin(hair, 3));
+      for (const s of [-1, 1]) t.ball(hx + 2.4, cy + s * 2.8, 2.2, 1.3, 3, 6, locks, s * 0.5);
+    }
     // the face just shows in front of the hair
     t.ball(hx + 0.9, cy, 4, 3.7, 5.4, 7, skin);
     t.ball(hx + 4.6, cy, 0.9, 0.7, 1.2, 8.6, skin);
     for (const s of [-1, 1]) t.ball(hx + 0.4, cy + s * 4, 1, 0.7, 2, 8, skin);
     t.ball(hx - 0.5, cy, 4.35, 4.1, 6.6, 7, hairSkin(hair, 1.2));
+    if (o.style === "bald") t.ball(hx + 0.5, cy, 3.7, 3.2, 7.1, 7, plain(o.skin ? TONES[o.skin] : SKIN, 0.32));
+    else if (o.style === "bun") {
+      t.ball(hx - 4.4, cy, 2.5, 2.5, 4.6, 7.6, locks);
+      t.rod(hx - 5.2, cy - 3, hx - 3.8, cy + 3, 0.35, 11.6, wood("#6b4526", 3));
+    } else if (o.style === "bunches")
+      for (const s of [-1, 1]) {
+        t.ball(hx - 2.4, cy + s * 4.6, 1.1, 1.1, 2.4, 9, cloth(shade(trim, -0.1), 0.2));
+        t.ball(hx - 3.2, cy + s * 6.8, 1.9, 2.4, 3.6, 7, locks, s * 0.3);
+      }
+    else if (o.style === "curls") {
+      const r = rnd(parseInt(hair.slice(1, 3), 16));
+      for (let i = 0; i < 46; i++) {
+        const a = 0.75 + (i / 46) * 4.8 + (r() - 0.5) * 0.3;
+        const d = 1 + r() * 4.8;
+        t.ball(hx - 0.6 + Math.cos(a) * d, cy + Math.sin(a) * d, 1.5, 1.4, 2.4, 11.6 - d * 0.75, locks);
+      }
+    }
     if (hat === "straw") {
       const straw: Skin = (u, v, _h, o) => {
         const a = Math.atan2(v, u);
@@ -326,6 +386,70 @@ export const headSculpt = (hair: string, hat?: Hat): Sculpt => (t) => {
         const d = Math.hypot(u, v) / 4.4;
         return d > 1 ? NaN : 13.4 + (1 - d) * 7;
       }, felt);
+    } else if (hat === "kerchief" || hat === "knit") {
+      const wool = cloth(shade(trim, -0.1), hat === "knit" ? 0.5 : 1.3, 6);
+      t.ball(hx - 0.6, cy, 4.9, 4.7, 7.2, 7.2, wool);
+      if (hat === "kerchief") {
+        // tied at the back, two ends loose
+        t.ball(hx - 5.2, cy, 1.2, 1.2, 2.4, 9, wool);
+        for (const s of [-1, 1]) t.ball(hx - 6.8, cy + s * 1.4, 1.8, 0.9, 1.6, 8, wool, s * -0.4);
+      } else {
+        t.add(hx - 0.4, cy, 5.2, 5, 0, (u, v) => {
+          const d = Math.hypot(u / 5.2, v / 5);
+          return d > 1 || d < 0.78 ? NaN : 11 + Math.sin(Math.atan2(v, u) * 30) * 0.25;
+        }, wool);
+        t.ball(hx - 0.8, cy, 1.5, 1.5, 2.4, 13.8, cloth("#c9c0ae", 1.4, 3));
+      }
+    } else if (hat === "veil") {
+      const black = cloth(trim, 1.1, 9);
+      const linen = cloth("#d3cdc0", 0.5, 4);
+      t.ball(hx + 0.3, cy, 4.7, 4.6, 6.8, 7.2, linen);
+      t.ball(hx + 3.4, cy, 1.9, 2.8, 4.6, 7.4, skin);
+      t.ball(hx + 4.8, cy, 0.8, 0.65, 1.2, 9, skin);
+      t.add(hx - 3, cy, 5.8, 6, 0, (u, v) => {
+        const half = 5 + clamp(-u, 0, 6) * 0.16;
+        return Math.abs(v) > half || u > 4.4 - Math.abs(v) * 0.16 ? NaN : 8 + Math.sqrt(1 - (v / half) ** 2) * 6.6 * Math.min(1, (u + 7.4) / 5);
+      }, black);
+    } else if (hat === "cocked") {
+      const felt = cloth(shade("#22304c", 0.04), 0.5, 3);
+      // three turned-up sides, edged in gold
+      const side = (u: number, v: number) => 6.4 + Math.cos(Math.atan2(v, u) * 3) * 1.9;
+      t.add(hx, cy, 8.6, 8.6, 0, (u, v) => {
+        const d = Math.hypot(u, v) / side(u, v);
+        return d > 1 ? NaN : 11 + d * d * 3;
+      }, felt);
+      t.add(hx, cy, 8.6, 8.6, 0, (u, v) => {
+        const d = Math.hypot(u, v) / side(u, v);
+        return d > 1 || d < 0.89 ? NaN : 14.2;
+      }, plain(trim, 0.6));
+      t.ball(hx - 0.2, cy, 4.2, 4, 4.4, 11.4, felt);
+    } else if (hat === "goggles") {
+      t.add(hx - 0.2, cy, 5.6, 5.6, 0, (u, v) => (Math.hypot(u, v) > 5.5 || Math.abs(u - 1.6) > 0.6 ? NaN : 13.6 - (v * v) / 9), plain("#4a2f1c", 0.2));
+      for (const s of [-1, 1]) {
+        t.drum(hx + 1.8, cy + s * 1.95, 1.8, 15.2, metal("#b5863a", 0.7), { bevel: 0.4 });
+        t.ball(hx + 1.8, cy + s * 1.95, 1.2, 1.2, 0.8, 15.1, plain("#5f9aa0", 1));
+      }
+    } else if (hat === "hood") {
+      const wool = cloth(shade(trim, -0.06), 1.2, 5);
+      t.add(hx - 1.4, cy, 7, 5.6, 0, (u, v) => {
+        // comes to a point behind
+        const half = u > -1 ? 5.4 * Math.sqrt(Math.max(0, 1 - ((u + 1) / 6.6) ** 2)) : 5.4 * Math.max(0, 1 - ((-1 - u) / 6) ** 1.6);
+        return Math.abs(v) > half || (u > 3.4 && Math.abs(v) < 3) ? NaN : 8 + Math.sqrt(1 - (v / half) ** 2) * 6.8;
+      }, wool);
+    } else if (hat === "feather") {
+      const felt = cloth(shade(trim, -0.04), 0.5, 8);
+      t.ball(hx - 0.6, cy, 4.6, 4.5, 6.2, 9, felt);
+      t.drum(hx - 0.6, cy, 4.9, 11.4, felt, { bevel: 0.6 });
+      t.ball(hx - 0.8, cy, 3.4, 3.3, 4.4, 11, felt);
+      for (let i = 0; i < 60; i++) {
+        const k = i / 60;
+        t.leaf(hx + 1.4 - k * 8.6, cy + 3.6 + Math.sin(k * 2.6) * 1.8, 15 - k * 2, 1.7 * (1.1 - k * 0.6), 0.34, Math.PI + (i % 2 ? 0.7 : -0.7), 0, 0, 0.72 - k * 0.2, 0.3 - k * 0.12, 0.2);
+      }
+    } else if (hat === "tall") {
+      const silk = plain(shade(trim, -0.35), 0.12, 0.2);
+      t.drum(hx - 0.2, cy, 6.6, 11.6, silk, { bevel: 0.5 });
+      t.drum(hx - 0.2, cy, 4.3, 13.2, plain("#6b2f2a", 0.3), { bevel: 0.2 });
+      t.drum(hx - 0.2, cy, 4.1, 19, silk, { bevel: 0.8 });
     }
 };
 

@@ -289,7 +289,7 @@ canvas.addEventListener("pointermove", (e) => {
     return;
   }
   const p = local(e);
-  canvas.style.cursor = scene.hit(p.x, p.y, game.state) ? "pointer" : "grab";
+  canvas.style.cursor = scene.hit(p.x, p.y, game.state) || scene.dogHit(p.x, p.y) || scene.shelfHit(p.x, p.y, game.state) || scene.visitorHit(p.x, p.y, game.state) ? "pointer" : "grab";
 });
 const endDrag = (e: PointerEvent) => {
   touches.delete(e.pointerId);

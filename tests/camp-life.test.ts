@@ -4,7 +4,7 @@ import { newGame } from "../src/engine/state";
 import type { GameState } from "../src/engine/state";
 import { advance, build, buildPlan, currentNode, currentRecipe, events } from "../src/engine/sim";
 import { MAX_PINS, pinReady, pinView, togglePin, withinReach } from "../src/engine/pins";
-import { REGULARS, STEPS, aside, hear, keepsakes, regularErrors, untold } from "../src/engine/regulars";
+import { REGULARS, STEPS, aside, hasKeepsake, hear, keepsakes, regularErrors, untold } from "../src/engine/regulars";
 import { DOG, cleanName, errand, nameDog, strayAbout } from "../src/engine/dog";
 import { deliverOrder, orderReward, tickOrders } from "../src/engine/orders";
 import { rekindle } from "../src/engine/prestige";
@@ -134,9 +134,12 @@ describe("the neighbours", () => {
     expect(events.filter((e) => e.type === "story").length).toBe(4);
     expect(keepsakes(s)).toEqual([]);
     visit(s, "Marra the miller", 1);
-    expect(keepsakes(s).map((r) => r.id)).toEqual(["marra"]);
+    // hers to give, but not on the shelf until you've heard her out
+    expect(hasKeepsake(s.regulars.marra)).toBe(true);
+    expect(keepsakes(s)).toEqual([]);
     expect(untold(s).map((r) => r.id)).toEqual(["marra"]);
     hear(s, "marra");
+    expect(keepsakes(s).map((r) => r.id)).toEqual(["marra"]);
     expect(untold(s)).toEqual([]);
   });
 

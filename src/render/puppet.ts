@@ -197,6 +197,7 @@ interface Going {
   /** where each foot would like to be, in the world */
   want: (l: Leg) => Pt;
   vx: number;
+  vy?: number;
   /** size, so big creatures take big steps */
   k: number;
   air: boolean;
@@ -207,7 +208,8 @@ interface Going {
 
 /** Keep feet where they are until the body has left them behind, then step, one group at a time. */
 export function tread(legs: Leg[], dt: number, o: Going): void {
-  const speed = Math.abs(o.vx) / o.k;
+  const vy = o.vy ?? 0;
+  const speed = Math.hypot(o.vx, vy) / o.k;
   // hurrying legs take quicker steps
   const secs = clamp(0.2 - speed * 0.0009, 0.075, 0.2);
   const loose = 3.4 + speed * 0.02;
@@ -231,9 +233,9 @@ export function tread(legs: Leg[], dt: number, o: Going): void {
       l.t += dt;
       const u = Math.min(1, l.t / secs);
       // put down a little ahead of where it's needed
-      const lead = o.vx * secs * 0.45;
-      l.x = mix(l.from.x, want.x + lead, smooth(u));
-      l.y = mix(l.from.y, want.y, smooth(u));
+      const lead = secs * 0.45;
+      l.x = mix(l.from.x, want.x + o.vx * lead, smooth(u));
+      l.y = mix(l.from.y, want.y + vy * lead, smooth(u));
       l.lift = Math.sin(u * Math.PI);
       if (u >= 1) l.t = -1;
       continue;

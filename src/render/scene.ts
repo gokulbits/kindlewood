@@ -15,7 +15,7 @@ import { WEAR_GLOW, WEAR_UNDER } from "./wear";
 import { grain, rnd, shade } from "./paint";
 import { fbm, noise, rgb } from "./relief";
 import { fishBody, lily, mendProps, prop, propImage, reeds, shoreStone, wagon } from "./props";
-import { beside, between, drawBody, onTour, standing, tour } from "./body";
+import { LOOKS, beside, between, drawBody, onTour, standing, tour } from "./body";
 import { FISHING, LOADING, STRIKE_AT, angling, breather, hotBar, pace, planing, porter, sawing, shift, strike, swingIn, timber, tongs, weight, workpiece } from "./crew";
 import type { Pt } from "./body";
 import { enemyFrame, enemyLook } from "./beasts";
@@ -36,6 +36,13 @@ import type { LightOpts, Occluder } from "./gpu/lights";
 import type { SkillDef, StationKind } from "../engine/content";
 import type { GameState } from "../engine/state";
 import { currentNode, currentRecipe, skillUnlocked } from "../engine/sim";
+import { errand, strayAbout } from "../engine/dog";
+import type { Errand } from "../engine/dog";
+import { keepsakes, regularNamed } from "../engine/regulars";
+import { SHELF, drawShelf } from "./shelf";
+import { Dog } from "./companion";
+import { STRAY, haunt } from "./haunts";
+import { wayTo } from "./paths";
 import { combatStats, combatStatus, currentFoe, fightOdds, foeOf } from "../engine/combat";
 import { bestOwned, computeMods } from "../engine/modifiers";
 import type { Mods } from "../engine/modifiers";
@@ -197,7 +204,7 @@ const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
 /** How dark the camp is (0 day .. ~0.55 deep night), from local time. */
 /** Layers that stand up off the ground and so throw a shadow. */
-const CASTS = /^(work:|seals$)|^clutter$|:(pile|cart|rack|planks|crucibles|rim|crops|meadow|hearth|cauldron|rock|bench|forge)$/;
+const CASTS = /^(work:|seals$)|^clutter$|^shelf$|:(pile|cart|rack|planks|crucibles|rim|crops|meadow|hearth|cauldron|rock|bench|forge)$/;
 
 function darkness(hour: number): number {
   if (hour >= 7 && hour <= 18) return 0;
@@ -716,18 +723,90 @@ export class Scene {
       const { x, y } = Scene.visitorSpot(i);
       const face = Math.atan2(CAMPFIRE.y - y, CAMPFIRE.x - x);
       const idle = standing(x, y, face, this.time, o.id);
+      const who = `visitor_${regularNamed(o.who)?.id ?? "tobin"}`;
       // hands held out to the warmth now and then
       const warm = clamp(Math.sin(this.time * 0.5 + o.id * 2) * 2, 0, 1);
       if (warm > 0) {
         idle.left = between(beside(idle.x, idle.y, face, 3, -9), beside(idle.x, idle.y, face, 11, -3.4), warm);
         idle.right = between(beside(idle.x, idle.y, face, 3, 9), beside(idle.x, idle.y, face, 11, 3.4), warm);
       }
-      drawBody(ctx, this.atlas, `visitor_${"abc"[o.id % 3]}`, idle.x, idle.y, idle);
+      drawBody(ctx, this.atlas, who, idle.x, idle.y, { ...idle, scale: (idle.scale ?? 1) * (LOOKS[who].size ?? 1) });
       if (s.inventory[o.item]?.gte(o.qty)) {
         const k = 1 + Math.sin(this.time * 4) * 0.1;
         this.outlined("!", x, y - 22 - Math.abs(Math.sin(this.time * 3)) * 3, "#ffd24a", 16 * k);
       }
     });
+  }
+
+  /** What the regulars have left you, once there's anything to put on it. */
+  private drawShelf(s: GameState): void {
+    const got = keepsakes(s).map((r) => r.id);
+    if (!got.length) return;
+    this.layer("shelf", SHELF.x - 60, SHELF.y - 40, SHELF.x + 60, SHELF.y + 40, "still", (p) => drawShelf(p.ctx, got), got.join());
+  }
+
+  /** True when a tap lands on the keepsake shelf. */
+  shelfHit(sx: number, sy: number, s: GameState): boolean {
+    const p = this.toWorld(sx, sy);
+    return Math.abs(p.x - SHELF.x) < SHELF.w / 2 && Math.abs(p.y - SHELF.y) < SHELF.h / 2 && keepsakes(s).length > 0;
+  }
+
+  /** Something new has gone up. */
+  shelved(): void {
+    this.rings.push({ x: SHELF.x, y: SHELF.y, life: 0, max: 1.2, color: "#ffe2b0", radius: 80 });
+  }
+
+  private dog = new Dog();
+  /** what the dog has gone to sit by, and what it's thinking of doing instead */
+  private sat: { on: Errand | null; next: string; since: number; asked: number } = { on: null, next: "", since: 0, asked: -9 };
+  /** a dog is on the map */
+  private dogOut = false;
+
+  private drawDog(s: GameState, dt: number): void {
+    this.dogOut = !!s.dog.name || strayAbout(s);
+    if (!this.dogOut) return;
+    const { sat, dog, time } = this;
+    if (time - sat.asked >= 1) {
+      sat.asked = time;
+      const e = s.dog.name ? errand(s) : null;
+      const key = JSON.stringify(e);
+      if (key !== sat.next) {
+        sat.next = key;
+        sat.since = time;
+      }
+      // makes up its mind slowly, so something that comes and goes doesn't have it running about
+      if (time - sat.since >= 3 || !dog.at) sat.on = e;
+      const to = s.dog.name ? haunt(s, sat.on, this.dark > 0.3, time, Scene.visitorSpot) : STRAY;
+      dog.go(to, (a, b) => wayTo(this.openings(s), a, b));
+    }
+    let near: Pt | null = null;
+    s.orders.open.forEach((_, i) => {
+      const v = Scene.visitorSpot(i);
+      if (Math.hypot(v.x - dog.x, v.y - dog.y) < 120) near = v;
+    });
+    dog.update(dt, near);
+    dog.draw(this.ctx, this.atlas, !!s.dog.name);
+    // visitors have a mark of their own
+    if (!s.dog.name || (sat.on && sat.on.why !== "order" && dog.there)) {
+      const k = 1 + Math.sin(time * 4) * 0.1;
+      this.outlined(s.dog.name ? "!" : "?", dog.x, dog.y - 20 - Math.abs(Math.sin(time * 3)) * 3, "#ffd24a", 15 * k);
+    }
+  }
+
+  /** True when a tap lands on the dog. */
+  dogHit(sx: number, sy: number): boolean {
+    const p = this.toWorld(sx, sy);
+    return this.dogOut && Math.hypot(p.x - this.dog.x, p.y - this.dog.y) < 19;
+  }
+
+  /** What it's sitting by, once it's got there. */
+  dogWaits(): Errand | null {
+    return this.dog.there ? this.sat.on : null;
+  }
+
+  petDog(): void {
+    this.dog.pet();
+    this.floaters.push({ text: "♥", x: this.dog.x, y: this.dog.y - 14, vy: -34, life: 0, max: 1.3, color: "#ff9a8a", size: 17 });
   }
 
   static visitorSpot(i: number): { x: number; y: number } {
@@ -1544,7 +1623,9 @@ export class Scene {
     }
     this.drawFire(ctx, CAMPFIRE.x, CAMPFIRE.y, false);
     this.drawPorters(s);
+    this.drawShelf(s);
     this.drawVisitors(s);
+    this.drawDog(s, dt);
 
     this.drawWorks(s, visible);
     this.drawSealDecor(s);

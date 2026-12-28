@@ -1,9 +1,9 @@
 // Everyone in camp shares this body: boots that stay planted, a chest that turns with the work,
 // arms with elbows that reach for whatever the hands hold, and a head that watches it.
 import type { Atlas } from "./atlas";
-import type { Hat, Sculpt } from "./props";
+import type { Hair, Hat, Sculpt, Tone, Wear } from "./props";
 import { clamp, mix, smooth } from "./poses";
-import { armSculpt, bootSculpt, chestSculpt, gloveSculpt, handSculpt, headSculpt } from "./props";
+import { TONES, armSculpt, bootSculpt, chestSculpt, gloveSculpt, handSculpt, headSculpt } from "./props";
 
 export interface Pt {
   x: number;
@@ -14,7 +14,15 @@ interface Look {
   tunic: string;
   hair: string;
   hat?: Hat;
+  /** the hat's colour, or whatever's worn over the shoulders */
+  trim?: string;
   apron?: string;
+  skin?: Tone;
+  style?: Hair;
+  wear?: Wear;
+  beard?: boolean;
+  /** children are smaller */
+  size?: number;
 }
 
 export const LOOKS: Record<string, Look> = {
@@ -25,28 +33,41 @@ export const LOOKS: Record<string, Look> = {
   angler: { tunic: "#55775a", hair: "#7d6238" },
   smith: { tunic: "#6a4a3a", hair: "#1f1c1a", apron: "#4a3626" },
   trader: { tunic: "#7a3a54", hair: "#b8aa8c" },
-  visitor_a: { tunic: "#4a7080", hair: "#5a3a1a" },
-  visitor_b: { tunic: "#8c7140", hair: "#2a1a10" },
-  visitor_c: { tunic: "#655878", hair: "#9c968c" },
   porter: { tunic: "#75603f", hair: "#4a2a14" },
   farmhand: { tunic: "#56759f", hair: "#6a4a24", hat: "straw", apron: "#3e5878" },
   herbalist: { tunic: "#84694a", hair: "#a89a80", hat: "scarf" },
   cook: { tunic: "#b5ae9f", hair: "#3a2a1a", hat: "toque", apron: "#8f3a2e" },
   brewer: { tunic: "#41685a", hair: "#2a1a10", hat: "brim" },
+  // the regulars, as their stories have them (data/regulars.json)
+  visitor_marra: { tunic: "#6f8596", hair: "#6b4526", hat: "kerchief", trim: "#d2c8b2", apron: "#cbbfa5" },
+  visitor_tobin: { tunic: "#59603f", hair: "#b9b2a4", style: "bald", beard: true },
+  visitor_wen: { tunic: "#3a3842", hair: "#2a2422", hat: "veil", trim: "#34323c", skin: "deep" },
+  visitor_ilse: { tunic: "#2f4468", hair: "#8a3d1e", hat: "cocked", trim: "#c79a3c", style: "long" },
+  visitor_pell: { tunic: "#8c5a2c", hair: "#c06a24", style: "curls", hat: "goggles", skin: "fair" },
+  visitor_rowan: { tunic: "#56694c", hair: "#1f1712", hat: "hood", trim: "#48603f", skin: "brown" },
+  visitor_hesk: { tunic: "#5d6c74", hair: "#6f6557", hat: "knit", trim: "#3a5d7a", beard: true },
+  visitor_juniper: { tunic: "#b0682f", hair: "#7a3f1c", style: "bunches", trim: "#5b8a4a", size: 0.78, skin: "fair" },
+  visitor_bram: { tunic: "#7c4632", hair: "#3b291a", hat: "straw", beard: true },
+  visitor_odile: { tunic: "#5d3b58", hair: "#1c1513", style: "curls", wear: "patches", skin: "deep" },
+  visitor_fenwick: { tunic: "#a34c36", hair: "#7c5632", style: "bald", apron: "#d0c4ab", skin: "fair" },
+  visitor_ysolde: { tunic: "#37707a", hair: "#c9a860", style: "long", hat: "feather", trim: "#2f5d52" },
+  visitor_aldous: { tunic: "#7b6a86", hair: "#d5cfc4", style: "bun", wear: "shawl", trim: "#c49a36" },
+  visitor_reeve: { tunic: "#2f3036", hair: "#8f8a82", hat: "tall", trim: "#25262b", wear: "collar" },
 };
 
 /** Sprites everyone is put together from: name, width, height, sculpture. */
 export function bodyFrames(): [string, number, number, Sculpt][] {
   const out: [string, number, number, Sculpt][] = [
-    ["hand", 12, 6, handSculpt],
+    ["hand", 12, 6, handSculpt()],
+    ...Object.keys(TONES).map((t): [string, number, number, Sculpt] => [`hand@${t}`, 12, 6, handSculpt(TONES[t as Tone])]),
     ["boot", 12, 6, bootSculpt()],
     ["boot@thornproof_boots", 12, 6, bootSculpt("#6a4428", "#b07848")],
     ["boot@wildwalker_boots", 12, 6, bootSculpt("#3c6a48", "#86b078")],
     ["hand@fur_gloves", 12, 6, gloveSculpt],
   ];
   for (const [id, l] of Object.entries(LOOKS)) {
-    out.push([`chest_${id}`, 28, 28, chestSculpt(l.tunic, l.apron)]);
-    out.push([`head_${id}`, 20, 20, headSculpt(l.hair, l.hat)]);
+    out.push([`chest_${id}`, 28, 28, chestSculpt(l.tunic, l.apron, l.wear, l.trim)]);
+    out.push([`head_${id}`, 20, 20, headSculpt(l.hair, l.hat, l)]);
     out.push([`arm_${id}`, 12, 7, armSculpt(l.tunic)]);
   }
   return out;
@@ -99,7 +120,7 @@ function limb(ctx: CanvasRenderingContext2D, atlas: Atlas, frame: string, ax: nu
 const dress = (who: string) =>
   who.startsWith("enemy_")
     ? { chest: `${who}.chest`, head: `${who}.head`, arm: `${who}.arm`, hand: `${who}.hand`, boot: `${who}.boot` }
-    : { chest: `chest_${who}`, head: `head_${who}`, arm: `arm_${who}`, hand: "hand", boot: "boot" };
+    : { chest: `chest_${who}`, head: `head_${who}`, arm: `arm_${who}`, hand: LOOKS[who]?.skin ? `hand@${LOOKS[who].skin}` : "hand", boot: "boot" };
 
 /**
  * Draw someone at x,y. `tool` is drawn in their grip, under the hands; with `high` it's over

@@ -16,7 +16,7 @@ export function tellStory(game: Game, id: string): void {
   const parts: Node[] = def.story.slice(0, open).map((text, i) => h("p", { class: i < heard && heard < open ? "muted" : "" }, text));
   if (hasKeepsake(r)) parts.push(h("p", { class: "keepsake" }, h("b", {}, def.keepsake.name), h("br"), def.keepsake.text));
   else parts.push(h("p", { class: "small muted" }, `There's more to tell. Fill ${STEPS[open] - r.served} more order${STEPS[open] - r.served === 1 ? "" : "s"} for them to hear it.`));
-  modal(def.name, h("div", { class: "story" }, ...parts), [{ label: heard < open && hasKeepsake(r) ? "Put it on the shelf" : "Close", kind: "primary" }]);
+  modal(def.name, h("div", { class: "story" }, ...parts), [{ label: heard < open && hasKeepsake(r) ? "Put it on the shelf" : "Close", kind: "primary", run: () => { if (heard < open && hasKeepsake(r)) game.scene.shelved(); } }]);
 }
 
 /** Everything on the keepsake shelf, and who left it. */
