@@ -1573,7 +1573,11 @@ export class Scene {
       ctx.globalAlpha = 1;
       this.nightGlows(ctx, s);
     }
-    if (nature) this.gpu.place(nature.air.tint);
+    if (nature) {
+      this.gpu.place(nature.air.tint);
+      // after the night's light, glow and tint, which would bleach the flames
+      this.gpu.place(nature.fire.mesh);
+    }
     if (nature && !this.lowFx) {
       nature.air.life = s.settings.particles;
       this.gpu.place(nature.air.scene);
@@ -1703,7 +1707,7 @@ export class Scene {
     this.placeOccluders(s);
     if (this.fireLit > 0) {
       L(CAMPFIRE.x, CAMPFIRE.y, 330 * this.fireBoost * flick, 0xff9f58, this.fireLit * 0.9, { h: 26, skip: 16 });
-      L(CAMPFIRE.x, CAMPFIRE.y, 110 * flick, 0xffb870, this.fireLit * 0.28, { h: 26, skip: 16 });
+      L(CAMPFIRE.x, CAMPFIRE.y, 110 * flick, 0xffa058, this.fireLit * 0.1, { h: 26, skip: 16 });
     }
     for (const sk of skills) {
       if (!skillUnlocked(s, sk.id)) continue;
@@ -1800,7 +1804,6 @@ export class Scene {
     const lit = this.fireLit;
     if (hearth) {
       hearth.burn(0.62 + 0.38 * lit, Math.sqrt(this.fireBoost) * (0.8 + 0.2 * lit));
-      this.gpu.place(hearth.mesh);
     }
     if (lit < 1 && !hearth) {
       // by day it's banked: grey ash over the coals and a thin curl of smoke
@@ -1822,9 +1825,11 @@ export class Scene {
       return;
     }
     const boost = this.fireBoost * (0.3 + 0.7 * lit);
-    ctx.globalAlpha = 0.3 * lit;
-    this.glow(ctx, x, y + 4, 0.6 * boost);
-    ctx.globalAlpha = 1;
+    if (!hearth) {
+      ctx.globalAlpha = 0.3 * lit;
+      this.glow(ctx, x, y + 4, 0.6 * boost);
+      ctx.globalAlpha = 1;
+    }
     // tongues of flame: outer ones first, so the hot middle sits on top
     const lean = Math.sin(t * 0.7) * 0.15 - 0.2;
     for (let i = hearth ? -1 : 6; i >= 0; i--) {
