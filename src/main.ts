@@ -3,6 +3,7 @@ import { TIERS, graphics } from "./render/quality";
 import { startCarving } from "./render/atlas";
 import { Stage } from "./render/gpu/stage";
 import type { Quality } from "./render/quality";
+import { clock } from "./clock";
 import { Game } from "./game";
 import { Scene } from "./render/scene";
 import { h, setText } from "./ui/dom";
@@ -32,10 +33,15 @@ import { toast } from "./ui/toast";
 import { checkStorage, installed, keepStorage, registerServiceWorker, storageKept } from "./pwa";
 import { guideOnFirstVisit, openGuide } from "./ui/guide";
 
-const game = new Game();
+// ask what time it is before opening the save, so time away is counted by the right clock; the
+// answer comes while the graphics are setting up. A slow line isn't worth more than two seconds
+const timed = Promise.race([clock.sync(), new Promise((r) => setTimeout(r, 2000))]);
 const canvas = document.getElementById("scene") as HTMLCanvasElement;
 startCarving();
-const scene = new Scene(canvas, await Stage.create(canvas));
+const stage = await Stage.create(canvas);
+await timed;
+const game = new Game();
+const scene = new Scene(canvas, stage);
 await scene.ready;
 game.attachScene(scene);
 
@@ -149,7 +155,7 @@ embersTab.addEventListener("click", () => embersTab.classList.remove("new"));
 const dayEl = document.getElementById("daypart")!;
 const DAY_LABEL = { dawn: "Dawn", day: "Daylight", dusk: "Dusk", night: "Night" };
 function syncDay(): void {
-  const part = dayPart(new Date().getHours());
+  const part = dayPart(clock.date().getHours());
   dayEl.textContent = DAY_LABEL[part];
   dayEl.title = DAYTIME[part].text;
 }
@@ -527,6 +533,7 @@ document.addEventListener("visibilitychange", () => {
     game.flushAway();
   }
 });
+window.addEventListener("online", () => void clock.sync().then(syncDay));
 canvas.addEventListener("webglcontextrestored", () => scene.recover());
 window.addEventListener("pagehide", () => game.saveNow());
 window.addEventListener("beforeunload", () => game.saveNow());
@@ -558,4 +565,4 @@ game.onReplace(() => {
 
 // devtools handle, for dev and QA builds only: in a release build it would let anyone edit
 // the running game and have the game seal the edit into the save
-if (import.meta.env.DEV || import.meta.env.VITE_QA === "1") (window as unknown as { kindlewood: unknown }).kindlewood = { game, scene };
+if (import.meta.env.DEV || import.meta.env.VITE_QA === "1") (window as unknown as { kindlewood: unknown }).kindlewood = { game, scene, clock };

@@ -178,6 +178,20 @@ describe("clock changes", () => {
     expect(sum.simulatedSeconds).toBe(2 * 3600);
     expect(s.stats.clockDebt).toBe(0);
   });
+
+  it("opening the game with the clock set back, then putting it right, gives nothing", () => {
+    const HOUR = 3_600_000;
+    const s = newGame(0);
+    s.lastTickAt = 20 * HOUR;
+    // opened six hours early: the save looks like it's from the future
+    const early = sanitizeSave(JSON.parse(toSaveText(s, 20 * HOUR)), 14 * HOUR).state;
+    expect(early.lastTickAt).toBe(14 * HOUR);
+    expect(early.stats.clockDebt).toBe(6 * 3600);
+    expect(applyOffline(early, 20 * HOUR).simulatedSeconds).toBe(0);
+    // a save from a clock years out owes one full absence, not years of them
+    s.lastTickAt = 1e6 * HOUR;
+    expect(sanitizeSave(JSON.parse(toSaveText(s, 20 * HOUR)), 20 * HOUR).state.stats.clockDebt).toBe(8 * 3600);
+  });
 });
 
 describe("old saves", () => {

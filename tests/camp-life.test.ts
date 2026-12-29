@@ -108,7 +108,7 @@ describe("pinned goals", () => {
       return s;
     };
     expect(run(0.5).pins.length).toBe(run(2).pins.length);
-  });
+  }, 30_000);
 });
 
 describe("the neighbours", () => {

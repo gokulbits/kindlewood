@@ -1,3 +1,4 @@
+import { clock } from "../clock";
 import { h } from "./dom";
 import type { Game } from "../game";
 import type { Panel } from "./panels";
@@ -211,6 +212,7 @@ export class SettingsPanel implements Panel {
       ["Replants", fmt(s.grove.replants, n)],
       ["Heartseeds earned", fmt(s.grove.seedsEarned, n)],
       ["Started", new Date(s.createdAt).toLocaleDateString()],
+      ["Camp time", `${clock.date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}, ${clock.trusted ? "from the internet" : "from this device (offline)"}`],
     ];
     this.stats.replaceChildren(...rows.flatMap(([k, v]) => [h("dt", {}, k), h("dd", {}, v)]));
   }

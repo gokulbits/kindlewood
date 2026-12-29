@@ -34,7 +34,8 @@ async function rescueOldPages() {
   for (const p of pages) if (!answered.has(p.id)) p.navigate(p.url).catch(() => undefined);
 }
 
-// cache first: everything the game needs is in the cache, and it never talks to a server during play
+// cache first: everything the game needs is in the cache. The only thing it asks a server for during
+// play is the time (src/clock.ts), with a HEAD request that goes straight past this
 self.addEventListener("fetch", (e) => {
   const req = e.request;
   if (req.method !== "GET" || new URL(req.url).origin !== location.origin) return;

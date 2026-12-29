@@ -1,4 +1,5 @@
 import { tickDaily } from "./engine/daily";
+import { clock } from "./clock";
 import { expeditionById } from "./engine/expeditions";
 import { workById } from "./engine/works";
 import { togglePin } from "./engine/pins";
@@ -66,7 +67,7 @@ export class Game {
   constructor() {
     const errs = checkContent();
     if (errs.length) console.error("Content problems:", errs);
-    const now = Date.now();
+    const now = clock.now();
     const loaded = this.store.loadInitial(now);
     this.state = loaded.state;
     this.reportLoad(loaded, "Save loaded");
@@ -94,7 +95,7 @@ export class Game {
   // ---------- time ----------
 
   /** Catch the simulation up to wall-clock time. Runs every frame and on a slow timer while hidden. */
-  step(now = Date.now()): void {
+  step(now = clock.now()): void {
     const s = this.state;
     const gapMs = now - s.lastTickAt;
     if (gapMs < 0) {
@@ -137,7 +138,7 @@ export class Game {
   }
 
   /** 0..1 progress into the next tick, for smooth in-between rendering. */
-  alpha(now = Date.now()): number {
+  alpha(now = clock.now()): number {
     return Math.max(0, Math.min(1, (now - this.state.lastTickAt) / TICK_MS));
   }
 
@@ -313,7 +314,7 @@ export class Game {
       return;
     }
     if (document.hidden) return;
-    const kind = tickEventClock(this.eventClock, dt, () => possibleEvents(this.state, new Date().getHours()), Math.random);
+    const kind = tickEventClock(this.eventClock, dt, () => possibleEvents(this.state, clock.date().getHours()), Math.random);
     if (!kind) return;
     sc.campEvent = { kind, item: null, born: sc.time, until: sc.time + CAMP_EVENTS.lasts };
   }
@@ -493,11 +494,11 @@ export class Game {
   }
 
   rekindle(): void {
-    if (rekindle(this.state, Date.now())) this.afterReset();
+    if (rekindle(this.state, clock.now())) this.afterReset();
   }
 
   replant(): void {
-    if (replant(this.state, Date.now())) this.afterReset();
+    if (replant(this.state, clock.now())) this.afterReset();
   }
 
   /** After the camp was swapped for a fresh one. */
@@ -506,7 +507,7 @@ export class Game {
     this.scene?.recenter();
     // a fresh camp earns nothing yet; don't let the old rate linger in the HUD
     this.rateSampleGold = new Decimal(this.state.stats.lifetimeGold);
-    this.rateSampleAt = Date.now();
+    this.rateSampleAt = clock.now();
     this.goldPerSec = new Decimal(0);
     this.saveNow();
     for (const f of this.listeners) f();
@@ -592,11 +593,11 @@ export class Game {
       }
       // values poked into memory from the console get pulled back before they're sealed in
       enforcePlausible(this.state);
-      this.store.write(this.state, Date.now());
+      this.store.write(this.state, clock.now());
     } catch (e) {
       // autosave retries every few seconds; say so once a minute, not every time
-      if (Date.now() - this.saveWarnedAt > 60_000) {
-        this.saveWarnedAt = Date.now();
+      if (clock.now() - this.saveWarnedAt > 60_000) {
+        this.saveWarnedAt = clock.now();
         toast(`Couldn't save, so progress since the last save isn't kept yet. The browser's storage may be full. (${e instanceof Error ? e.message : e})`, "bad", undefined, 8000);
       }
     }
@@ -605,10 +606,10 @@ export class Game {
 
   reloadFromStorage(message = "Save reloaded from storage"): void {
     const prev = this.state;
-    const out = this.store.loadExternal(Date.now(), prev);
+    const out = this.store.loadExternal(clock.now(), prev);
     if (out.source === "kept") {
       for (const n of out.notices) toast(n, "warn", undefined, 8000);
-      if (this.store.read(SAVE_KEY) === null) this.store.write(prev, Date.now());
+      if (this.store.read(SAVE_KEY) === null) this.store.write(prev, clock.now());
       return;
     }
     this.checkCheating(prev, out.state);
@@ -618,7 +619,7 @@ export class Game {
 
   restoreBackup(): void {
     try {
-      const p = this.store.restoreBackup(Date.now());
+      const p = this.store.restoreBackup(clock.now());
       if (!p) {
         toast("There's no backup yet.", "warn");
         return;
@@ -632,12 +633,12 @@ export class Game {
 
   /** The save, sealed, for copying to another device. */
   exportText(): string {
-    return sealState(this.state, Date.now());
+    return sealState(this.state, clock.now());
   }
 
   importText(input: string, message = "Save imported"): string | null {
     try {
-      const now = Date.now();
+      const now = clock.now();
       const text = decodeImport(input);
       const p = parseSaveText(this.store.open(text, now), now, this.state);
       this.store.writeText(text, now);
@@ -651,8 +652,8 @@ export class Game {
   }
 
   hardReset(): void {
-    const fresh = newGame(Date.now());
-    this.store.writeText(sealState(fresh, Date.now()), Date.now());
+    const fresh = newGame(clock.now());
+    this.store.writeText(sealState(fresh, clock.now()), clock.now());
     this.replaceState(fresh);
     toast("New game started. Your old save is in the backup slot.", "info", { label: "Undo", run: () => this.restoreBackup() }, 10000);
   }
@@ -676,7 +677,7 @@ export class Game {
     const levelJump = Object.keys(next.skills).some((k) => next.skills[k].level - (prev.skills[k]?.level ?? 1) >= 15);
     const emberJump = next.prestige.embersEarned.gt(100) && next.prestige.embersEarned.gt(prev.prestige.embersEarned.mul(100));
     if (goldJump || levelJump || emberJump) {
-      next.achievements[ACHIEVEMENT_CHEATER] = Date.now();
+      next.achievements[ACHIEVEMENT_CHEATER] = clock.now();
       const a = achievementById.get(ACHIEVEMENT_CHEATER);
       toast(`Achievement: ${a?.name}. ${a?.desc}`, "good", undefined, 8000);
     }

@@ -223,3 +223,60 @@ for (const [why, tab, at] of [
     if (tab !== "skills") expect(await kw(page, (k) => ({ ...k.scene.camTarget }))).toEqual(at0);
   });
 }
+
+// moves the device's clock and nothing else, the way its settings do
+const shiftClock = () => {
+  const R = Date;
+  const w = window as any;
+  w.__ahead = Number(sessionStorage.getItem("ahead") ?? w.__startAhead ?? 0);
+  class Shifted extends R {
+    constructor(...a: any[]) {
+      if (a.length) super(...(a as [any]));
+      else super(R.now() + w.__ahead);
+    }
+    static now() {
+      return R.now() + w.__ahead;
+    }
+  }
+  w.__real = () => R.now();
+  w.Date = Shifted;
+};
+const HOUR = 3_600_000;
+/** How far the camp's clock is from the real time, in seconds. */
+const off = (page: Page) => page.evaluate(() => Math.abs((window as any).kindlewood.clock.now() - (window as any).__real()) / 1000);
+
+test("the time of day comes from the internet, not the device's clock", async ({ page }) => {
+  await page.addInitScript((h) => ((window as any).__startAhead = h), 9 * HOUR);
+  await page.addInitScript(shiftClock);
+  await start(page);
+  await closeModals(page);
+  expect(await kw(page, (k: any) => k.clock.trusted)).toBe(true);
+  expect(await off(page)).toBeLessThan(3);
+  const hour = await page.evaluate(() => new Date((window as any).__real()).getHours());
+  const part = hour >= 5 && hour < 8 ? "Dawn" : hour >= 8 && hour < 18 ? "Daylight" : hour >= 18 && hour < 21 ? "Dusk" : "Night";
+  await expect(page.locator("#daypart")).toHaveText(part);
+  // and moving it during play changes nothing either
+  const before = await kw(page, (k) => k.game.state.stats.offlineSeconds);
+  await page.evaluate((h) => ((window as any).__ahead = h), 20 * HOUR);
+  await page.waitForTimeout(1500);
+  expect(await off(page)).toBeLessThan(3);
+  expect(await kw(page, (k) => k.game.state.stats.offlineSeconds)).toBe(before);
+  await expect(page.locator(".modal-wrap")).toHaveCount(0);
+});
+
+test("with no connection it goes by the device, and a moved clock is paid back later", async ({ page }) => {
+  await page.addInitScript(shiftClock);
+  let online = false;
+  await page.route("**/?clock", (r) => (online ? r.continue() : r.abort()));
+  await start(page);
+  await closeModals(page);
+  expect(await kw(page, (k: any) => k.clock.trusted)).toBe(false);
+  await page.evaluate((h) => ((window as any).__ahead = h), 5 * HOUR);
+  await expect(page.locator(".modal-wrap")).toContainText("While you were away");
+  await closeModals(page);
+  online = true;
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect.poll(() => kw(page, (k: any) => k.clock.trusted)).toBe(true);
+  expect(await off(page)).toBeLessThan(3);
+  await expect.poll(() => kw(page, (k) => Math.round(k.game.state.stats.clockDebt / 3600))).toBe(5);
+});
