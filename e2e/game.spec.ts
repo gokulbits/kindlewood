@@ -155,3 +155,71 @@ test("the camp's art comes back after a phone wipes it while asleep", async ({ p
   }), { timeout: 20_000 }).toBeGreaterThan(0);
 });
 
+
+// every reason the dog has for a "!", with its tab already open and scrolled somewhere else
+for (const [why, tab, at] of [
+  ["crew", "trips", "trip-1"],
+  ["order", "orders", "order-93"],
+  ["pin", "build", "building-sawmill"],
+  ["tasks", "goals", "task-2"],
+  ["elite", "skills", "hunt"],
+  ["crops", "skills", "skill"],
+]) {
+  test(`the dog points at what it found: ${why}`, async ({ page }) => {
+    test.setTimeout(60_000);
+    await start(page);
+    await closeModals(page);
+    await page.evaluate(([why, tab]) => {
+      const { game } = (window as any).kindlewood;
+      const s = game.state;
+      const D = s.gold.constructor;
+      for (const b of ["quarry", "dock", "farmstead", "forge", "kitchen", "training_yard", "herb_garden", "brewhouse"]) s.buildings[b] = 1;
+      for (const k in s.skills) s.skills[k].level = 80;
+      s.dog.name = "Moss";
+      s.orders.open = [];
+      s.orders.next = 1e6;
+      for (const t of s.daily.tasks) t.claimed = true;
+      s.daily.chest = true;
+      if (why === "crew") s.expeditions.trips = [50, 0].map((left, i) => ({ dest: "old_road", hours: 1, left, seed: i }));
+      if (why === "order") {
+        s.orders.open = [91, 92, 93].map((id) => ({ id, who: "Odile", why: "", item: id === 93 ? "pine_plank" : "heartwood_plank", qty: 5, left: 5000 }));
+        s.inventory.pine_plank = new D(1e6);
+      }
+      if (why === "pin") {
+        s.pins = [{ kind: "building", id: "sawmill" }];
+        s.gold = new D(1e12);
+        for (const i of ["pine_plank", "oak_plank", "birch_plank", "stone", "copper_bar", "iron_bar"]) s.inventory[i] = new D(1e6);
+      }
+      if (why === "tasks") Object.assign(s.daily.tasks[2], { claimed: false, target: 0 });
+      if (why === "elite") s.hunts.elite = { name: "Old Grist", zone: 1, look: "Barrow Rat", trait: "savage", left: 5000, done: 0 };
+      if (why === "crops") s.farm.plots = [{ crop: "wheat", grown: 1 }, { crop: "wheat", grown: 1 }];
+      game.focusOn(why === "elite" ? "combat" : why === "crops" ? "farming" : "forestry");
+      game.openTab(tab);
+    }, [why, tab]);
+    await expect.poll(() => kw(page, (k) => k.scene.dogWaits()?.why), { timeout: 30_000 }).toBe(why);
+    // somewhere the player dragged the map to, with the dog in view
+    const at0 = await page.evaluate(() => {
+      const c = (window as any).kindlewood.scene;
+      c.camTarget.x = c.cam.x = c.dog.x + 90;
+      c.camTarget.y = c.cam.y = c.dog.y + 40;
+      const body = document.querySelector("#tab-content")!;
+      body.scrollTop = body.scrollHeight;
+      return { ...c.camTarget };
+    });
+    await page.waitForTimeout(300);
+    const spot = await kw(page, (k) => {
+      const c = k.scene;
+      const r = document.getElementById("scene")!.getBoundingClientRect();
+      // on the "!" over its head, not on the dog; a visitor has the "!" when it's about an order
+      const up = c.dogWaits().why === "order" ? 0 : 24;
+      return { x: (c.dog.x - c.cam.x) * c.zoom + c.W / 2 + r.left, y: (c.dog.y - up - c.cam.y) * c.zoom + c.H / 2 + r.top };
+    });
+    await page.mouse.click(spot.x, spot.y);
+    const el = page.locator(`#tab-content [data-at="${at}"]`);
+    await expect(page.locator(`#tabs [data-tab="${tab}"]`)).toHaveClass(/\bon\b/);
+    await expect(el).toHaveClass(/\blook\b/);
+    await expect(el).toBeInViewport({ ratio: 0.9 });
+    // the map only flies off when it's to the station the dog means
+    if (tab !== "skills") expect(await kw(page, (k) => ({ ...k.scene.camTarget }))).toEqual(at0);
+  });
+}

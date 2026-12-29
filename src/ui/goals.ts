@@ -83,7 +83,7 @@ export class GoalsPanel extends KeyedPanel {
       dc.append(
         h(
           "div",
-          { class: `task${task.claimed ? " claimed" : ""}` },
+          { class: `task${task.claimed ? " claimed" : ""}`, "data-at": `task-${i}` },
           h("div", { class: "row-between" }, h("b", {}, taskText(task)), text),
           h("div", { class: "row-between" }, h("div", { class: "xpbar thin" }, bar), btn),
         ),
@@ -93,7 +93,7 @@ export class GoalsPanel extends KeyedPanel {
     dc.append(
       h(
         "div",
-        { class: "row-between chest-row" },
+        { class: "row-between chest-row", "data-at": "chest" },
         h("span", { class: "small" }, s.daily.chest ? "Chest opened. New tasks tomorrow. " : `Finish all three for the chest (×${mult.toFixed(2)} from your streak; every 7th day adds a relic). `, this.chestText),
         s.daily.chest ? "" : this.chestBtn,
       ),

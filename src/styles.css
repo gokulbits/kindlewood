@@ -135,6 +135,9 @@ main { flex: 1; position: relative; min-height: 0; }
 @keyframes tab-in { from { opacity: 0; transform: translateY(5px); } }
 #tab-content { flex: 1; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--hair) transparent; }
 .panel-body { padding: 6px 16px 20px; display: flex; flex-direction: column; }
+/* the card a tap on the map was about */
+.look { --lit: rgba(255, 196, 110, 0.15); border-radius: 6px; animation: look 2.6s ease-out; }
+@keyframes look { 0%, 55% { background: var(--lit); box-shadow: 0 0 0 8px var(--lit); } }
 
 /* sections, not boxes: a heading with a dotted leader, a hairline between */
 .card { padding: 14px 0; position: relative; }
@@ -594,6 +597,7 @@ textarea.code { width: 100%; font: 12px/1.45 var(--mono); resize: vertical; marg
 
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }
+  .look { background: var(--lit); box-shadow: 0 0 0 8px var(--lit); }
 }
 
 /* trips */

@@ -4,7 +4,7 @@ import { workById } from "./engine/works";
 import { togglePin } from "./engine/pins";
 import type { Pin } from "./engine/pins";
 import { hasKeepsake, regularById } from "./engine/regulars";
-import { DOG, nameDog, strayAbout } from "./engine/dog";
+import { DOG, errand, lookFor, nameDog, strayAbout } from "./engine/dog";
 import { Decimal, D, fmt } from "./engine/num";
 import { achievementById, buildingById, checkContent, config, handmadeZoneCount, itemById, rarities, skillById, trialById, zoneAt, zoneById } from "./engine/content";
 import { describeEffects } from "./engine/buffs";
@@ -60,8 +60,8 @@ export class Game {
   private rateSampleAt = 0;
   private listeners: (() => void)[] = [];
   private lastAchCheck = 0;
-  /** switch the side panel to a tab (set by main) */
-  openTab: (id: string) => void = () => {};
+  /** switch the side panel to a tab, and point at one card in it (set by main) */
+  openTab: (id: string, at?: string) => void = () => {};
 
   constructor() {
     const errs = checkContent();
@@ -361,14 +361,16 @@ export class Game {
       this.afterTap(() => showKeepsakes(this));
       return true;
     }
-    if (this.scene.visitorHit(sx, sy, this.state)) {
-      this.openTab("orders");
+    const caller = this.scene.visitorHit(sx, sy, this.state);
+    if (caller) {
+      this.openTab("orders", `order-${caller.id}`);
       return true;
     }
     const hit = this.scene.hit(sx, sy, this.state);
     if (!hit) {
-      if (!this.scene.workHit(sx, sy, this.state)) return false;
-      this.openTab("build");
+      const work = this.scene.workHit(sx, sy, this.state);
+      if (!work) return false;
+      this.openTab("build", `work-${work}`);
       return true;
     }
     this.state.focus = hit.skill;
@@ -411,10 +413,10 @@ export class Game {
     return { x: (st.x - sc.cam.x) * sc.zoom + sc.W / 2, y: (st.y - sc.cam.y) * sc.zoom + sc.H / 2 };
   }
 
-  /** Open a tab, on one skill if it's the Skills tab. */
-  show(tab: string, skill?: string): void {
+  /** Open a tab, on one skill if it's the Skills tab, and point at one card in it. */
+  show(tab: string, skill?: string, at?: string): void {
     if (skill) this.focusOn(skill);
-    this.openTab(tab);
+    this.openTab(tab, at);
   }
 
   togglePin(p: Pin): void {
@@ -445,12 +447,12 @@ export class Game {
     const s = this.state;
     if (strayAbout(s)) return this.askName();
     this.scene.petDog();
-    const e = this.scene.dogWaits();
+    // it takes a moment to notice that something's been dealt with, so go by how things stand now
+    const e = this.scene.dogWaits() && errand(s);
     if (!e) return;
-    if (e.why === "story") tellStory(this, e.id);
-    else if (e.why === "elite") this.show("skills", "combat");
-    else if (e.why === "crops") this.show("skills", "farming");
-    else this.openTab({ crew: "trips", order: "orders", pin: "build", tasks: "goals" }[e.why]);
+    if (e.why === "story") return tellStory(this, e.id);
+    const to = lookFor(s, e);
+    this.show(to.tab, to.skill, to.at);
   }
 
   private strayTold = false;

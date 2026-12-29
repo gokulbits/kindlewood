@@ -52,7 +52,7 @@ export class OrdersPanel extends KeyedPanel {
       this.el.append(
         h(
           "section",
-          { class: "card order" },
+          { class: "card order", "data-at": `order-${o.id}` },
           h("div", { class: "card-head" }, h("h3", {}, o.who), left),
           h("p", { class: "small" }, `Wants ${fmtInt(o.qty, s.settings.notation)} ${item?.name ?? o.item} ${o.why}.`),
           says ? h("p", { class: "small muted says" }, `"${says}"`) : null,

@@ -126,7 +126,7 @@ export class HuntSection extends Section {
     this.el.append(
       h(
         "section",
-        { class: "card hunt" },
+        { class: "card hunt", "data-at": "hunt" },
         h("div", { class: "card-head" }, h("h3", { class: "elite-name" }, e.name), trophies),
         h("p", { class: "small muted" }, `An elite ${e.look} out of ${zone?.name ?? "the wilds"}, far tougher than the rest.`),
         trait,
@@ -244,7 +244,7 @@ export class WorksSection extends Section {
       this.el.append(
         h(
           "section",
-          { class: `card work ${done ? "finished" : ""}` },
+          { class: `card work ${done ? "finished" : ""}`, "data-at": `work-${w.id}` },
           h("div", { class: "card-head" }, h("h3", {}, w.name), pin.el, h("span", { class: "badge" }, done ? "Finished" : `Stage ${p.stage + 1}/${w.stages.length}`)),
           h("p", { class: "small" }, w.desc),
           steps,

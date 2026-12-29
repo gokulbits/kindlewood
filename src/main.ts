@@ -90,10 +90,33 @@ tabBar.addEventListener("scroll", markTabScroll, { passive: true });
 new ResizeObserver(markTabScroll).observe(tabBar);
 new MutationObserver(markTabScroll).observe(tabBar, { attributes: true, subtree: true, attributeFilter: ["hidden"] });
 showTab("skills");
-game.openTab = (id) => {
-  showTab(id);
+game.openTab = (id, at) => {
+  // already there: keep the player's place and slide to the card, rather than starting over at the top
+  const here = !!at && id === active;
+  if (here) panels[id].panel.update();
+  else showTab(id);
   setSheet(true);
+  if (at) pointAt(at, here);
 };
+
+let pointed: { el: HTMLElement; timer: number } | null = null;
+/** Bring one card of the open tab into view and light it up for a moment. */
+function pointAt(at: string, slide: boolean): void {
+  const el = content.querySelector<HTMLElement>(`[data-at="${CSS.escape(at)}"]`);
+  if (!el) return;
+  const box = content.getBoundingClientRect();
+  const r = el.getBoundingClientRect();
+  // upper middle of the panel, or its top edge when the card is taller than that leaves room for
+  const top = content.scrollTop + r.top - box.top - Math.max(12, Math.min(box.height / 4, (box.height - r.height) / 2));
+  content.scrollTo({ top, behavior: slide && !matchMedia("(prefers-reduced-motion: reduce)").matches ? "smooth" : "auto" });
+  if (pointed) {
+    clearTimeout(pointed.timer);
+    pointed.el.classList.remove("look");
+    void el.offsetWidth; // so a second tap lights it again from the start
+  }
+  el.classList.add("look");
+  pointed = { el, timer: window.setTimeout(() => el.classList.remove("look"), 2600) };
+}
 game.onReplace(() => {
   syncEmbersTab();
   syncRelicsTab();
@@ -365,8 +388,9 @@ function setSheet(open: boolean): void {
   sheetOpen = open;
   localStorage.setItem(SHEET_KEY, open ? "up" : "down");
   applySheet();
-  // with motion turned down there's no slide, so no transitionend to re-fit on
-  if (!panelEl.getAnimations().length) fitScene();
+  // with motion turned down there's no slide, so no transitionend to re-fit on;
+  // a panel that was already there leaves the map where the player put it
+  if (changed && !panelEl.getAnimations().length) fitScene();
   if (open && changed) panels[active].panel.update();
 }
 

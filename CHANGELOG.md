@@ -137,3 +137,4 @@ How Kindlewood was built, phase by phase. The newest work is at the bottom.
 - **Fixed: gold showing twice.** Gold from the trader and visitors shows once, beside whoever paid.
 - **Fixed: the trader's window on phones.** It closed as soon as it opened, so nobody could sell to them.
 - **Fixed: a blank Orders tab.** With no visitors waiting it showed nothing at all, not even the commissions. An empty Stock tab did the same.
+- **Fixed:** tapping the dog, a waiting visitor or a great work now slides the panel to the card it's about and lights it up, instead of leaving you at the top of the tab. A tap on the dog's "!" counts as well as one on the dog, the mark goes once the thing is dealt with, and opening a tab no longer moves the map.

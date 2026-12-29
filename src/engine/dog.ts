@@ -2,7 +2,7 @@
 // you give it a name. It earns nothing and needs nothing: it goes and sits by whatever's waiting for
 // you, so a glance at the map says what to do next.
 import type { GameState } from "./state";
-import { anyClaimable } from "./daily";
+import { anyClaimable, claimable } from "./daily";
 import { autoRate, computeMods } from "./modifiers";
 import { ripePlots } from "./farm";
 import { canDeliver } from "./orders";
@@ -58,4 +58,24 @@ export function errand(s: GameState): Errand | null {
   if (s.hunts.elite && !s.hunts.hunting) return { why: "elite" };
   if (skillUnlocked(s, "farming") && ripePlots(s) > 0 && autoRate(computeMods(s), "farming") <= 0) return { why: "crops" };
   return null;
+}
+
+/** Where in the side panel that is: the tab, the skill it's under, and the card to point at. */
+export function lookFor(s: GameState, e: Exclude<Errand, { why: "story" }>): { tab: string; skill?: string; at: string } {
+  switch (e.why) {
+    case "crew":
+      return { tab: "trips", at: `trip-${s.expeditions.trips.findIndex((t) => t.left <= 0)}` };
+    case "order":
+      return { tab: "orders", at: `order-${s.orders.open[e.slot]?.id}` };
+    case "pin":
+      return { tab: "build", at: `${e.kind}-${e.id}` };
+    case "tasks": {
+      const i = s.daily.tasks.findIndex((t) => claimable(s, t));
+      return { tab: "goals", at: i < 0 ? "chest" : `task-${i}` };
+    }
+    case "elite":
+      return { tab: "skills", skill: "combat", at: "hunt" };
+    case "crops":
+      return { tab: "skills", skill: "farming", at: "skill" };
+  }
 }

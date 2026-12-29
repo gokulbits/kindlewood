@@ -58,7 +58,7 @@ export class TripsPanel extends KeyedPanel {
       out.append(
         h(
           "div",
-          { class: "trip" },
+          { class: "trip", "data-at": `trip-${i}` },
           h("div", { class: "row-between" }, h("b", {}, `${d.name}, ${t.hours}h`), left),
           h("div", { class: "xpbar" }, fill),
           h("div", { class: "row-between" }, loot, btn),
