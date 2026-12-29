@@ -1,6 +1,6 @@
 import { Atlas, METALS, SWORDS, PICK_TIP_X, PICK_TIP_Y } from "./atlas";
 import { CAULDRON, FIELD, HEARTH, MEADOW, drawBrewers, drawCauldron, drawCooks, drawCrops, drawFarmhands, drawFieldBase, drawHearth, drawHerbalists, drawMeadow } from "./homestead";
-import { dockExtension, drawBanners, drawBoat, drawChimney, drawCrucibles, drawDockExtension, drawDummies, drawFishRack, drawMineCart, drawPlankStack, drawToolRack, drawWoodpile, upgradeStage } from "./growth";
+import { dockExtension, drawBanners, drawBoat, drawChimney, drawCrucibles, drawDockExtension, drawDummies, drawFishRack, drawLookout, drawLookoutFlag, drawMineCart, drawPlankStack, drawToolRack, drawWoodpile, lookoutLamp, upgradeStage } from "./growth";
 import type { Pen } from "./homestead";
 import { TIERS } from "./quality";
 import { forget, reuploadAll, textureOf } from "./gpu/textures";
@@ -52,7 +52,7 @@ import { combatStats, combatStatus, currentFoe, fightOdds, foeOf } from "../engi
 import { bestOwned, computeMods } from "../engine/modifiers";
 import type { Mods } from "../engine/modifiers";
 import { bakeCtx } from "./bake";
-import { lanternSpots, openings, plantForest, plantSurround } from "./layout";
+import { LOOKOUT, lanternSpots, openings, plantForest, plantSurround } from "./layout";
 import { BOUNDS, GROUND, MAX_ZOOM, MIN_ZOOM, SURROUND, clampCamera, zoomFor } from "./camera";
 import type { Plant } from "./layout";
 import { drawClutter, STOOD } from "./furnish";
@@ -203,7 +203,7 @@ const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
 /** How dark the camp is (0 day .. ~0.55 deep night), from local time. */
 /** Layers that stand up off the ground and so throw a shadow. */
-const CASTS = /^(work:|seals$)|^clutter$|^shelf$|:(pile|cart|rack|planks|crucibles|rim|crops|meadow|hearth|cauldron|rock|bench|forge)$/;
+const CASTS = /^(work:|seals$)|^clutter$|^shelf$|:(pile|cart|rack|planks|crucibles|rim|post|crops|meadow|hearth|cauldron|rock|bench|forge)$/;
 
 function darkness(hour: number): number {
   if (hour >= 7 && hour <= 18) return 0;
@@ -1532,8 +1532,8 @@ export class Scene {
     this.floaters.push({ text: label, x, y: y - 30, vy: -30, life: 0, max: 2.2, color, size: 26 });
   }
 
-  built(s: GameState, skill: string | undefined, label: string): void {
-    const p = skill ? this.station(skill) : CAMPFIRE;
+  built(s: GameState, building: string, skill: string | undefined, label: string): void {
+    const p = building === "watchtower" ? LOOKOUT : skill ? this.station(skill) : CAMPFIRE;
     this.rings.push({ x: p.x, y: p.y, life: 0, max: 1, color: "#ffe2b0", radius: 200 });
     if (s.settings.particles) {
       // the ground jumps as it goes up: dust rolls out from under the walls
@@ -1625,7 +1625,7 @@ export class Scene {
 
     // ground, the grass over unbuilt sites and the camp props only change as stations open
     const sites = skills.map((sk) => (skillUnlocked(s, sk.id) ? 1 : 0)).join("");
-    const woods = `${sites}|${Object.keys(s.works).sort().join(",")}`;
+    const woods = `${sites}|${Object.keys(s.works).sort().join(",")}|${s.buildings.watchtower ? "lookout" : ""}`;
     const sun = this.sun();
     const nature = this.gpu.nature;
     if (nature) {
@@ -1802,7 +1802,9 @@ export class Scene {
 
   /** Everything built or cleared so far, as the map sees it. */
   private openings(s: GameState): Set<string> {
-    return openings(skills.filter((sk) => skillUnlocked(s, sk.id)).map((sk) => sk.id), Object.keys(s.works));
+    const sites = skills.filter((sk) => skillUnlocked(s, sk.id)).map((sk) => sk.id);
+    if (s.buildings.watchtower) sites.push("lookout");
+    return openings(sites, Object.keys(s.works));
   }
 
   /** What stands, lit by how closely it's hemmed in: the forest's edge catches the sun, its middle doesn't. */
@@ -1915,6 +1917,8 @@ export class Scene {
         L(l.x, l.y + l.h, 1150, 0xfff0c8, 1.1, beam);
       }
     }
+    const lamp = lookoutLamp(s, LOOKOUT.x, LOOKOUT.y);
+    if (lamp) L(lamp.x, lamp.y + lamp.h, 130 * flick, 0xffc878, 0.85, { h: lamp.h, skip: 24 });
     if (sealLevel(s, "lanterns") > 0) for (const p of this.lanternSpots(s)) L(p.x + 8, p.y, 95 * flick, 0xffc878, 0.9, { h: 28, skip: 6 });
     const spell = this.spellLight;
     if (spell) L(spell.x, spell.y, spell.r, spell.color, spell.a, { h: 14, skip: 20 });
@@ -1927,7 +1931,8 @@ export class Scene {
     const open = skills.filter((sk) => skillUnlocked(s, sk.id)).map((sk) => sk.id);
     const stages = WORKS.map((w) => s.works[w.id]?.stage ?? 0);
     const statue = sealLevel(s, "statue") > 0;
-    const key = `${open.join(",")}|${stages.join(",")}|${statue}`;
+    const post = s.buildings.watchtower ?? 0;
+    const key = `${open.join(",")}|${stages.join(",")}|${statue}|${post}`;
     if (key === this.occluded) return;
     this.occluded = key;
     const list: Occluder[] = [];
@@ -1942,6 +1947,7 @@ export class Scene {
       else if (kind === "rock") list.push({ x, y, rx: ROCK_R * 0.8, ry: ROCK_R * 0.7, z: 46 });
     }
     list.push({ x: CAMPFIRE.x + 68, y: CAMPFIRE.y - 122, rx: 40, ry: 30, z: 40 });
+    if (post) list.push({ x: LOOKOUT.x, y: LOOKOUT.y - 4, rx: 14, ry: 9, z: 30 + post * 4 });
     if (statue) list.push({ x: STATUE.x + 12, y: STATUE.y - 4, rx: 14, ry: 10, z: 60 });
     WORKS.forEach((w, i) => {
       const st = stages[i];
@@ -1965,6 +1971,8 @@ export class Scene {
       const l = workLight(w.id, w.x, w.y, s.works[w.id]?.stage ?? 0);
       if (l) this.glow(ctx, l.x, l.y, l.sc);
     }
+    const lamp = lookoutLamp(s, LOOKOUT.x, LOOKOUT.y);
+    if (lamp) this.glow(ctx, lamp.x, lamp.y, 0.4);
     if (sealLevel(s, "lanterns") > 0) for (const p of this.lanternSpots(s)) this.glow(ctx, p.x + 8, p.y - 25, 0.35);
     if (sealLevel(s, "statue") > 0) this.glow(ctx, STATUE.x + 12, STATUE.y - 59, 0.3);
     ctx.globalAlpha = 1;
@@ -2103,6 +2111,10 @@ export class Scene {
           drawDummies(p, stage, x, y, ARENA_R);
           drawBanners(p, s, x, y, ARENA_R + 8, "#b0452f");
         });
+        const at = LOOKOUT;
+        const n = s.buildings.watchtower ?? 0;
+        if (n) this.layer(`${id}:post`, at.x - 40, at.y - 130, at.x + 40, at.y + 20, "still", (p) => drawLookout(p, s, at.x, at.y), String(n));
+        if (n >= 10) this.layer(`${id}:pennant`, at.x - 10, at.y - 135, at.x + 30, at.y - 90, "sway", (p) => drawLookoutFlag(p, s, at.x, at.y, "#b0452f"));
         return;
       }
       case "field":

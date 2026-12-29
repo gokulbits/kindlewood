@@ -1,10 +1,11 @@
 // Stations fill out as the player invests in them: log piles at the tree, carts at the rocks,
 // a longer dock and a boat at the pond, racks at the workbench, a taller chimney at the forge,
-// banners round the arena. The things themselves are sculpted in props.ts.
+// banners and a lookout by the arena. The things themselves are sculpted in props.ts.
 import type { GameState } from "../engine/state";
 import { shade } from "./paint";
 import type { Pen } from "./homestead";
-import { boat, cart, chimney, crossbar, crucible, dockEnd, dummy, hungFish, plankStack, prop, rails, sawhorse, toolRack, vapour, woodpile } from "./props";
+import { boat, cart, chimney, crossbar, crucible, dockEnd, dummy, hungFish, lookoutHeight, lookoutPost, plankStack, prop, rails, sawhorse, toolRack, vapour, woodpile } from "./props";
+import { flag, line, shadow as footShade, stand } from "./works";
 
 const lvl = (s: GameState, id: string) => s.upgrades[id] ?? 0;
 const bld = (s: GameState, id: string) => s.buildings[id] ?? 0;
@@ -218,7 +219,7 @@ export function drawCrucibles(p: Pen, s: GameState, x: number, y: number, metal:
   }
 }
 
-/** Banners on poles round the arena, one per Watchtower level, fluttering in the wind. */
+/** Banners on poles round the arena, one per Lookout Post level, fluttering in the wind. */
 export function drawBanners(p: Pen, s: GameState, x: number, y: number, r: number, color: string): void {
   const n = Math.min(10, bld(s, "watchtower"));
   const { ctx, time } = p;
@@ -284,4 +285,33 @@ export function drawDummies(p: Pen, stage: number, x: number, y: number, r: numb
     prop(ctx, "dummy", 30, 30, 0, 0, dummy, undefined, 4);
     ctx.restore();
   }
+}
+
+/** The Lookout Post's lantern, once it has one: where it hangs, and how far over the ground. */
+export function lookoutLamp(s: GameState, x: number, y: number): { x: number; y: number; h: number } | null {
+  const n = bld(s, "watchtower");
+  const h = lookoutHeight(n) + 16;
+  return n >= 7 ? { x, y: y - h, h } : null;
+}
+
+/** The Lookout Post off the yard's corner, taller with every level. */
+export function drawLookout(p: Pen, s: GameState, x: number, y: number): void {
+  const n = Math.min(10, bld(s, "watchtower"));
+  if (n <= 0) return;
+  footShade(p.ctx, x, y + 2, 24, 9);
+  stand(p.ctx, `lookout${n}`, x, y, () => lookoutPost(n));
+  const lamp = lookoutLamp(s, x, y);
+  if (!lamp) return;
+  p.ctx.fillStyle = "rgba(255,196,104,0.95)";
+  p.ctx.fillRect(lamp.x - 2, lamp.y - 2.4, 4, 4.8);
+  p.ctx.fillStyle = "rgba(255,244,206,0.9)";
+  p.ctx.fillRect(lamp.x - 0.8, lamp.y - 1.4, 1.6, 3);
+}
+
+/** A pennant on its peak at the last level. */
+export function drawLookoutFlag(p: Pen, s: GameState, x: number, y: number, color: string): void {
+  if (bld(s, "watchtower") < 10) return;
+  const top = y - lookoutHeight(10) - 37;
+  line(p.ctx, x, top, x, top - 15, "#2f2a26", 1.3);
+  flag(p.ctx, x, top - 15, 17, 8, p.time * 1.6, color, true);
 }

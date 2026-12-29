@@ -3,6 +3,7 @@ import { newGame } from "../src/engine/state";
 import { buildingById, buildings } from "../src/engine/content";
 import { advance, buildPlan, buildingCost, currentRecipe } from "../src/engine/sim";
 import { D } from "../src/engine/num";
+import { WORKS } from "../src/engine/works";
 
 // a camp with every one-off building up, so the plan moves on to upgrades
 function settled() {
@@ -34,14 +35,20 @@ describe("build plan upgrades", () => {
     s.gold = D(1e9);
     expect(buildPlan(s).has("barrow_bone")).toBe(false);
     s.inventory.barrow_bone = D(100);
-    expect(buildPlan(s).get("barrow_bone")?.building).toBe("Watchtower");
+    expect(buildPlan(s).get("barrow_bone")?.building).toBe("Lookout Post");
   });
 
-  it("asks for barrow bones on the watchtower's first build only", () => {
+  it("asks for barrow bones on the Lookout Post's first build only", () => {
     const w = buildingById.get("watchtower")!;
     expect(buildingCost(w, 0).items.barrow_bone).toBe(3);
     expect(buildingCost(w, 1).items.barrow_bone).toBeUndefined();
     expect(buildingCost(w, 9).items.iron_bar).toBeGreaterThan(buildingCost(w, 0).items.iron_bar);
+  });
+
+  it("gives no building a great work's name", () => {
+    const plain = (name: string) => name.replace(/^The /, "").toLowerCase();
+    const works = WORKS.map((w) => plain(w.name));
+    for (const b of buildings) expect(works).not.toContain(plain(b.name));
   });
 
   it("doesn't turn planks an upgrade needs into crates", () => {

@@ -18,7 +18,7 @@ function ellipse(ctx: Ctx, x: number, y: number, rx: number, ry: number, fill: s
   }
 }
 
-function line(ctx: Ctx, x0: number, y0: number, x1: number, y1: number, color: string, lw: number): void {
+export function line(ctx: Ctx, x0: number, y0: number, x1: number, y1: number, color: string, lw: number): void {
   ctx.beginPath();
   ctx.moveTo(x0, y0);
   ctx.lineTo(x1, y1);
@@ -29,7 +29,7 @@ function line(ctx: Ctx, x0: number, y0: number, x1: number, y1: number, color: s
 }
 
 /** Ground shadow under a footprint. */
-function shadow(ctx: Ctx, x: number, y: number, rx: number, ry: number): void {
+export function shadow(ctx: Ctx, x: number, y: number, rx: number, ry: number): void {
   ctx.save();
   ctx.globalAlpha = 0.28;
   ellipse(ctx, x + 6, y + 6, rx, ry, "#0d1408");
@@ -37,7 +37,7 @@ function shadow(ctx: Ctx, x: number, y: number, rx: number, ry: number): void {
 }
 
 /** Stand a sculpted work on its spot, sculpting it the first time it's needed. */
-function stand(ctx: Ctx, key: string, x: number, y: number, make: () => Work): void {
+export function stand(ctx: Ctx, key: string, x: number, y: number, make: () => Work): void {
   let w = works.get(key);
   if (!w) works.set(key, (w = make()));
   prop(ctx, key, w.w, w.h, x - w.x + w.w / 2, y - w.y + w.h / 2, w.sculpt);
@@ -135,7 +135,7 @@ function watchtower(ctx: Ctx, x: number, y: number, stage: number, t: number): v
 }
 
 /** Cloth on a pole: ripples run out along it, lit on the crest and shaded in the dip. */
-function flag(ctx: Ctx, x: number, y: number, w: number, h: number, t: number, color: string, point = false): void {
+export function flag(ctx: Ctx, x: number, y: number, w: number, h: number, t: number, color: string, point = false): void {
   const n = 9;
   const dip = (k: number) => Math.sin(k * 6 - t * 2.6) * 2.2 * k;
   for (let i = 0; i < n; i++) {
