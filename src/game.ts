@@ -252,7 +252,7 @@ export class Game {
       } else if (e.type === "built") {
         const b = buildingById.get(e.building);
         const label = b?.maxLevel === 1 ? `${b?.name} built!` : `${b?.name} level ${e.level}`;
-        this.scene?.built(this.state, b?.unlocksSkill, label);
+        this.scene?.built(this.state, e.building, b?.unlocksSkill, label);
         if (b?.unlocksSkill) toast(`${skillById.get(b.unlocksSkill)?.name} unlocked!`, "good");
       }
     }

@@ -1242,6 +1242,48 @@ export function greenhouse(stage: number): Work {
   };
 }
 
+/** How high the Lookout Post's floor stands: a rung or two more with every level. */
+export const lookoutHeight = (level: number) => 28 + Math.min(level, 10) * 4;
+
+/** The Lookout Post: a floor on legs, then a roof over it, then a lantern under the roof. */
+export function lookoutPost(level: number): Work {
+  const H = lookoutHeight(level);
+  const w = 15;
+  const ox = 32;
+  const oy = H + 46;
+  const py = oy - H;
+  return {
+    w: 64, h: oy + 12, x: ox, y: oy,
+    sculpt: (t) => {
+      for (const s of [-1, 1]) {
+        t.boulder(ox + s * w, oy + 1, 4.6, 3.8, rnd(s + 14), stone("#7a756e", s + 23, 0.4));
+        pole(t, ox + s * w * 0.66, oy - 7, ox + s * w * 0.54, py, 1.7, 2, s + 140, "#5d4128");
+      }
+      // one more pair of braces for each stretch of leg
+      const bays = level >= 7 ? 3 : level >= 3 ? 2 : 1;
+      for (let k = 0; k < bays; k++) {
+        const y0 = oy - (H * k) / bays - 2;
+        const y1 = oy - (H * (k + 1)) / bays;
+        pole(t, ox - w * 0.94, y0, ox + w * 0.86, y1, 1.1, 8, k + 120, "#6c4b2d");
+        pole(t, ox + w * 0.94, y0, ox - w * 0.86, y1, 1.1, 10, k + 130, "#6c4b2d");
+      }
+      for (const s of [-1, 1]) pole(t, ox + s * w, oy, ox + s * w * 0.84, py, 2.2, 12, s + 150, "#7e5a37");
+      for (const s of [-1, 1]) pole(t, ox + s * 4, oy + 1, ox + s * 3.6, py, 0.8, 16, s + 160, "#94704a");
+      for (let y = oy - 5; y > py + 3; y -= 5.4) pole(t, ox - 4, y, ox + 4, y, 0.7, 17.2, y + 162, "#94704a");
+      boards(t, ox - w - 4, py - 4, ox + w + 4, py + 4, 3, 24, "#7a5735", 19);
+      // posts and a rail to lean on; they carry the roof once there is one
+      const roof = level >= 4;
+      for (const s of [-1, 1]) pole(t, ox + s * w, py - 3, ox + s * w, py - (roof ? 23 : 13), 1.4, 26, s + 170);
+      pole(t, ox - w - 3, py - 11, ox + w + 3, py - 11, 1.1, 28, 172);
+      if (level >= 7) {
+        t.rod(ox, py - 24, ox, py - 19, 0.7, 20, metal(IRON, 0.4));
+        t.slab(ox, py - 16, 3.2, 3.8, 21, metal("#3f3b38", 0.5), { bevel: 0.6, corner: 0.8 });
+      }
+      if (roof) gable(t, ox, py - 38, py - 20, w + 9, 34, "#68402f", 17);
+    },
+  };
+}
+
 export function watchtower(stage: number): Work {
   const ox = 56;
   const oy = 166;

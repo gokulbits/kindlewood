@@ -38,6 +38,9 @@ export const HUB = { x: 600, y: 440 };
 
 const patch = (x: number, y: number, rx: number, ry: number, worn = 1): Patch => ({ x, y, rx, ry, worn });
 
+/** Where the Lookout Post's feet stand, off the training yard's corner. */
+export const LOOKOUT = { x: 405, y: 112 };
+
 /** What each station wears away, measured from its middle. */
 const SITES: Site[] = [
   { id: "forestry", x: 300, y: 260, cut: [156, 146], patches: [patch(0, 4, 122, 112), patch(112, 62, 58, 40), patch(-70, 86, 60, 36, 0.8)] },
@@ -50,6 +53,7 @@ const SITES: Site[] = [
   { id: "cooking", x: 1200, y: 450, cut: [176, 132], patches: [patch(-28, 2, 84, 72), patch(54, 2, 62, 64), patch(-96, 14, 40, 34, 0.8)] },
   { id: "brewing", x: 1200, y: 40, cut: [180, 136], patches: [patch(0, 0, 92, 82), patch(-84, 36, 42, 34), patch(78, -24, 46, 58, 0.9)] },
   { id: "combat", x: 600, y: -20, cut: [172, 168], patches: [patch(0, 0, 142, 136)] },
+  { id: "lookout", ...LOOKOUT, cut: [58, 44], patches: [patch(2, 3, 34, 17, 0.8)] },
   { id: "work:lighthouse", x: 870, y: 950, cut: [112, 120], patches: [patch(0, 6, 66, 34, 0.85)] },
   { id: "work:greenhouse", x: 30, y: 900, cut: [142, 100], patches: [patch(0, 30, 112, 48, 0.8)] },
   { id: "work:watchtower", x: 880, y: -110, cut: [108, 118], patches: [patch(0, 6, 62, 34, 0.85)] },
@@ -161,6 +165,9 @@ export interface Stood {
   site: string;
 }
 
+/** How far up the map a site's building reaches, for the ones that hide what's behind them. */
+const tall = (id: string) => (id.startsWith("work:") ? 130 : id === "lookout" ? 104 : -Infinity);
+
 /** The sites that would need a spot cleared, with `room` units round it; null if nothing may stand there at all. */
 export function inTheWay(x: number, y: number, room: number, stood: Stood[]): string[] | null {
   for (const [kx, ky, r] of KEEP) if (Math.hypot(x - kx, y - ky) < r + room * 0.7) return null;
@@ -176,8 +183,8 @@ export function inTheWay(x: number, y: number, room: number, stood: Stood[]): st
     const label = LABELS[s.id];
     if (out.includes(s.id)) continue;
     if ((e - 1) * Math.min(rx, ry) < room || (label && Math.abs(x - s.x) < label[1] + room && Math.abs(y - s.y - label[0]) < 16 + room)) out.push(s.id);
-    // the works stand tall, so they hide what's behind them
-    else if (s.id.startsWith("work:") && Math.abs(x - s.x) < rx * 0.6 + room && y < s.y && y > s.y - 130 - room) out.push(s.id);
+    // the works and the lookout stand tall, so they hide what's behind them
+    else if (Math.abs(x - s.x) < rx * 0.6 + room && y < s.y && y > s.y - tall(s.id) - room) out.push(s.id);
   }
   for (const t of LINES) {
     const reach = t.w + 9 + room;

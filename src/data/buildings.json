@@ -245,7 +245,7 @@
   },
   {
     "id": "watchtower",
-    "name": "Watchtower",
+    "name": "Lookout Post",
     "desc": "+10% attack and +5% rare drops per level.",
     "gold": 8000,
     "items": {

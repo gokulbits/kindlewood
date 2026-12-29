@@ -4,7 +4,7 @@ import { skills } from "../src/engine/content";
 import { WORKS } from "../src/engine/works";
 import { newGame } from "../src/engine/state";
 import { REGULARS } from "../src/engine/regulars";
-import { HUB, openings } from "../src/render/layout";
+import { HUB, LOOKOUT, openings } from "../src/render/layout";
 import { STRAY, haunt } from "../src/render/haunts";
 import { wayTo } from "../src/render/paths";
 import { unshelved } from "../src/render/shelf";
@@ -32,6 +32,7 @@ function blocked(from: { x: number; y: number }, way: { x: number; y: number }[]
       const x = a.x + ((b.x - a.x) * i) / n;
       const y = a.y + ((b.y - a.y) * i) / n;
       if (Math.hypot(x - HUB.x, y - HUB.y) < 40) return `fire at ${x | 0},${y | 0}`;
+      if (Math.hypot((x - LOOKOUT.x) / 24, (y - LOOKOUT.y) / 12) < 1) return `lookout at ${x | 0},${y | 0}`;
       for (const w of WORKS) if (Math.hypot((x - w.x) / WORK_SOLID[w.id][0], (y - w.y) / WORK_SOLID[w.id][1]) < 1) return `${w.id} at ${x | 0},${y | 0}`;
       for (const { id, station: t } of skills) {
         const [w, h] = SOLID[t.kind] ?? [60, 50];
