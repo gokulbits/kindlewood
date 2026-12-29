@@ -43,7 +43,7 @@ Then burn it all down for embers and build it back stronger.
 
 Kindlewood is a browser idle game played on a detailed, top-down map of a camp in the woods. Every station on the map is a skill. Tap the tree and you chop logs; tap the forge and you smelt bars. Hire helpers and each station runs on its own, even with the tab closed. The ten skills feed into each other, so the camp slowly grows from one pine tree and a workbench into a working village.
 
-There's no account, no server and no ads. The game runs entirely in your browser, saves locally, installs as an app and plays offline.
+There's no account, no server and no ads. The game runs entirely in your browser, saves locally, installs as an app and plays offline. While you're online it asks the site it came from what time it is, and nothing else.
 
 ## Features
 

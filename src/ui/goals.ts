@@ -1,3 +1,4 @@
+import { clock } from "../clock";
 import { chestReady, claimTask, openChest, streakMult, taskGold, taskProgress, taskText } from "../engine/daily";
 import type { DailyTask } from "../engine/daily";
 import { toast } from "./toast";
@@ -171,7 +172,7 @@ export class GoalsPanel extends KeyedPanel {
     const has = (id: string) => id in s.achievements;
     const earned = achievements.filter((a) => has(a.id));
     const open = achievements.filter((a) => !has(a.id) && a.stat !== "hidden");
-    const now = Date.now();
+    const now = clock.now();
     const next = open
       .map((a) => ({ a, p: achProgress(a, achievementValue(s, a.stat, now)) }))
       .sort((x, y) => y.p - x.p)
@@ -259,7 +260,7 @@ export class GoalsPanel extends KeyedPanel {
     const count = Object.keys(s.achievements).length;
     setText(this.achCount, String(count));
     setText(this.achBonus, `+${(count * achievementBonus * 100).toFixed(0)}% to everything from achievements`);
-    const now = Date.now();
+    const now = clock.now();
     for (const r of this.nextRefs) {
       const v = achievementValue(s, r.a.stat, now);
       r.bar.style.width = `${(achProgress(r.a, v) * 100).toFixed(1)}%`;

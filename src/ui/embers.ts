@@ -1,3 +1,4 @@
+import { clock } from "../clock";
 import { h, setDisabled, setText, toggleClass } from "./dom";
 import { KeyedPanel } from "./panels";
 import { modal } from "./modal";
@@ -207,7 +208,7 @@ export class EmbersPanel extends KeyedPanel {
         ? `${fmt(earned, n)} earned in all: +${pct(earned.toNumber() * perEmberBonus(m))} to everything, +${pct(xpBonus)} XP.`
         : "No embers yet. Each one will add +10% to everything you make.",
     );
-    setText(r.run!, `This camp: ${fmtTime((Date.now() - s.prestige.runStartedAt) / 1000)} old · gold this glade ${fmt(s.prestige.cycleGold, n)}${s.prestige.rekindles ? ` · rekindled ${s.prestige.rekindles}×` : ""}`);
+    setText(r.run!, `This camp: ${fmtTime((clock.now() - s.prestige.runStartedAt) / 1000)} old · gold this glade ${fmt(s.prestige.cycleGold, n)}${s.prestige.rekindles ? ` · rekindled ${s.prestige.rekindles}×` : ""}`);
     const pending = pendingEmbers(s, m);
     const nextAt = nextEmberAt(s, m);
     // progress from the last ember threshold to the next

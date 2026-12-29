@@ -115,6 +115,7 @@ The targets above live as numbers in `tests/balance/targets.json`, and `npm run 
 - **Do** draw text, bars and rings after `sharpFromHere()`. Everything before it goes soft away from the middle of the screen when you're zoomed in.
 - **Do** give a `layer()` a key when its art only changes now and then, so it's rebuilt only when the key changes. `sway` and `crew` layers take turns; don't rebuild one every frame.
 - **Do** judge colours at midday. The scene follows the real clock and is darker in the evening.
+- **Do** read the time with `clock.now()` or `clock.date()` (`src/clock.ts`), never `Date.now()` or `new Date()`. It's the server's time in the device's time zone, so nobody can pick their hour. Code in `src/engine/` is handed the time and never asks for it. To see another hour while testing, answer the `./?clock` request with a different `date` header.
 - **Do** keep the "lantern glass" panel style: smoked glass, brass hairlines, amber only on things you can act on.
 - **Don't** let automatic choices flicker. Anything that picks for the player holds its choice for a while (`autoHoldSeconds` in config.json).
 

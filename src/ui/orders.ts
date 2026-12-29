@@ -1,3 +1,4 @@
+import { clock } from "../clock";
 import { h, setDisabled, setText, toggleClass } from "./dom";
 import { KeyedPanel } from "./panels";
 import { fmt, fmtInt, fmtTime } from "../engine/num";
@@ -41,7 +42,7 @@ export class OrdersPanel extends KeyedPanel {
     const news = untold(s);
     for (const o of s.orders.open) {
       const teller = news.find((r) => r === regularNamed(o.who));
-      const says = aside(s, o.who, o.id, new Date().getHours());
+      const says = aside(s, o.who, o.id, clock.date().getHours());
       const item = itemById.get(o.item);
       const have = h("span", { class: "muted small" });
       const fill = h("div", { class: "xpbar-fill" });

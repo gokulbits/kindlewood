@@ -32,6 +32,7 @@ import {
   zoneById,
 } from "../engine/content";
 import { bagSize } from "../engine/relics";
+import { computeMods, offlineCapHours } from "../engine/modifiers";
 import type { Relic, RelicStat } from "../engine/state";
 import type { GameState, SkillState } from "../engine/state";
 import { defaultAutoSell, defaultSettings, newGame } from "../engine/state";
@@ -161,8 +162,10 @@ export function sanitizeSave(raw: unknown, now: number, prev?: GameState): { sta
 
   s.createdAt = f.field("createdAt", root.createdAt, timestamp, now);
   s.lastTickAt = f.field("lastTickAt", root.lastTickAt, timestamp, now);
+  let ahead = 0;
   if (s.lastTickAt > now + 60_000) {
     f.note("lastTickAt", "is in the future, set to now");
+    ahead = (s.lastTickAt - now) / 1000;
     s.lastTickAt = now;
   }
   // with a game running, a bad value keeps what you had instead of zeroing it
@@ -511,6 +514,9 @@ export function sanitizeSave(raw: unknown, now: number, prev?: GameState): { sta
 
   readLateGame(f, root, s);
   readCampLife(f, root, s);
+  // that time has been played already, so it's owed back like any other clock set ahead (Game.step);
+  // or opening the game with the clock set back, then putting it right, would pay it out twice
+  if (ahead) s.stats.clockDebt = Math.min(offlineCapHours(computeMods(s)) * 3600, s.stats.clockDebt + ahead);
   return { state: s, issues: f.issues };
 }
 

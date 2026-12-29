@@ -12,6 +12,7 @@ import type { Quality } from "./quality";
 import { CAMP_EVENTS, windfallNode } from "../engine/camp";
 import type { CampEventKind } from "../engine/camp";
 import { ORDERS } from "../engine/orders";
+import { clock } from "../clock";
 import type { Order } from "../engine/orders";
 import { WEAR_GLOW, WEAR_UNDER } from "./wear";
 import { grain, rnd, shade } from "./paint";
@@ -1584,7 +1585,7 @@ export class Scene {
       this.fpsTime = 0;
     }
     if (this.time - this.darkCheckedAt > 30 || this.darkCheckedAt < 0) {
-      const d = new Date();
+      const d = clock.date();
       this.dark = darkness(d.getHours() + d.getMinutes() / 60);
       this.darkCheckedAt = this.time;
       // no fade on first load: start the fire already in the right state
@@ -1852,7 +1853,7 @@ export class Scene {
    * evening. By night only a faint moon shadow is left.
    */
   private sun(): { dx: number; dy: number; a: number } {
-    const d = new Date();
+    const d = clock.date();
     const f = clamp((d.getHours() + d.getMinutes() / 60 - 6) / 14, 0, 1);
     const long = Math.abs(f - 0.5) * 2;
     // shadows draw out as the sun gets low
@@ -1862,7 +1863,7 @@ export class Scene {
 
   /** The same sun for the shaders: which way it shines, how low it is and its colour. */
   private sunlight(sun: { dx: number; dy: number }): SunLight {
-    const d = new Date();
+    const d = clock.date();
     const h = d.getHours() + d.getMinutes() / 60;
     const len = Math.hypot(sun.dx, sun.dy);
     const sky = skyAt(h);

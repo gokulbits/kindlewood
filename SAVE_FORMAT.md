@@ -16,7 +16,7 @@ The save is JSON, but it's stored **sealed**: scrambled and signed (`src/save/se
 - **There's no in-game save editor.** It was removed when saves were sealed.
 - **Old plain saves still load.** A plain JSON save from before sealing loads once and is sealed on the next autosave. That only works until 15 January 2027 (`LEGACY_UNTIL` in `src/save/storage.ts`), and never on a device that has already written a sealed save.
 - **Impossible values are pulled back.** On every load and before every save, `enforcePlausible` (`src/save/integrity.ts`) cuts gold to what was ever earned plus a run's starting gold.
-- **Clock tricks don't pay.** If the device clock goes backwards, the time it had skipped ahead becomes `stats.clockDebt`, which comes off the next away time. So moving the clock forward, collecting, and moving it back can't be repeated for free.
+- **Clock tricks don't pay.** The time comes from the server the game is on, not from the device (`src/clock.ts`), so changing the device's clock does nothing while there's a connection. With no connection the device's clock is all there is: if it goes backwards, or a save turns out to be from the future, the time it had skipped ahead becomes `stats.clockDebt`, which comes off the next away time. So moving the clock forward, collecting, and moving it back can't be repeated for free.
 - **No console handle in release builds.** `window.kindlewood` exists only in dev (`npm run dev`) and QA (`npm run build:qa`) builds.
 
 Invalid values inside a genuine save still never crash the game. Each bad value is repaired: wrong types and `NaN` fall back to what the running game has (or a default on a cold start), out-of-range numbers are clamped, and unknown items or fields are dropped.
@@ -31,7 +31,7 @@ Invalid values inside a genuine save still never crash the game. Each bad value 
 | `game` | string | Always `"kindlewood"`. |
 | `lastWrittenAt` | ISO date string | When the game wrote this save. Informational. |
 | `createdAt` | ISO date string or unix ms | When the game was started. |
-| `lastTickAt` | ISO date string or unix ms | The point the simulation has reached. Offline progress is counted from here, up to the offline cap (8 h). A date in the future is reset to now. |
+| `lastTickAt` | ISO date string or unix ms | The point the simulation has reached. Offline progress is counted from here, up to the offline cap (8 h). A date in the future is reset to now, and the difference is added to `stats.clockDebt`. |
 | `gold` | number string | ≥ 0. Big numbers look like `"1.5e300"`. Plain numbers are accepted too. |
 | `skills.<skillId>.level` | integer | 1–99. |
 | `skills.<skillId>.xp` | number | 0–500,000,000. |
