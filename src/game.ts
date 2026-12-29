@@ -223,7 +223,7 @@ export class Game {
       } else if (e.type === "story") {
         const r = regularById.get(e.id);
         const last = hasKeepsake(this.state.regulars[e.id]);
-        toast(last ? `${r?.name} has left you something.` : `${r?.name} has something to tell you.`, "good", { label: "Listen", run: () => tellStory(this, e.id) }, last ? 12000 : 8000);
+        toast(last ? `${r?.name} has left you something.` : `${r?.name} has something to tell you.`, "good", { label: "Read", run: () => tellStory(this, e.id) }, last ? 12000 : 8000);
       } else if (e.type === "pinDone") {
         toast(`Goal reached: ${itemById.get(e.item)?.name}.`, "good", { label: "Goals", run: () => this.openTab("goals") }, 6000);
       } else if (e.type === "workOpen") {

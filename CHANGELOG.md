@@ -127,7 +127,7 @@ How Kindlewood was built, phase by phase. The newest work is at the bottom.
   - **Workers:** each trade does its own work. Axes stick and are hauled loose, joiners saw and plane, smiths turn a hot bar and work the bellows, anglers cast and reel in, and cooks stir, chop and turn the spit. Porters lift their loads and keep to the trails.
 - **Camp life (save v10):**
   - **Pinned goals:** pin up to three tools, pieces of gear, buildings or great works. Goals shows how far along each one is and what's holding it up, and helpers on Best or Auto work toward them first.
-  - **The regulars:** the fourteen visitors each have their own look, their own reasons for ordering, and a story in five parts that opens as you fill their orders. Hear the end and they leave a keepsake, which goes on a shelf by the fire. They pay the same as ever.
+  - **The regulars:** the fourteen visitors each have their own look, their own reasons for ordering, and a story in five parts that opens as you fill their orders. Read to the end and they leave a keepsake, which goes on a shelf by the fire. They pay the same as ever.
   - **The camp dog:** after ten minutes of play a stray turns up at the edge of the trees. Give it a name and it stays for good. It sits by whatever's waiting for you, and a tap takes you there; otherwise it does its rounds, and sleeps by the fire at night.
 - **Around the camp:**
   - **The forge fire:** it burns like the campfire now, short and fierce, never repeating, and flares when a smith works the bellows.

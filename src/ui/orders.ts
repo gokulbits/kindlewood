@@ -58,7 +58,7 @@ export class OrdersPanel extends KeyedPanel {
           says ? h("p", { class: "small muted says" }, `"${says}"`) : null,
           h("div", { class: "xpbar" }, fill),
           pays,
-          h("div", { class: "row-between" }, have, h("span", { class: "chips" }, teller ? h("button", { class: "btn btn-small", onclick: () => { tellStory(this.game, teller.id); this.update(); } }, "Listen") : null, no, btn)),
+          h("div", { class: "row-between" }, have, h("span", { class: "chips" }, teller ? h("button", { class: "btn btn-small", onclick: () => { tellStory(this.game, teller.id); this.update(); } }, "Read") : null, no, btn)),
         ),
       );
       this.rows.push({ o, have, fill, pays, left, btn });
