@@ -154,5 +154,5 @@ export function openChest(s: GameState): Chest | null {
   return { gold, dust, relic, streak: s.daily.streak };
 }
 
-export const anyClaimable = (s: GameState) =>
-  chestReady(s) || s.daily.tasks.some((t) => !t.claimed && taskProgress(s, t) >= t.target);
+export const claimable = (s: GameState, t: DailyTask) => !t.claimed && taskProgress(s, t) >= t.target;
+export const anyClaimable = (s: GameState) => chestReady(s) || s.daily.tasks.some((t) => claimable(s, t));

@@ -5,7 +5,7 @@ import type { GameState } from "../src/engine/state";
 import { advance, build, buildPlan, currentNode, currentRecipe, events } from "../src/engine/sim";
 import { MAX_PINS, pinReady, pinView, togglePin, withinReach } from "../src/engine/pins";
 import { REGULARS, STEPS, aside, hasKeepsake, hear, keepsakes, regularErrors, untold } from "../src/engine/regulars";
-import { DOG, cleanName, errand, nameDog, strayAbout } from "../src/engine/dog";
+import { DOG, cleanName, errand, lookFor, nameDog, strayAbout } from "../src/engine/dog";
 import { deliverOrder, orderReward, tickOrders } from "../src/engine/orders";
 import { rekindle } from "../src/engine/prestige";
 import { buildings } from "../src/engine/content";
@@ -188,6 +188,17 @@ describe("the camp dog", () => {
     expect(errand(s)).toEqual({ why: "order", slot: 0 });
     s.expeditions.trips = [{ dest: "briar", hours: 1, left: 0, seed: 1 }];
     expect(errand(s)).toEqual({ why: "crew" });
+  });
+
+  it("knows just what to show for each thing it notices", () => {
+    const s = newGame(0);
+    s.orders.open = [4, 9].map((id) => ({ id, who: "Odile", why: "", item: "pine_plank", qty: 1, left: 100 }));
+    expect(lookFor(s, { why: "order", slot: 1 })).toEqual({ tab: "orders", at: "order-9" });
+    s.expeditions.trips = [30, 0].map((left) => ({ dest: "briar", hours: 1, left, seed: 1 }));
+    expect(lookFor(s, { why: "crew" })).toEqual({ tab: "trips", at: "trip-1" });
+    expect(lookFor(s, { why: "pin", kind: "work", id: "hall" })).toEqual({ tab: "build", at: "work-hall" });
+    expect(lookFor(s, { why: "elite" })).toEqual({ tab: "skills", skill: "combat", at: "hunt" });
+    expect(lookFor(s, { why: "crops" })).toEqual({ tab: "skills", skill: "farming", at: "skill" });
   });
 });
 

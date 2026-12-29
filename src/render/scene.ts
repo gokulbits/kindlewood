@@ -12,6 +12,7 @@ import type { Quality } from "./quality";
 import { CAMP_EVENTS, windfallNode } from "../engine/camp";
 import type { CampEventKind } from "../engine/camp";
 import { ORDERS } from "../engine/orders";
+import type { Order } from "../engine/orders";
 import { WEAR_GLOW, WEAR_UNDER } from "./wear";
 import { grain, rnd, shade } from "./paint";
 import { fbm, noise, rgb } from "./relief";
@@ -759,6 +760,8 @@ export class Scene {
   /** a dog is on the map */
   private dogOut = false;
 
+  private dogMark = false;
+
   private drawDog(s: GameState, dt: number): void {
     this.dogOut = !!s.dog.name || strayAbout(s);
     if (!this.dogOut) return;
@@ -784,7 +787,8 @@ export class Scene {
     dog.update(dt, near);
     dog.draw(this.ctx, this.atlas, !!s.dog.name);
     // visitors have a mark of their own
-    if (!s.dog.name || (sat.on && sat.on.why !== "order" && dog.there)) {
+    this.dogMark = !s.dog.name || (!!sat.on && sat.on.why !== "order" && !!this.dogWaits());
+    if (this.dogMark) {
       const k = 1 + Math.sin(time * 4) * 0.1;
       this.outlined(s.dog.name ? "!" : "?", dog.x, dog.y - 20 - Math.abs(Math.sin(time * 3)) * 3, "#ffd24a", 15 * k);
     }
@@ -793,12 +797,17 @@ export class Scene {
   /** True when a tap lands on the dog. */
   dogHit(sx: number, sy: number): boolean {
     const p = this.toWorld(sx, sy);
-    return this.dogOut && Math.hypot(p.x - this.dog.x, p.y - this.dog.y) < 19;
+    if (!this.dogOut) return false;
+    const dx = p.x - this.dog.x;
+    const dy = p.y - this.dog.y;
+    // the mark over its head counts too
+    return Math.hypot(dx, dy) < 19 || (this.dogMark && Math.abs(dx) < 14 && dy < 0 && dy > -38);
   }
 
-  /** What it's sitting by, once it's got there. */
+  /** What it's sitting by, once it's got there and for as long as that still needs doing. */
   dogWaits(): Errand | null {
-    return this.dog.there ? this.sat.on : null;
+    const { on, next } = this.sat;
+    return this.dog.there && on && JSON.stringify(on) === next ? on : null;
   }
 
   petDog(): void {
@@ -812,10 +821,10 @@ export class Scene {
     return { x: CAMPFIRE.x + Math.cos(a) * 72, y: CAMPFIRE.y + Math.sin(a) * 52 };
   }
 
-  /** True when a tap lands on one of the waiting visitors. */
-  visitorHit(sx: number, sy: number, s: GameState): boolean {
+  /** The order of the waiting visitor under a tap, if any. */
+  visitorHit(sx: number, sy: number, s: GameState): Order | undefined {
     const p = this.toWorld(sx, sy);
-    return s.orders.open.some((_, i) => {
+    return s.orders.open.find((_, i) => {
       const v = Scene.visitorSpot(i);
       return Math.hypot(p.x - v.x, p.y - v.y) < 20;
     });

@@ -150,7 +150,7 @@ export class SkillsPanel extends KeyedPanel {
     const nextEl = h("span", { class: "next" }, next ? `Next → ${next}` : "Mastered");
     const card = h(
       "section",
-      { class: "card skill-card" },
+      { class: "card skill-card", "data-at": "skill" },
       h("div", { class: "card-head" }, h("h3", { class: "inked", style: `--c:${def.color}` }, def.name), h("span", { class: "badge" }, `Lv ${lvl}`)),
       h("div", { class: "xpbar" }, bar),
       h("div", { class: "row-between small" }, xp, nextEl),
@@ -534,7 +534,7 @@ export class BuildPanel extends KeyedPanel {
       this.el.append(
         h(
           "section",
-          { class: "card upgrade" },
+          { class: "card upgrade", "data-at": `building-${b.id}` },
           h("div", { class: "card-head" }, h("h3", {}, b.name), pin.el, level),
           h("p", { class: "small" }, b.desc),
           unlock,
